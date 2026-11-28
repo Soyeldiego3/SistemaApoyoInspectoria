@@ -2,13 +2,9 @@
 
 ## Pendiente
 
-- mostrar porcentaje de asistencia anual y mensual por alumno.
+- Poder mandar a imprimir los detalles del alumno directamente, ademas poder exportar como pdf.
 
-
-
-- revisar que las consultas sql sean statements para evitar la inyeccion sql.
-
-- Al no tener usuario creado en la bd. mostar crear usuario primero al abrir el programa.
+- Mejorar la UI de Jusitificar. 
 
 
 
@@ -90,6 +86,10 @@
 
 - aparte de mostrat top 5 atrasos. mostrar top 5 de inasistencias. 
 
+- revisar que las consultas sql sean statements para evitar la inyeccion sql.
+
+- mostrar porcentaje de asistencia anual y mensual por alumno.
+
 ## Descartado / pendiente
 
 - Poder buscar la asistencia en un rango de fecha personalizado. por ejemplo ver si un alumno estubo presente en un mes especifico o semana especifica.? algo innesesario se puede llegar a lo mismo desde student detail. 
@@ -97,3 +97,5 @@
 - modificar los campos de fecha personalizada para que muestren solo los meses disponibles? 
 
 - Reemplazar o agregar la alterativa para el host local de smartphone, usar vercel o railway para hostear temporalmente los datos necesarios en la nube y asi tener acceso remoto desde otra red en caso de que la red institucional tenga restricciones en los usos de puertos. 
+
+- Al no tener usuario creado en la bd. mostar crear usuario primero al abrir el programa.
