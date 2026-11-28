@@ -920,28 +920,28 @@ export default function Audit() {
         <h2>Auditoría</h2>
       </div>
 
+      <Segmented valor={tab} onChange={cambiarTab} opciones={TABS} />
+
+      {/* Siempre los mismos campos en el mismo lugar: los que no aplican a la pestaña se deshabilitan
+          ("Comparar cursos" incluye a todos los cursos; las alertas cubren faltas y atrasos) */}
       <section className="card audit-filters" aria-label="Filtros de auditoría">
-        {/* "Comparar cursos" muestra todos los cursos: sin buscador ni selector de curso */}
-        {tab !== 'cursos' && (
-          <div className="searchbox">
-            <Search size={18} />
-            <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)}
-              placeholder={tab === 'clase' ? 'RUT o nombre' : 'RUT, nombre o curso'}
-              aria-label="Buscar alumno" />
-          </div>
-        )}
-        <div className={tab === 'alertas' || tab === 'cursos' ? 'audit-filter-grid dos-columnas' : 'audit-filter-grid'}>
-          {tab !== 'cursos' && (
-            <select className="input" value={curso} onChange={(e) => setCurso(e.target.value)} aria-label="Curso">
-              <option value="">Todos los cursos</option>
-              {cursos.map((opcion) => <option key={opcion.curso} value={opcion.curso}>{opcion.curso}</option>)}
-            </select>
-          )}
-          {tab !== 'alertas' && (
-            <select className="input" value={tipo} onChange={(e) => setTipo(e.target.value)} aria-label="Tipo">
-              {TIPOS.map((opcion) => <option key={opcion.id} value={opcion.id}>{opcion.label}</option>)}
-            </select>
-          )}
+        <div className="searchbox">
+          <Search size={18} />
+          <input className="input" type="search" value={tab === 'cursos' ? '' : q} onChange={(e) => setQ(e.target.value)}
+            placeholder={tab === 'cursos' ? 'Comparar cursos incluye a todos' : tab === 'clase' ? 'RUT o nombre' : 'RUT, nombre o curso'}
+            disabled={tab === 'cursos'} aria-label="Buscar alumno" />
+        </div>
+        {/* Orden fijo: Curso, Tipo, Período/Día */}
+        <div className="audit-filter-grid">
+          <select className="input" value={tab === 'cursos' ? '' : curso} onChange={(e) => setCurso(e.target.value)}
+            disabled={tab === 'cursos'} aria-label="Curso">
+            <option value="">Todos los cursos</option>
+            {cursos.map((opcion) => <option key={opcion.curso} value={opcion.curso}>{opcion.curso}</option>)}
+          </select>
+          <select className="input" value={tab === 'alertas' ? 'ambos' : tipo} onChange={(e) => setTipo(e.target.value)}
+            disabled={tab === 'alertas'} aria-label="Tipo">
+            {TIPOS.map((opcion) => <option key={opcion.id} value={opcion.id}>{opcion.label}</option>)}
+          </select>
           {tab === 'clase' ? (
             <select className="input" value={diaClase} onChange={(e) => setDiaClase(e.target.value)} aria-label="Día">
               {DIAS_CLASE
@@ -978,8 +978,6 @@ export default function Audit() {
           </div>
         )}
       </section>
-
-      <Segmented valor={tab} onChange={cambiarTab} opciones={TABS} />
 
       {ultimaTexto && <p className="muted audit-last-sync">Última sincronización: {ultimaTexto}</p>}
       {avisoRango && <p className="msg" role="status">{avisoRango}</p>}
