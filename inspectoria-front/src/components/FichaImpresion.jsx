@@ -1,0 +1,89 @@
+import { createPortal } from 'react-dom';
+import { motivoCorto } from './JustifySheet.jsx';
+import { diaSemana, fechaCorta } from '../fechas.js';
+import { formatearRut } from '../texto.js';
+
+// Hoja para imprimir la ficha completa del alumno (botón "Imprimir" de la ficha).
+// En pantalla está oculta; al imprimir se oculta el resto de la app (ver .ficha-impresion en index.css).
+// Va directo en <body> para quedar fuera del layout de la app.
+export default function FichaImpresion({ alumno, resumen, inasistencias = [], atrasos = [] }) {
+  if (!alumno) return null;
+  const ahora = new Date();
+  const emitida = `${ahora.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' })} a las ${ahora.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}`;
+  const pct = resumen?.porcentajeAsistencia;
+  const reincidente = (resumen?.atrasosSinJustificar ?? 0) >= 3;
+  const estado = (r, justificadoTexto) => (r.justificado ? justificadoTexto : <b>Sin justificar</b>);
+
+  return createPortal(
+    <div className="ficha-impresion">
+      <header>
+        <p>Colegio De La Salle · Inspectoría</p>
+        <h1>Ficha del alumno</h1>
+        <p>Emitida el {emitida}</p>
+      </header>
+
+      <section>
+        <h2>{alumno.nombres} {alumno.apellidos}</h2>
+        <p>RUT: {formatearRut(alumno.rut)} · Curso: {alumno.curso}</p>
+      </section>
+
+      {resumen && (
+        <section>
+          <h3>Resumen</h3>
+          <ul>
+            <li>Inasistencias: {resumen.inasistencias} ({resumen.inasistenciasSinJustificar} sin justificar)</li>
+            <li>
+              Atrasos: {resumen.atrasos} ({resumen.atrasosSinJustificar} sin justificar){reincidente && ' · Reincidente'}
+            </li>
+            <li>
+              Asistencia: {pct == null ? '—' : `${Math.round(pct * 100)}%`}
+              {resumen.diasRegistrados > 0 && ` (${resumen.diasRegistrados - resumen.inasistencias} de ${resumen.diasRegistrados} días cargados)`}
+            </li>
+          </ul>
+        </section>
+      )}
+
+      <section>
+        <h3>Inasistencias</h3>
+        {inasistencias.length ? (
+          <table>
+            <thead><tr><th>Fecha</th><th>Día</th><th>Estado</th><th>Motivo</th></tr></thead>
+            <tbody>
+              {inasistencias.map((r) => (
+                <tr key={r.fecha}>
+                  <td>{fechaCorta(r.fecha)}</td>
+                  <td>{diaSemana(r.fecha)}</td>
+                  <td>{estado(r, 'Justificada')}</td>
+                  <td>{r.justificado ? motivoCorto(r.motivo) : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <p>Sin inasistencias registradas.</p>}
+      </section>
+
+      <section>
+        <h3>Atrasos</h3>
+        {atrasos.length ? (
+          <table>
+            <thead><tr><th>Fecha</th><th>Día</th><th>Hora</th><th>Estado</th><th>Motivo</th></tr></thead>
+            <tbody>
+              {atrasos.map((r) => (
+                <tr key={r.id_atraso}>
+                  <td>{fechaCorta(r.fecha)}</td>
+                  <td>{diaSemana(r.fecha)}</td>
+                  <td>{r.hora_llegada}</td>
+                  <td>{estado(r, r.justificado_portal ? 'Justificado (portal)' : 'Justificado')}</td>
+                  <td>{r.justificado ? motivoCorto(r.motivo) : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <p>Sin atrasos registrados.</p>}
+      </section>
+
+      <footer>Documento generado por el Sistema de Apoyo para Inspectoría</footer>
+    </div>,
+    document.body,
+  );
+}
