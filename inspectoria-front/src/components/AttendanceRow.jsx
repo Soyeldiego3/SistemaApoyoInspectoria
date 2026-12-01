@@ -1,13 +1,15 @@
+import { Check } from 'lucide-react';
 import { diaSemana, fechaCorta, partesFecha } from '../fechas.js';
 
-// Fila de la ficha del alumno: calendario (día + mes), día de la semana, fecha y motivo,
+// Fila de la ficha del alumno: calendario (día + mes), día de la semana y fecha,
 // y a la derecha la hora (atrasos), el estado de justificación y el check de selección.
+// Si está justificada con un motivo, la etiqueta verde muestra el motivo (ej. "✓ Licencia médica").
 export default function AttendanceRow({
   fecha, motivo, hora, justificado, textoJustificado = 'Justificado',
   seleccionable, seleccionado, onClick,
 }) {
   const { dia, mesCorto } = partesFecha(fecha);
-  const detalle = [fechaCorta(fecha), justificado && motivo].filter(Boolean).join(' · ');
+  const detalle = fechaCorta(fecha);
   return (
     <button type="button" className={`item rowbtn${seleccionado ? ' sel' : ''}`} onClick={onClick}
       aria-pressed={seleccionable ? seleccionado : undefined}>
@@ -22,7 +24,13 @@ export default function AttendanceRow({
       </div>
       <div className="tags">
         {hora && <span className="tag">{hora}</span>}
-        <span className={`tag ${justificado ? 'ok' : 'bad'}`}>{justificado ? textoJustificado : 'Sin justificar'}</span>
+        {justificado && motivo
+          ? (
+            <span className="tag ok tag-motivo" title={motivo}>
+              <Check size={14} aria-hidden="true" /><span>{motivo}</span>
+            </span>
+          )
+          : <span className={`tag ${justificado ? 'ok' : 'bad'}`}>{justificado ? textoJustificado : 'Sin justificar'}</span>}
         {seleccionable && <span className={`check${seleccionado ? ' on' : ''}`} aria-hidden />}
       </div>
     </button>

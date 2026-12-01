@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link, useLocation, useSearchParams } from 'react-router-dom';
-import { CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, List } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, List, Printer } from 'lucide-react';
 import AttendanceRow from '../components/AttendanceRow.jsx';
+import FichaImpresion from '../components/FichaImpresion.jsx';
 import CalendarioAlumno from '../components/CalendarioAlumno.jsx';
 import JustifySheet, { SIN_JUSTIFICAR, motivoCorto } from '../components/JustifySheet.jsx';
 import Chips from '../components/Chips.jsx';
@@ -276,10 +277,16 @@ export default function StudentDetail() {
             <p className="muted">{alumno ? `${alumno.curso} · ${formatearRut(alumno.rut)}` : formatearRut(decodeURIComponent(rut))}</p>
           </div>
           {alumno && (
-            <Link className="linkbtn" onClick={prepararAuditoria} title="Abrir Auditoría → Alertas con este alumno"
-              to={`/auditar?tab=alertas&rango=completo&q=${encodeURIComponent(alumno.rut)}`}>
-              <ClipboardCheck size={16} /> Ver patrones
-            </Link>
+            <div className="row" style={{ gap: 12 }}>
+              <Link className="linkbtn" onClick={prepararAuditoria} title="Abrir Auditoría → Alertas con este alumno"
+                to={`/auditar?tab=alertas&rango=completo&q=${encodeURIComponent(alumno.rut)}`}>
+                <ClipboardCheck size={16} /> Ver patrones
+              </Link>
+              {/* Imprime la ficha completa (FichaImpresion); desde el diálogo también se puede guardar como PDF */}
+              <button type="button" className="linkbtn" onClick={() => window.print()} title="Imprimir la ficha completa del alumno">
+                <Printer size={16} /> Imprimir
+              </button>
+            </div>
           )}
         </div>
       </section>
@@ -348,6 +355,8 @@ export default function StudentDetail() {
         resumen={`${seleccion.length} ${nombreSeleccion} seleccionad${vista === 'atrasos' ? 'o' : 'a'}${seleccion.length === 1 ? '' : 's'}`}
         desde={fechasSeleccion[0]} hasta={fechasSeleccion[fechasSeleccion.length - 1]}
         onGuardar={guardar} />
+
+      <FichaImpresion alumno={alumno} resumen={resumen} inasistencias={inasistencias} atrasos={atrasos} />
     </>
   );
 }
