@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
+import iconoOscuro from './assets/icon.png';
+import iconoClaro from './assets/icon_light.png';
 
 // Apariencia de la app (Ajustes → Apariencia). Se guarda por dispositivo en el navegador.
 const TemaContext = createContext(null);
@@ -59,6 +61,15 @@ export function aplicarTema({ modo, paleta, texto = POR_DEFECTO.texto }) {
   raiz.dataset.texto = texto;
   const fondo = getComputedStyle(raiz).getPropertyValue('--bg').trim();
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', fondo);
+  // Ícono de la pestaña (favicon) según el modo, igual que el logo de la barra (components/LogoApp.jsx)
+  let favicon = document.querySelector('link[rel="icon"]');
+  if (!favicon) {
+    favicon = document.createElement('link');
+    favicon.rel = 'icon';
+    favicon.type = 'image/png';
+    document.head.appendChild(favicon);
+  }
+  favicon.href = raiz.dataset.modo === 'claro' ? iconoClaro : iconoOscuro;
 }
 
 // Los gráficos (SVG de Recharts) necesitan los colores ya resueltos, no var(--...).

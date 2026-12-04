@@ -5,6 +5,8 @@ import NumberFlow from '@number-flow/react';
 import BarsChart from '../components/BarsChart.jsx';
 import DonutChart from '../components/DonutChart.jsx';
 import CalendarioInasistencias from '../components/CalendarioInasistencias.jsx';
+import Desplegable from '../components/Desplegable.jsx';
+import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
 import InasistenciasDiaSheet from '../components/InasistenciasDiaSheet.jsx';
 import Segmented from '../components/Segmented.jsx';
 import { getCursos, getGraficos } from '../api.js';
@@ -152,38 +154,35 @@ export default function Charts() {
 
   return (
     <div className="dash">
-      <h2>Gráficos</h2>
+      <EncabezadoPagina titulo="Gráficos"
+        subtitulo={datos
+          ? `Asistencia: ${textoPeriodo(datos.periodo.asistencia)} · Atrasos: ${textoPeriodo(datos.periodo.atrasos)}`
+          : 'Cómo va la asistencia por período y por curso'} />
 
-      <Segmented opciones={ESCALAS} valor={escala} onChange={cambiarEscala} />
-      <div className="row">
-        <button type="button" className="iconbtn audit-sync" onClick={() => setDesplazamiento((d) => d - 1)}
-          disabled={!puedeRetroceder || cargando} aria-label={ETIQUETA_DESPLAZAR[escala][0]}>
-          <ChevronLeft size={20} />
-        </button>
-        <b>{rango.etiqueta}</b>
-        <button type="button" className="iconbtn audit-sync" onClick={() => setDesplazamiento((d) => d + 1)}
-          disabled={!puedeAvanzar || cargando} aria-label={ETIQUETA_DESPLAZAR[escala][1]}>
-          <ChevronRight size={20} />
-        </button>
-      </div>
-
-      <select className="input curso" value={curso} onChange={(e) => setCurso(e.target.value)} disabled={!cursos.length} aria-label="Filtrar por curso">
-        <option value="">Todos los cursos</option>
-        {cursos.map((c) => <option key={c}>{c}</option>)}
-      </select>
-
-      {datos && (
-        <p className="muted">
-          Asistencia: {textoPeriodo(datos.periodo.asistencia)} · Atrasos: {textoPeriodo(datos.periodo.atrasos)}
-        </p>
-      )}
+      {/* Barra de herramientas: escala, período (‹ ›) y curso, en una fila en el PC */}
+      <section className="card graficos-herramientas" aria-label="Período y curso">
+        <Segmented opciones={ESCALAS} valor={escala} onChange={cambiarEscala} />
+        <div className="graficos-periodo">
+          <button type="button" className="iconbtn audit-sync" onClick={() => setDesplazamiento((d) => d - 1)}
+            disabled={!puedeRetroceder || cargando} aria-label={ETIQUETA_DESPLAZAR[escala][0]}>
+            <ChevronLeft size={20} />
+          </button>
+          <b>{rango.etiqueta}</b>
+          <button type="button" className="iconbtn audit-sync" onClick={() => setDesplazamiento((d) => d + 1)}
+            disabled={!puedeAvanzar || cargando} aria-label={ETIQUETA_DESPLAZAR[escala][1]}>
+            <ChevronRight size={20} />
+          </button>
+        </div>
+        <Desplegable className="curso" valor={curso} onChange={setCurso} disabled={!cursos.length} etiqueta="Filtrar por curso"
+          opciones={[{ valor: '', label: 'Todos los cursos' }, ...cursos.map((c) => ({ valor: c, label: c }))]} />
+      </section>
 
       {error && <p className="msg error" role="alert">{error}</p>}
 
       {sinDatos ? (
         <section className="card" role="status">
           <h2>No hay datos para este período</h2>
-          <p className="muted" style={{ marginTop: 8 }}>Prueba otro período o sincroniza desde Ajustes.</p>
+          <p className="muted" style={{ marginTop: 8 }}>Prueba otro período o sincroniza con el botón de la barra superior.</p>
         </section>
       ) : (
         <div className="charts">

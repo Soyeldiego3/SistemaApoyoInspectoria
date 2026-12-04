@@ -1,5 +1,6 @@
 // Utilidades para fechas 'YYYY-MM-DD' tal como vienen del backend.
 // Se separan a mano (sin new Date('YYYY-MM-DD')) para evitar desfases de zona horaria.
+import { plural } from './texto.js';
 
 const DIAS_SEMANA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -33,3 +34,17 @@ export const fechaLocal = (fecha) => {
   const d = String(fecha.getDate()).padStart(2, '0');
   return `${fecha.getFullYear()}-${m}-${d}`;
 };
+
+// Fecha ISO completa → "hace 3 minutos", "hace 2 horas"… (null si no hay fecha).
+// La usan la sub-barra de sincronización y Auditoría.
+export function haceCuanto(fechaIso) {
+  if (!fechaIso) return null;
+  const diferencia = Date.now() - new Date(fechaIso).getTime();
+  if (!Number.isFinite(diferencia) || diferencia < 0) return 'recién';
+  const minutos = Math.floor(diferencia / 60000);
+  if (minutos < 1) return 'hace menos de 1 minuto';
+  if (minutos < 60) return `hace ${plural(minutos, 'minuto')}`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 24) return `hace ${plural(horas, 'hora')}`;
+  return `hace ${plural(Math.floor(horas / 24), 'día')}`;
+}

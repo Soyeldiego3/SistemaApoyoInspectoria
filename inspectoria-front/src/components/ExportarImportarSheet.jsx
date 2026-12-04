@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarRange, FileUp } from 'lucide-react';
+import Desplegable from './Desplegable.jsx';
 import { exportarDocumento, getCursos, getRangoDatos, importarRegistro } from '../api.js';
 import { descargar } from '../descargas.js';
 import { fechaCorta, fechaLocal } from '../fechas.js';
@@ -209,26 +210,24 @@ export default function ExportarImportarSheet({ abierto, onCerrar, onImportado }
           <>
             <div className="field">
               <label htmlFor="exp-documento">Documento a exportar</label>
-              <select id="exp-documento" className="input" value={documento} disabled={ocupado}
-                onChange={(e) => cambiarDocumento(e.target.value)}>
-                {DOCUMENTOS.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-              </select>
+              <Desplegable id="exp-documento" valor={documento} disabled={ocupado} onChange={cambiarDocumento}
+                etiqueta="Documento a exportar" multilinea
+                opciones={DOCUMENTOS.map((d) => ({ valor: d.id, label: d.label }))} />
             </div>
             <div className="field">
               <label htmlFor="exp-curso">Curso</label>
-              <select id="exp-curso" className="input" value={curso} disabled={ocupado || !cursos.length}
-                onChange={(e) => setCurso(e.target.value)}>
-                {cursos.length ? <option value="">Todos los cursos</option> : <option value="">Sin cursos cargados</option>}
-                {cursos.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
+              <Desplegable id="exp-curso" valor={curso} disabled={ocupado || !cursos.length} onChange={setCurso}
+                etiqueta="Curso"
+                opciones={[
+                  { valor: '', label: cursos.length ? 'Todos los cursos' : 'Sin cursos cargados' },
+                  ...cursos.map((c) => ({ valor: c, label: c })),
+                ]} />
             </div>
             {!esMaster && (
               <div className="field">
                 <label htmlFor="exp-periodo">Período</label>
-                <select id="exp-periodo" className="input" value={periodo} disabled={ocupado}
-                  onChange={(e) => setPeriodo(e.target.value)}>
-                  {PERIODOS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-                </select>
+                <Desplegable id="exp-periodo" valor={periodo} disabled={ocupado} onChange={setPeriodo}
+                  etiqueta="Período" opciones={PERIODOS.map((p) => ({ valor: p.id, label: p.label }))} />
                 {periodo === 'personalizado' && (
                   <div className="grid2">
                     <input className="input" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} aria-label="Fecha desde" />
@@ -242,11 +241,12 @@ export default function ExportarImportarSheet({ abierto, onCerrar, onImportado }
             )}
             <div className="field">
               <label htmlFor="exp-formato">Formato</label>
-              <select id="exp-formato" className="input" value={formato} disabled={ocupado}
-                onChange={(e) => setFormato(e.target.value)}>
-                <option value="excel">Excel (.xlsx)</option>
-                <option value="pdf" disabled={soloExcel}>PDF</option>
-              </select>
+              <Desplegable id="exp-formato" valor={formato} disabled={ocupado} onChange={setFormato}
+                etiqueta="Formato"
+                opciones={[
+                  { valor: 'excel', label: 'Excel (.xlsx)' },
+                  { valor: 'pdf', label: 'PDF', disabled: soloExcel },
+                ]} />
               {esMaster && (
                 <p className="muted exportar-nota">
                   El Master solo se exporta en Excel, con el formato del establecimiento.

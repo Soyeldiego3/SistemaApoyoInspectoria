@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import {
   getAjustes, getRedInfo, setInicioWindows, setNavegadorHeadless, setRedEnabled,
 } from '../api.js';
 import { useAuth } from '../auth.jsx';
+import { useAvisos } from '../avisos.jsx';
+import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
+import Subsecciones from '../components/Subsecciones.jsx';
 import { esPc } from '../portal.js';
 import { MODOS, PALETAS, TAMANOS, useTema } from '../tema.jsx';
 import Segmented from '../components/Segmented.jsx';
@@ -18,14 +22,34 @@ const OPCIONES_PALETA = PALETAS.map((p) => ({
   label: <><span className="paleta-muestra" style={{ background: p.muestra }} />{p.label}</>,
 }));
 
+// Subsecciones de Ajustes. "Red y equipo" solo existe en el PC (acceso en red e inicio con Windows).
+// Las credenciales del portal van en "Sincronización" junto a la extracción automática, porque es
+// ExtraccionAutomatica la que abre el panel de credenciales cuando otra pantalla lo pide.
+const SECCIONES = [
+  { id: 'sincronizacion', label: 'Sincronización' },
+  { id: 'red', label: 'Red y equipo', soloPc: true },
+  { id: 'apariencia', label: 'Apariencia' },
+  { id: 'respaldo', label: 'Respaldo' },
+];
+
 export default function Settings() {
   const { esAdmin } = useAuth();
+  const avisar = useAvisos();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const {
     modo, paleta, texto, cambiarModo, cambiarPaleta, cambiarTexto,
   } = useTema();
   // Apariencia funciona en cualquier dispositivo; red y sincronización solo desde el PC
-  const [mensaje, setMensaje] = useState('');
   const [error, setError] = useState('');
+
+  // Subsección en la URL (?seccion=). Si otra pantalla pide abrir las credenciales del portal
+  // (state abrirCredenciales / mensaje), se muestra Sincronización.
+  const opcionesSeccion = SECCIONES.filter((s) => !s.soloPc || esPc);
+  const pedida = searchParams.get('seccion');
+  const seccion = location.state?.abrirCredenciales || location.state?.mensaje ? 'sincronizacion'
+    : opcionesSeccion.some((s) => s.id === pedida) ? pedida : 'sincronizacion';
+  const cambiarSeccion = (id) => setSearchParams({ seccion: id }, { replace: true });
   // Sube tras sincronizar o cambiar credenciales, para refrescar la tarjeta de credenciales
   const [versionPortal, setVersionPortal] = useState(0);
 
@@ -41,8 +65,9 @@ export default function Settings() {
   const [inicioWindows, setInicioWindowsEstado] = useState(null); // { disponible, activo } | null
   const [inicioCargando, setInicioCargando] = useState(false);
 
-  const mostrarError = (texto) => { setMensaje(''); setError(texto); };
-  const mostrarMensaje = (texto) => { setError(''); setMensaje(texto); };
+  const mostrarError = (texto) => setError(texto);
+  // Las confirmaciones van como aviso flotante; los errores quedan en la página
+  const mostrarMensaje = (texto) => { setError(''); avisar({ tipo: 'ok', texto }); };
 
   useEffect(() => {
     if (!esPc) return undefined;
@@ -110,10 +135,40 @@ export default function Settings() {
 
   return (
     <div className="dash">
-      <h2>Ajustes</h2>
+      <EncabezadoPagina titulo="Ajustes" subtitulo="Configuración del sistema y de este dispositivo">
+        <Subsecciones opciones={opcionesSeccion} valor={seccion} onChange={cambiarSeccion} etiqueta="Secciones de Ajustes" />
+      </EncabezadoPagina>
+      {error && <p className="msg error" role="alert">{error}</p>}
+
+      {seccion === 'sincronizacion' && (
+        <>
+          {/* ── Extracción automática (components/ExtraccionAutomatica.jsx) ── */}
+          <ExtraccionAutomatica onSincronizado={() => setVersionPortal((v) => v + 1)} />
+
+          {/* ── Credenciales del portal (components/CredencialesPortal.jsx, solo PC) ── */}
+          {esPc && <CredencialesPortal version={versionPortal} />}
+
+          {/* ── Sincronización: mostrar navegador (admin, solo PC) ── */}
+          {esAdmin && esPc && (
+            <section className="card">
+              <div className="row">
+                <div>
+                  <h2>Mostrar el navegador</h2>
+                  <p className="muted">Muestra la ventana del navegador mientras se leen los datos del portal. Útil para depurar.</p>
+                </div>
+                <label className="row" style={{ gap: 8 }}>
+                  <input type="checkbox" checked={headless === false} disabled={headlessCargando || headless === null}
+                    onChange={(e) => cambiarNavegadorVisible(e.target.checked)} />
+                  Mostrar navegador
+                </label>
+              </div>
+            </section>
+          )}
+        </>
+      )}
 
       {/* ── Conectar desde el teléfono (solo PC) ── */}
-      {esPc && (
+      {seccion === 'red' && esPc && (
         <section className="card">
           <div className="row">
             <div>
@@ -141,26 +196,22 @@ export default function Settings() {
         </section>
       )}
 
-      {/* ── Extracción automática (components/ExtraccionAutomatica.jsx) ── */}
-      <ExtraccionAutomatica onSincronizado={() => setVersionPortal((v) => v + 1)} />
-
-      {/* ── Credenciales del portal (components/CredencialesPortal.jsx, solo PC) ── */}
-      {esPc && <CredencialesPortal version={versionPortal} />}
-
       {/* ── Apariencia ── */}
-      <section className="card">
-        <h2>Apariencia</h2>
-        <p className="muted">Se guarda solo en este dispositivo.</p>
-        <p className="muted" style={{ margin: '14px 0 8px' }}>Modo</p>
-        <Segmented opciones={MODOS} valor={modo} onChange={cambiarModo} />
-        <p className="muted" style={{ margin: '14px 0 8px' }}>Paleta de colores</p>
-        <Chips opciones={OPCIONES_PALETA} valor={paleta} onChange={cambiarPaleta} />
-        <p className="muted" style={{ margin: '14px 0 8px' }}>Tamaño del texto</p>
-        <Segmented opciones={TAMANOS} valor={texto} onChange={cambiarTexto} />
-      </section>
+      {seccion === 'apariencia' && (
+        <section className="card">
+          <h2>Apariencia</h2>
+          <p className="muted">Se guarda solo en este dispositivo.</p>
+          <p className="muted" style={{ margin: '14px 0 8px' }}>Modo</p>
+          <Segmented opciones={MODOS} valor={modo} onChange={cambiarModo} />
+          <p className="muted" style={{ margin: '14px 0 8px' }}>Paleta de colores</p>
+          <Chips opciones={OPCIONES_PALETA} valor={paleta} onChange={cambiarPaleta} />
+          <p className="muted" style={{ margin: '14px 0 8px' }}>Tamaño del texto</p>
+          <Segmented opciones={TAMANOS} valor={texto} onChange={cambiarTexto} />
+        </section>
+      )}
 
       {/* ── Inicio con Windows (solo en la app instalada) ── */}
-      {esPc && inicioWindows?.disponible && (
+      {seccion === 'red' && esPc && inicioWindows?.disponible && (
         <section className="card">
           <div className="row">
             <div>
@@ -178,28 +229,8 @@ export default function Settings() {
         </section>
       )}
 
-      {/* ── Sincronización: mostrar navegador (admin, solo PC) ── */}
-      {esAdmin && esPc && (
-        <section className="card">
-          <div className="row">
-            <div>
-              <h2>Sincronización</h2>
-              <p className="muted">Muestra la ventana del navegador mientras se leen los datos del portal. Útil para depurar.</p>
-            </div>
-            <label className="row" style={{ gap: 8 }}>
-              <input type="checkbox" checked={headless === false} disabled={headlessCargando || headless === null}
-                onChange={(e) => cambiarNavegadorVisible(e.target.checked)} />
-              Mostrar navegador
-            </label>
-          </div>
-        </section>
-      )}
-
       {/* ── Copias de seguridad (components/CopiasSeguridad.jsx) ── */}
-      <CopiasSeguridad />
-
-      {mensaje && <p className="msg" role="status">{mensaje}</p>}
-      {error && <p className="msg" style={{ color: 'var(--bad)' }} role="alert">{error}</p>}
+      {seccion === 'respaldo' && <CopiasSeguridad />}
     </div>
   );
 }

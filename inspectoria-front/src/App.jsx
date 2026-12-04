@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import AppLayout from './layouts/AppLayout.jsx';
 import Login from './pages/Login.jsx';
@@ -10,6 +11,10 @@ import Settings from './pages/Settings.jsx';
 import Charts from './pages/Charts.jsx';
 import { getToken } from './api.js';
 import { useAuth } from './auth.jsx';
+
+// Guía de estilo del rediseño: solo en desarrollo (npm run dev). En el build, import.meta.env.DEV es
+// false y la página no se incluye en la app empaquetada.
+const GuiaEstilo = import.meta.env.DEV ? lazy(() => import('./pages/GuiaEstilo.jsx')) : null;
 
 function Protected({ children }) {
   const { cargando } = useAuth();
@@ -36,6 +41,7 @@ export default function App() {
         <Route path="datos" element={<Navigate to="/ajustes" replace />} />
         <Route path="usuarios" element={<AdminGuard><Users /></AdminGuard>} />
         <Route path="ajustes" element={<Settings />} />
+        {GuiaEstilo && <Route path="guia" element={<Suspense fallback={null}><GuiaEstilo /></Suspense>} />}
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

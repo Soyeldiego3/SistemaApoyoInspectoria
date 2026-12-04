@@ -71,17 +71,17 @@ export default function BottomNav() {
         <NavLink key={to} to={destino(to)} end={end}
           onClick={destino(to) === RUTA_AVISO ? prepararAvisoAlertas : undefined}
           className={({ isActive }) => [activa(to, isActive) ? 'active' : '', abajo ? 'nav-bottom' : ''].join(' ').trim()}>
-          <span className="nav-icono">
-            <Icon size={22} />
-            {to === '/auditar' && alertasNuevas > 0 && (
-              <span className="nav-badge" onClick={abrirAlertas}
-                aria-label={`${alertasNuevas} alertas pendientes`}
-                title={`${alertasNuevas} alertas pendientes (últimos 30 días). Clic para verlas`}>
-                {alertasNuevas > 99 ? '99+' : alertasNuevas}
-              </span>
-            )}
-          </span>
+          {/* En el teléfono: ícono + texto (menú inferior). En el PC: solo texto (pestañas superiores) */}
+          <span className="nav-icono"><Icon size={22} /></span>
           <span>{label}</span>
+          {/* El número va al final: sobre el ícono en el teléfono, junto al texto en el PC */}
+          {to === '/auditar' && alertasNuevas > 0 && (
+            <span className="nav-badge" onClick={abrirAlertas}
+              aria-label={`${alertasNuevas} alertas pendientes`}
+              title={`${alertasNuevas} alertas pendientes (últimos 30 días). Clic para verlas`}>
+              {alertasNuevas > 99 ? '99+' : alertasNuevas}
+            </span>
+          )}
         </NavLink>
       ))}
     </nav>

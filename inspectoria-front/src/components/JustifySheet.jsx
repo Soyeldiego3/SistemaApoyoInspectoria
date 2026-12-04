@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import Desplegable from './Desplegable.jsx';
 
 // Se guarda como registro (mismo formato que el portal), pero deja las fechas SIN justificar:
 // para cada día manda el justificativo más reciente.
@@ -29,62 +30,8 @@ export const motivoCorto = (tipo) => {
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
 
-// Lista desplegable propia: a diferencia del <select> nativo, permite que los textos largos
-// hagan salto de línea y que el menú quede siempre dentro del ancho del panel.
-function Selector({ id, value, opciones, onChange }) {
-  const [abierto, setAbierto] = useState(false);
-  const [activo, setActivo] = useState(0);
-  const raiz = useRef(null);
-  const lista = useRef(null);
-
-  useEffect(() => {
-    if (!abierto) return;
-    const fuera = (e) => { if (!raiz.current?.contains(e.target)) setAbierto(false); };
-    document.addEventListener('mousedown', fuera);
-    return () => document.removeEventListener('mousedown', fuera);
-  }, [abierto]);
-
-  useEffect(() => {
-    if (abierto) lista.current?.children[activo]?.scrollIntoView({ block: 'nearest' });
-  }, [abierto, activo]);
-
-  const abrir = () => { setActivo(Math.max(0, opciones.indexOf(value))); setAbierto(true); };
-  const elegir = (op) => { onChange(op); setAbierto(false); };
-
-  const teclas = (e) => {
-    if (!abierto) {
-      if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); abrir(); }
-      return;
-    }
-    if (e.key === 'ArrowDown') { e.preventDefault(); setActivo((i) => Math.min(opciones.length - 1, i + 1)); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setActivo((i) => Math.max(0, i - 1)); }
-    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); elegir(opciones[activo]); }
-    else if (e.key === 'Escape' || e.key === 'Tab') { if (e.key === 'Escape') e.preventDefault(); setAbierto(false); }
-  };
-
-  return (
-    <div className="selector" ref={raiz}>
-      <button type="button" id={id} className="input selector-btn" aria-haspopup="listbox" aria-expanded={abierto}
-        aria-activedescendant={abierto ? `${id}-op-${activo}` : undefined}
-        onClick={() => (abierto ? setAbierto(false) : abrir())} onKeyDown={teclas}>
-        <span>{value}</span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
-          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-      </button>
-      {abierto && (
-        <ul className="selector-list" role="listbox" ref={lista}>
-          {opciones.map((op, i) => (
-            <li key={op} id={`${id}-op-${i}`} role="option" aria-selected={op === value}
-              className={`${op === value ? 'sel' : ''} ${i === activo ? 'act' : ''}`}
-              onMouseEnter={() => setActivo(i)} onClick={() => elegir(op)}>
-              {op}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
+// Opciones del desplegable "Tipo" (components/Desplegable.jsx); los textos largos hacen salto de línea
+const OPCIONES_TIPO = TIPOS_JUSTIFICATIVO.map((tipo) => ({ valor: tipo, label: tipo }));
 
 const TIPO_ATRASO = 'EL ALUMNO(A) INGRESA TARDE AL ESTABLECIMIENTO';
 const TIPO_INASISTENCIA = 'EL APODERADO JUSTIFICA CON LICENCIA MÉDICA';
@@ -142,7 +89,7 @@ export default function JustifySheet({ abierto, onCerrar, resumen, desde = '', h
         <h2>{quitar ? 'Cambiar justificación' : TITULOS[aplicaA] || 'Agregar justificativo'}</h2>
         {resumen && <p className="muted">{resumen}</p>}
         <div className="field"><label htmlFor="tipo">Tipo</label>
-          <Selector id="tipo" value={tipo} opciones={TIPOS_JUSTIFICATIVO} onChange={setTipo} /></div>
+          <Desplegable id="tipo" valor={tipo} opciones={OPCIONES_TIPO} onChange={setTipo} multilinea /></div>
         <div className="grid2">
           <div className="field"><label htmlFor="d">Desde</label>
             <input id="d" type="date" className="input" value={fechas.desde} onChange={(e) => setFechas({ ...fechas, desde: e.target.value })} /></div>

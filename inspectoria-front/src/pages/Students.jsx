@@ -2,6 +2,8 @@ import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowDownUp, CalendarX, Clock, RefreshCw, Search, X } from 'lucide-react';
 import Chips from '../components/Chips.jsx';
+import Desplegable from '../components/Desplegable.jsx';
+import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
 import ExportarImportarSheet from '../components/ExportarImportarSheet.jsx';
 import RangoSlider from '../components/RangoSlider.jsx';
 import { EmptyState } from '../components/Skeleton.jsx';
@@ -253,6 +255,8 @@ export default function Students() {
         (base === 'atrasos' && enRango(a.atrasos)) ||
         (base === 'ok' && alDia(a))));
   }, [alumnos, q, base, desde, hasta, curso]);
+  // Cola de la ficha: los alumnos de esta lista, en el mismo orden ("3 de 15 ‹ ›" en la ficha)
+  const cola = useMemo(() => lista.map((a) => a.rut), [lista]);
 
   // Con un filtro activo, cada tarjeta muestra solo el dato de ese filtro
   const verInasist = base === 'todos' || base === 'inasist';
@@ -269,12 +273,12 @@ export default function Students() {
 
   return (
     <>
-      <div className="audit-header">
-        <h2>Alumnos</h2>
-        <button type="button" className="btn ghost alumnos-exportar" onClick={() => setExportarAbierto(true)}>
-          <ArrowDownUp size={16} style={{ verticalAlign: -3, marginRight: 8 }} />Exportar / Importar
-        </button>
-      </div>
+      <EncabezadoPagina titulo="Alumnos" subtitulo="Busca, filtra y abre la ficha de cada alumno"
+        acciones={(
+          <button type="button" className="btn ghost" onClick={() => setExportarAbierto(true)}>
+            <ArrowDownUp size={16} aria-hidden="true" />Exportar / Importar
+          </button>
+        )} />
       {/* Tras importar justificaciones cambian los pendientes: se recarga la lista */}
       <ExportarImportarSheet abierto={exportarAbierto} onCerrar={cerrarExportar} onImportado={cargarAlumnos} />
 
@@ -288,16 +292,12 @@ export default function Students() {
       {/* En escritorio se ven los chips; en el teléfono, un desplegable (los chips no caben) */}
       <div className="filterbar con-select">
         <Chips opciones={CHIPS} valor={base} onChange={setFiltro} />
-        <select className="input filtro-select" value={filtro} onChange={(e) => setFiltro(e.target.value)} aria-label="Filtrar por estado">
-          {CHIPS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-        </select>
-        <select className="input curso" value={curso} onChange={(e) => setCurso(e.target.value)} disabled={!cursos.length} aria-label="Filtrar por curso">
-          <option value="">Todos los cursos</option>
-          {cursos.map((c) => <option key={c}>{c}</option>)}
-        </select>
-        <select className="input periodo" value={periodo} onChange={(e) => setPeriodo(e.target.value)} aria-label="Período">
-          {PERIODOS_ALUMNOS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-        </select>
+        <Desplegable className="filtro-select" valor={filtro} onChange={setFiltro} etiqueta="Filtrar por estado"
+          opciones={CHIPS.map((o) => ({ valor: o.id, label: o.label }))} />
+        <Desplegable className="curso" valor={curso} onChange={setCurso} disabled={!cursos.length} etiqueta="Filtrar por curso"
+          opciones={[{ valor: '', label: 'Todos los cursos' }, ...cursos.map((c) => ({ valor: c, label: c }))]} />
+        <Desplegable className="periodo" valor={periodo} onChange={setPeriodo} etiqueta="Período"
+          opciones={PERIODOS_ALUMNOS.map((o) => ({ valor: o.id, label: o.label }))} />
       </div>
       {periodo === 'personalizado' && (
         <div className="audit-custom-dates">
@@ -344,7 +344,7 @@ export default function Students() {
         : <div className="list cols">{lista.map((a) => (
             <Link key={a.rut}
               to={`/alumnos/${encodeURIComponent(a.rut)}${VISTA_POR_FILTRO[base] ? `?vista=${VISTA_POR_FILTRO[base]}` : ''}`}
-              state={{ returnTo: rutaRetorno }}
+              state={{ returnTo: rutaRetorno, cola }}
               className="item alumno">
               <div><b>{a.nombres} {a.apellidos}</b><span className="muted">{a.curso} · {formatearRut(a.rut)}</span></div>
               <div className="tags">

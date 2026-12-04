@@ -144,6 +144,53 @@ router.get('/', (req, res) => {
       ? 0
       : Math.max(0, Math.min(100, 100 - valorRto * 10));
 
+    // Inicio (bandeja): últimos 20 días con registro de asistencia, para los mini gráficos.
+    // % de asistencia = registros "presente" sobre el total del día (mismo criterio que Gráficos).
+    const diasAsistencia = conexion.prepare(`
+      SELECT fecha,
+        SUM(CASE WHEN estado = 'P' THEN 1 ELSE 0 END) AS presentes,
+        SUM(CASE WHEN estado IN ('A', 'F') THEN 1 ELSE 0 END) AS inasistencias,
+        COUNT(*) AS registros
+      FROM asistencia
+      WHERE fecha <= ?
+      GROUP BY fecha
+      ORDER BY fecha DESC
+      LIMIT 20
+    `).all(hoy).reverse();
+    const atrasosSerie = diasAsistencia.length
+      ? new Map(conexion.prepare(`
+          SELECT fecha, COUNT(*) AS atrasos
+          FROM atraso
+          WHERE fecha BETWEEN ? AND ?
+          GROUP BY fecha
+        `).all(diasAsistencia[0].fecha, diasAsistencia.at(-1).fecha).map((fila) => [fila.fecha, fila.atrasos]))
+      : new Map();
+    const serie = diasAsistencia.map((fila) => ({
+      fecha: fila.fecha,
+      asistencia: porcentaje(fila.presentes, fila.registros),
+      inasistencias: fila.inasistencias,
+      atrasos: atrasosSerie.get(fila.fecha) || 0,
+    }));
+    // "Hoy" = el último día con datos (hoy, o el anterior si hoy aún no hay), y su variación
+    const ultimoDia = serie.at(-1) || null;
+    const diaAnterior = serie.at(-2) || null;
+    const resumenHoy = ultimoDia && {
+      ...ultimoDia,
+      esHoy: ultimoDia.fecha === hoy,
+      variacion: diaAnterior ? {
+        asistencia: Number((ultimoDia.asistencia - diaAnterior.asistencia).toFixed(1)),
+        inasistencias: ultimoDia.inasistencias - diaAnterior.inasistencias,
+        atrasos: ultimoDia.atrasos - diaAnterior.atrasos,
+      } : null,
+    };
+    // Pendientes del mes: justificados vs sin justificar (inasistencias y atrasos)
+    const incidentesMes = obtenerIncidentes(conexion, { desde: `${mesActual}-01`, hasta: hoy });
+    const pendientesMes = {
+      justificadas: incidentesMes.filter((i) => i.justificado).length,
+      inasistenciasSinJustificar: incidentesMes.filter((i) => !i.justificado && i.tipo === 'inasistencia').length,
+      atrasosSinJustificar: incidentesMes.filter((i) => !i.justificado && i.tipo === 'atraso').length,
+    };
+
     res.json({
       kpis: {
         tse: {
@@ -167,6 +214,9 @@ router.get('/', (req, res) => {
         },
       },
       reincidencias: totalAlertas,
+      serie,
+      hoy: resumenHoy,
+      pendientesMes,
       inasistenciasSemana,
       inasistencias: [
         { name: 'Presentes', value: conteoAsistencia.presentes || 0, color: '#30d19b' },

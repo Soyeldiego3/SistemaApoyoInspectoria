@@ -43,9 +43,8 @@ function mesesConDatos(db) {
 }
 
 // Decide qué meses descargar (índices 0-based del año en curso).
-// - por defecto: el año escolar (marzo al mes actual). El mes actual y el anterior se
-//   descargan siempre; los anteriores solo si aún no están en la base, así la primera
-//   sincronización trae el año completo y las siguientes siguen siendo rápidas.
+// - por defecto: el mes anterior y el actual (sin pasar de marzo). El resto del año solo se
+//   descarga a pedido (periodo 'anio' en Ajustes, o desde/hasta en Auditoría).
 // - periodo 'anio': de marzo al mes actual, todos (fuerza volver a descargarlos)
 // - desde/hasta: los meses del rango dentro de marzo..mes actual; con soloFaltantes
 //   se omiten los que ya tienen asistencia guardada
@@ -82,10 +81,8 @@ function calcularMeses(db, { periodo, desde, hasta, soloFaltantes }, ahora = new
   }
   // Antes de marzo no hay año escolar: solo el mes actual (como siempre)
   if (actual <= INICIO_ANIO_ESCOLAR) return { modo: 'normal', meses: [actual], advertencias };
-  const conDatos = mesesConDatos(db);
-  const meses = rango(INICIO_ANIO_ESCOLAR, actual).filter((m) => m >= actual - 1
-    || !conDatos.has(`${anio}-${String(m + 1).padStart(2, '0')}`));
-  return { modo: 'normal', meses, advertencias };
+  // Por defecto: el mes anterior y el actual (sin pasar de marzo). El resto del año solo a pedido.
+  return { modo: 'normal', meses: rango(Math.max(INICIO_ANIO_ESCOLAR, actual - 1), actual), advertencias };
 }
 
 // Fecha local del PC en YYYY-MM-DD

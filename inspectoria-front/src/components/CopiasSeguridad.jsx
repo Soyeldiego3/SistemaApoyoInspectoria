@@ -14,6 +14,7 @@ import {
   restaurarRespaldo,
   setConfigRespaldo,
 } from '../api.js';
+import Desplegable from './Desplegable.jsx';
 import { descargar } from '../descargas.js';
 import { fechaCorta, fechaLocal } from '../fechas.js';
 import { esPc } from '../portal.js';
@@ -188,13 +189,9 @@ export default function CopiasSeguridad() {
         <div style={{ display: 'grid', gap: 10, marginTop: 14 }}>
           <div className="row">
             <label htmlFor="copia-frecuencia">Copia automática</label>
-            <select id="copia-frecuencia" className="input" style={{ width: 'auto' }} disabled={bloqueado}
-              value={config.intervaloMin}
-              onChange={(e) => cambiarConfig('frecuencia', { intervaloMin: Number(e.target.value) })}>
-              {config.intervalos.map((min) => (
-                <option key={min} value={min}>{ETIQUETA_INTERVALO[min] ?? `Cada ${min} minutos`}</option>
-              ))}
-            </select>
+            <Desplegable id="copia-frecuencia" disabled={bloqueado} valor={config.intervaloMin} etiqueta="Copia automática"
+              onChange={(min) => cambiarConfig('frecuencia', { intervaloMin: Number(min) })}
+              opciones={config.intervalos.map((min) => ({ valor: min, label: ETIQUETA_INTERVALO[min] ?? `Cada ${min} minutos` }))} />
           </div>
 
           <div className="row">
