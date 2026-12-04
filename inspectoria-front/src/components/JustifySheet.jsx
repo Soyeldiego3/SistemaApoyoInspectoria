@@ -110,15 +110,16 @@ export default function JustifySheet({ abierto, onCerrar, resumen, desde = '', h
     if (abierto) setTipo(tipoInicial);
   }, [abierto, tipoInicial]);
   // Mientras el panel está abierto se bloquea el scroll de la página de fondo.
+  // Solo se bloquea <html>: si también se bloquea <body> (que mide 100% de alto), la página salta al inicio.
   useEffect(() => {
     if (!abierto) return;
     const html = document.documentElement;
-    const prev = { html: html.style.overflow, body: document.body.style.overflow };
+    const posicion = window.scrollY;
+    const prev = html.style.overflow;
     html.style.overflow = 'hidden';
-    document.body.style.overflow = 'hidden';
     return () => {
-      html.style.overflow = prev.html;
-      document.body.style.overflow = prev.body;
+      html.style.overflow = prev;
+      window.scrollTo(0, posicion);
     };
   }, [abierto]);
   if (!abierto) return null;

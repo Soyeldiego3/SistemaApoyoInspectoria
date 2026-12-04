@@ -107,18 +107,18 @@ export default function ExportarImportarSheet({ abierto, onCerrar, onImportado }
     getRangoDatos().then(setRango).catch(() => setRango(null));
   }, [abierto]);
 
-  // Bloquea el scroll del fondo y cierra con Escape
+  // Bloquea el scroll del fondo (solo <html>, para que la página no salte al inicio) y cierra con Escape
   useEffect(() => {
     if (!abierto) return undefined;
     const html = document.documentElement;
-    const prev = { html: html.style.overflow, body: document.body.style.overflow };
+    const posicion = window.scrollY;
+    const prev = html.style.overflow;
     html.style.overflow = 'hidden';
-    document.body.style.overflow = 'hidden';
     const alTeclear = (e) => { if (e.key === 'Escape' && !ocupado) onCerrar(); };
     window.addEventListener('keydown', alTeclear);
     return () => {
-      html.style.overflow = prev.html;
-      document.body.style.overflow = prev.body;
+      html.style.overflow = prev;
+      window.scrollTo(0, posicion);
       window.removeEventListener('keydown', alTeclear);
     };
   }, [abierto, ocupado, onCerrar]);
