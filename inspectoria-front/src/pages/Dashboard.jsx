@@ -1,17 +1,25 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ClipboardCheck, FileCheck2, User } from 'lucide-react';
+import {
+  ArrowRight, CalendarPlus, ClipboardCheck, FileCheck2, User,
+} from 'lucide-react';
+import CitarApoderado from '../components/CitarApoderado.jsx';
 import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
 import TarjetaKpi from '../components/TarjetaKpi.jsx';
 import MiniBarras from '../components/MiniBarras.jsx';
 import MiniLinea from '../components/MiniLinea.jsx';
 import BarraSegmentada from '../components/BarraSegmentada.jsx';
 import TablaGestion from '../components/TablaGestion.jsx';
-import { getAuditoriaPrioridad, getDashboard } from '../api.js';
+import {
+  getAgendaCasos, getAuditoriaPrioridad, getCasos, getDashboard,
+} from '../api.js';
+import {
+  enDias, etiquetaDia, propuestaSegunFaltas, textoReincide,
+} from '../casos.js';
 import { diaSemana, fechaCorta } from '../fechas.js';
 import { memoriaAuditar } from '../filtrosAuditar.js';
 import { rangoPeriodo } from '../periodos.js';
-import { formatearRut } from '../texto.js';
+import { formatearRut, plural } from '../texto.js';
 
 // Inicio como bandeja de trabajo: cómo va el día, a quién atender, qué falta justificar este mes
 // y los indicadores del proyecto (TSE, TADR, RTO). La sincronización está en la sub-barra.
@@ -27,12 +35,81 @@ const conCola = (ordenadas) => ({ ...RETORNO, cola: ordenadas.map((a) => a.rut) 
 const fichaDe = (rut, consulta = '') => `/alumnos/${encodeURIComponent(rut)}${consulta}`;
 const sinJustificar = (a) => a.componentes.inasistenciasSinJustificar + a.componentes.atrasosSinJustificar;
 const valores = (lista, campo) => (lista || []).map((f) => f[campo]).filter((v) => v != null);
+const MAX_CITAS = 5;
+const MAX_REINCIDEN = 3;
+
+// Próximas citaciones (Fase 4): avisos de casos que reinciden, citaciones pasadas sin registrar
+// y las citaciones de los próximos 7 días. citas: { citaciones, vencidas, reincidentes } | null.
+function ProximasCitaciones({ citas }) {
+  const casoDe = (id) => ({ to: `/casos/${id}`, state: RETORNO });
+  return (
+    <section className="card inicio-citas">
+      <div className="card-cab">
+        <div><h2>Próximas citaciones</h2><p className="muted">Próximos 7 días</p></div>
+        <Link to="/casos?seccion=agenda" className="linkbtn">Ver agenda <ArrowRight size={14} /></Link>
+      </div>
+      {!citas ? <p className="muted">Cargando…</p> : (
+        <>
+          {citas.reincidentes.slice(0, MAX_REINCIDEN).map((c) => (
+            <Link key={c.id_caso} {...casoDe(c.id_caso)} className="msg aviso inicio-reincide">
+              <span><b>{c.nombres} {c.apellidos}</b> reincide: {textoReincide(c.reincide)}.</span>
+            </Link>
+          ))}
+          {citas.reincidentes.length > MAX_REINCIDEN && (
+            <p className="muted">Y {plural(citas.reincidentes.length - MAX_REINCIDEN, 'caso más', 'casos más')} que reinciden.</p>
+          )}
+          {citas.vencidas.length > 0 && (
+            <Link to="/casos?seccion=agenda" className="tag warn inicio-vencidas">
+              {plural(citas.vencidas.length, 'citación pendiente', 'citaciones pendientes')} de registrar
+            </Link>
+          )}
+          {citas.citaciones.length ? (
+            <ul className="inicio-citas-lista">
+              {citas.citaciones.slice(0, MAX_CITAS).map((cit) => (
+                <li key={cit.id_citacion}>
+                  <span className="inicio-cita-hora"><b>{cit.hora}</b><span className="muted">{etiquetaDia(cit.fecha)}</span></span>
+                  <Link {...casoDe(cit.id_caso)} className="tabla-enlace">
+                    <b>{cit.nombres} {cit.apellidos}</b>
+                    <span className="muted">{cit.curso} · {cit.lugar}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="muted">No hay citaciones en los próximos 7 días.</p>}
+          {citas.citaciones.length > MAX_CITAS && (
+            <p className="muted">Y {plural(citas.citaciones.length - MAX_CITAS, 'citación más', 'citaciones más')}.</p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
 
 export default function Dashboard() {
   const navigate = useNavigate();
   const [datos, setDatos] = useState(null);
   const [error, setError] = useState('');
   const [prioridad, setPrioridad] = useState(null);
+  // Próximas citaciones y casos que reinciden; se recargan después de citar desde la tabla
+  const [citas, setCitas] = useState(null);
+  const [recargaCasos, setRecargaCasos] = useState(0);
+  const [solicitudCita, setSolicitudCita] = useState(null);
+
+  useEffect(() => {
+    let activo = true;
+    Promise.all([getAgendaCasos({ hasta: enDias(7) }), getCasos({ estado: 'abiertos' })])
+      .then(([agenda, respuesta]) => {
+        if (!activo) return;
+        setCitas({
+          citaciones: agenda.citaciones || [],
+          vencidas: agenda.vencidas || [],
+          reincidentes: (respuesta.casos || []).filter((c) => c.reincide),
+        });
+      })
+      // Si falla, la tarjeta queda vacía sin afectar al resto de Inicio
+      .catch(() => { if (activo) setCitas({ citaciones: [], vencidas: [], reincidentes: [] }); });
+    return () => { activo = false; };
+  }, [recargaCasos]);
 
   useEffect(() => {
     let activo = true;
@@ -145,23 +222,40 @@ export default function Dashboard() {
                 onClick: () => navigate(fichaDe(a.rut, '?vista=inasistencias&ver=pendientes'), { state: conCola(ordenadas) }),
               },
               { id: 'patrones', label: 'Ver patrones', Icono: ClipboardCheck, onClick: () => verPatrones(a.rut) },
+              {
+                // Motivo y descripción según lo que tiene sin justificar este mes
+                id: 'citar', label: 'Citar apoderado', Icono: CalendarPlus,
+                onClick: () => setSolicitudCita({
+                  alumno: { rut: a.rut, nombres: a.nombres, apellidos: a.apellidos, curso: a.curso },
+                  inicial: propuestaSegunFaltas({
+                    inasistencias: a.componentes.inasistenciasSinJustificar,
+                    atrasos: a.componentes.atrasosSinJustificar,
+                  }, 'Este mes: '),
+                }),
+              },
             ]}
           />
         </section>
 
-        {/* ── Qué falta justificar este mes ── */}
-        <section className="card inicio-pendientes">
-          <div className="card-cab"><div><h2>Pendientes del mes</h2><p className="muted">Inasistencias y atrasos</p></div></div>
-          <BarraSegmentada conDetalle segmentos={[
-            { id: 'just', etiqueta: 'Justificados', valor: pendientes?.justificadas ?? 0, color: 'var(--ok)' },
-            { id: 'inas', etiqueta: 'Inasistencias sin justificar', valor: pendientes?.inasistenciasSinJustificar ?? 0, color: 'var(--bad)' },
-            { id: 'atr', etiqueta: 'Atrasos sin justificar', valor: pendientes?.atrasosSinJustificar ?? 0, color: 'var(--warn)' },
-          ]} />
-          <div className="inicio-enlaces">
-            <Link to="/alumnos?filtro=inasist" className="linkbtn">Ver inasistencias pendientes <ArrowRight size={14} /></Link>
-            <Link to="/alumnos?filtro=atrasos" className="linkbtn">Ver atrasos pendientes <ArrowRight size={14} /></Link>
-          </div>
-        </section>
+        {/* Columna derecha: pendientes del mes y próximas citaciones */}
+        <div className="inicio-lateral">
+          {/* ── Qué falta justificar este mes ── */}
+          <section className="card inicio-pendientes">
+            <div className="card-cab"><div><h2>Pendientes del mes</h2><p className="muted">Inasistencias y atrasos</p></div></div>
+            <BarraSegmentada conDetalle segmentos={[
+              { id: 'just', etiqueta: 'Justificados', valor: pendientes?.justificadas ?? 0, color: 'var(--ok)' },
+              { id: 'inas', etiqueta: 'Inasistencias sin justificar', valor: pendientes?.inasistenciasSinJustificar ?? 0, color: 'var(--bad)' },
+              { id: 'atr', etiqueta: 'Atrasos sin justificar', valor: pendientes?.atrasosSinJustificar ?? 0, color: 'var(--warn)' },
+            ]} />
+            <div className="inicio-enlaces">
+              <Link to="/alumnos?filtro=inasist" className="linkbtn">Ver inasistencias pendientes <ArrowRight size={14} /></Link>
+              <Link to="/alumnos?filtro=atrasos" className="linkbtn">Ver atrasos pendientes <ArrowRight size={14} /></Link>
+            </div>
+          </section>
+
+          {/* ── Casos y citaciones (Fase 4) ── */}
+          <ProximasCitaciones citas={citas} />
+        </div>
       </div>
 
       {/* ── Indicadores del proyecto (informe: KPI TSE, TADR y RTO) ── */}
@@ -182,6 +276,9 @@ export default function Dashboard() {
           </TarjetaKpi>
         </div>
       </section>
+
+      <CitarApoderado solicitud={solicitudCita} onCerrar={() => setSolicitudCita(null)}
+        onCreado={() => setRecargaCasos((n) => n + 1)} />
     </div>
   );
 }

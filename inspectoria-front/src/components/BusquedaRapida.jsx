@@ -12,8 +12,8 @@ import { coincide, formatearRut, plural } from '../texto.js';
 let alumnosGuardados = null;
 const MAX_RESULTADOS = 8;
 const SECCIONES = [
-  ['/auditar', 'Auditoría'], ['/alumnos', 'Alumnos'], ['/graficos', 'Gráficos'],
-  ['/usuarios', 'Usuarios'], ['/ajustes', 'Ajustes'],
+  ['/auditar', 'Auditoría'], ['/casos', 'Casos'], ['/alumnos', 'Alumnos'], ['/graficos', 'Gráficos'],
+  ['/ajustes', 'Ajustes'],
 ];
 const seccionDe = (ruta) => (ruta === '/' ? 'Inicio' : SECCIONES.find(([p]) => ruta.startsWith(p))?.[1] || 'Volver');
 

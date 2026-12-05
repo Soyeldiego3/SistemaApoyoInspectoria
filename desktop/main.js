@@ -248,6 +248,8 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       devTools: !app.isPackaged,
+      // Visor de PDF integrado: la vista previa de la carta de citación muestra el PDF dentro de la app
+      plugins: true,
     },
   });
 

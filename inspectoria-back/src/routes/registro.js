@@ -6,6 +6,7 @@ const db = require('../db/conexion');
 const { abrirDb, transaccion } = require('../services/asistencia');
 const { ErrorRegistro, importarMaster } = require('../services/registroMaster');
 const { importarAsistencia } = require('../services/asistenciaMensual');
+const { hojasDeLibro } = require('../services/vista_previa');
 
 const router = express.Router();
 let dbWritable;
@@ -17,6 +18,18 @@ function obtenerDbWritable() {
 
 function cursoValido(curso) {
   return typeof curso === 'string' && curso.trim().length > 0 && curso.length <= 40;
+}
+
+// Revisión antes de importar (?simular=1): hace exactamente lo mismo que la importación, pero al
+// final deshace todos los cambios. Así el resumen es el mismo que dará la importación real.
+// La importación es síncrona (sin await), por lo que ninguna otra petición se mezcla mientras tanto.
+function simular(db, fn) {
+  db.exec('BEGIN');
+  try {
+    return fn();
+  } finally {
+    db.exec('ROLLBACK');
+  }
 }
 
 function responderError(res, error, contexto) {
@@ -39,9 +52,11 @@ router.get('/rango', (req, res) => {
 
 // La exportación está en routes/exportar.js (asistencia, atrasos y Master)
 
-// ?curso= es opcional: sin él, el curso se detecta desde el archivo (MASTER!B2 o el título)
+// ?curso= es opcional: sin él, el curso se detecta desde el archivo (MASTER!B2 o el título).
+// ?simular=1: revisión sin guardar nada; responde el mismo resumen + las hojas del archivo (vista previa).
 router.post('/importar', express.raw({ type: 'application/octet-stream', limit: '10mb' }), (req, res) => {
   const { curso } = req.query;
+  const simulado = req.query.simular === '1';
   if (curso != null && !cursoValido(curso)) return res.status(400).json({ error: 'Curso no válido.' });
   if (!Buffer.isBuffer(req.body) || !req.body.length) {
     return res.status(400).json({ error: 'No se recibió ningún archivo.' });
@@ -60,13 +75,14 @@ router.post('/importar', express.raw({ type: 'application/octet-stream', limit: 
     }
     const cursoElegido = curso ? curso.trim() : null;
     const conexion = obtenerDbWritable();
+    const opciones = { transaccion: simulado ? simular : transaccion };
     const resumen = wb.Sheets.MASTER
-      ? importarMaster(conexion, cursoElegido, req.body, { transaccion })
-      : importarAsistencia(conexion, wb, req.body, cursoElegido, { transaccion });
+      ? importarMaster(conexion, cursoElegido, req.body, opciones)
+      : importarAsistencia(conexion, wb, req.body, cursoElegido, opciones);
     if (!resumen) {
       throw new ErrorRegistro(400, 'El archivo no es un Master de inasistencias justificadas ni un reporte de Asistencia mensual.');
     }
-    res.json(resumen);
+    res.json(simulado ? { ...resumen, simulado: true, ...hojasDeLibro(wb) } : resumen);
   } catch (error) {
     responderError(res, error, 'Error al importar el registro');
   }

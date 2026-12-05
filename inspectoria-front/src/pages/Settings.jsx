@@ -15,6 +15,7 @@ import CredencialesPortal from '../components/CredencialesPortal.jsx';
 import ExtraccionAutomatica from '../components/ExtraccionAutomatica.jsx';
 import CopiasSeguridad from '../components/CopiasSeguridad.jsx';
 import QrInicioSesion from '../components/QrInicioSesion.jsx';
+import Users from './Users.jsx';
 
 // Opciones del selector de paleta, con una muestra de color antes del nombre
 const OPCIONES_PALETA = PALETAS.map((p) => ({
@@ -25,11 +26,13 @@ const OPCIONES_PALETA = PALETAS.map((p) => ({
 // Subsecciones de Ajustes. "Red y equipo" solo existe en el PC (acceso en red e inicio con Windows).
 // Las credenciales del portal van en "Sincronización" junto a la extracción automática, porque es
 // ExtraccionAutomatica la que abre el panel de credenciales cuando otra pantalla lo pide.
+// "Usuarios" (antes una pestaña del menú) solo la ve el administrador.
 const SECCIONES = [
   { id: 'sincronizacion', label: 'Sincronización' },
   { id: 'red', label: 'Red y equipo', soloPc: true },
   { id: 'apariencia', label: 'Apariencia' },
   { id: 'respaldo', label: 'Respaldo' },
+  { id: 'usuarios', label: 'Usuarios', soloAdmin: true },
 ];
 
 export default function Settings() {
@@ -45,7 +48,7 @@ export default function Settings() {
 
   // Subsección en la URL (?seccion=). Si otra pantalla pide abrir las credenciales del portal
   // (state abrirCredenciales / mensaje), se muestra Sincronización.
-  const opcionesSeccion = SECCIONES.filter((s) => !s.soloPc || esPc);
+  const opcionesSeccion = SECCIONES.filter((s) => (!s.soloPc || esPc) && (!s.soloAdmin || esAdmin));
   const pedida = searchParams.get('seccion');
   const seccion = location.state?.abrirCredenciales || location.state?.mensaje ? 'sincronizacion'
     : opcionesSeccion.some((s) => s.id === pedida) ? pedida : 'sincronizacion';
@@ -231,6 +234,9 @@ export default function Settings() {
 
       {/* ── Copias de seguridad (components/CopiasSeguridad.jsx) ── */}
       {seccion === 'respaldo' && <CopiasSeguridad />}
+
+      {/* ── Usuarios (solo administrador; pages/Users.jsx sin su encabezado) ── */}
+      {seccion === 'usuarios' && esAdmin && <Users embebido />}
     </div>
   );
 }

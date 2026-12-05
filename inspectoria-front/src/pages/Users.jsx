@@ -7,7 +7,8 @@ import { crearUsuario, editarUsuario, eliminarUsuario, getUsuarios } from '../ap
 import { useAuth } from '../auth.jsx';
 import { useAvisos } from '../avisos.jsx';
 
-export default function Users() {
+// embebido: se muestra dentro de Ajustes → Usuarios (sin su propio encabezado de página)
+export default function Users({ embebido = false }) {
   const { usuario: usuarioActual } = useAuth();
   const avisar = useAvisos();
   const [usuarios, setUsuarios] = useState([]);
@@ -103,7 +104,7 @@ export default function Users() {
 
   return (
     <>
-      <EncabezadoPagina titulo="Usuarios" subtitulo="Cuentas que pueden ingresar al sistema" />
+      {!embebido && <EncabezadoPagina titulo="Usuarios" subtitulo="Cuentas que pueden ingresar al sistema" />}
       <div className="cols2">
         <form className="form card" onSubmit={guardar}>
           <h2>{editando ? 'Editar usuario' : 'Nuevo usuario'}</h2>

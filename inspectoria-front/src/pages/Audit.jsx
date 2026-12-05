@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronRight, Download, RefreshCw, Search } from 'lucide-react';
+import {
+  CalendarPlus, ChevronRight, Download, LayoutList, RefreshCw, Search,
+} from 'lucide-react';
+import CitarApoderado from '../components/CitarApoderado.jsx';
 import Contador from '../components/Contador.jsx';
 import Desplegable from '../components/Desplegable.jsx';
 import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
@@ -383,7 +386,7 @@ const ESTADOS_ALERTA = {
 
 const MAX_FECHAS = 8;
 
-function TarjetaAlerta({ alerta, rutaRetorno, onCambio, onVerPorClase, cola }) {
+function TarjetaAlerta({ alerta, rutaRetorno, onCambio, onVerPorClase, onAbrirCaso, cola }) {
   const avisar = useAvisos();
   const [nota, setNota] = useState(alerta.gestion?.nota || '');
   const [editandoNota, setEditandoNota] = useState(false);
@@ -483,18 +486,20 @@ function TarjetaAlerta({ alerta, rutaRetorno, onCambio, onVerPorClase, cola }) {
         )}
         {/* "Ver ficha" a la derecha; las acciones secundarias van en el menú ⋮ de la tarjeta */}
         <Link className="linkbtn alerta-ficha" {...ficha}>Ver ficha</Link>
-        {alerta.tipo === 'falta_bloque' && (
-          <MenuAcciones etiqueta="Más acciones de la alerta" opciones={[
-            { id: 'clase', label: 'Ver por clase', onClick: () => onVerPorClase(alerta.curso, alerta.ultimaEvidencia) },
-          ]} />
-        )}
+        <MenuAcciones etiqueta="Más acciones de la alerta" opciones={[
+          // Abre un caso con el patrón como motivo; al citar, la alerta queda como "Apoderado citado"
+          { id: 'caso', label: 'Abrir caso y citar', Icono: CalendarPlus, onClick: () => onAbrirCaso(alerta) },
+          alerta.tipo === 'falta_bloque' && {
+            id: 'clase', label: 'Ver por clase', Icono: LayoutList, onClick: () => onVerPorClase(alerta.curso, alerta.ultimaEvidencia),
+          },
+        ]} />
       </div>
     </article>
   );
 }
 
 function Alertas({
-  datos, rutaRetorno, periodo, onUltimos30, onRangoCompleto, onCambio, onVerPorClase,
+  datos, rutaRetorno, periodo, onUltimos30, onRangoCompleto, onCambio, onVerPorClase, onAbrirCaso,
   q, tipoAlerta, setTipoAlerta, prioridadAlerta, setPrioridadAlerta, hayFiltros, onLimpiar,
 }) {
   const [filtro, setFiltroEstado] = useState(memoriaAuditar.filtroAlertas);
@@ -560,7 +565,7 @@ function Alertas({
             <div className="list">
               {delTipo.map((alerta) => (
                 <TarjetaAlerta key={`${alerta.clave}:${alerta.estado}`} alerta={alerta} cola={cola}
-                  rutaRetorno={rutaRetorno} onCambio={onCambio} onVerPorClase={onVerPorClase} />
+                  rutaRetorno={rutaRetorno} onCambio={onCambio} onVerPorClase={onVerPorClase} onAbrirCaso={onAbrirCaso} />
               ))}
             </div>
           </details>
@@ -659,6 +664,16 @@ export default function Audit() {
   const respaldo = useRespaldarNotas();
   // Último día con datos cuando hoy no tiene registros (se ofrece verlo con un botón)
   const [ultimoDia, setUltimoDia] = useState(null);
+  // "Abrir caso y citar" desde una alerta (components/CitarApoderado.jsx)
+  const [solicitudCita, setSolicitudCita] = useState(null);
+  const abrirCasoDesdeAlerta = (alerta) => setSolicitudCita({
+    alumno: { rut: alerta.rut, nombres: alerta.nombres, apellidos: alerta.apellidos, curso: alerta.curso },
+    inicial: {
+      motivo: 'patron',
+      descripcion: [alerta.titulo, alerta.detalle].filter(Boolean).join('. ').slice(0, 1000),
+      clave_alerta: alerta.clave,
+    },
+  });
 
   useEffect(() => {
     memoriaAuditar.filtros = { tab, tipo, curso, periodo, desde, hasta, q, diaClase, fechaClase };
@@ -1025,6 +1040,7 @@ export default function Audit() {
           {tab === 'alertas' ? (
             <Alertas key={reinicioAlertas} datos={datos} rutaRetorno={rutaRetorno} onCambio={actualizarAlerta}
               periodo={periodo} onUltimos30={() => cambiarPeriodo('30dias')} onVerPorClase={verPorClase}
+              onAbrirCaso={abrirCasoDesdeAlerta}
               onRangoCompleto={estadoDatos?.primeraFechaAsistencia ? usarRangoCompleto : null}
               q={q} tipoAlerta={tipoAlerta} setTipoAlerta={setTipoAlerta}
               prioridadAlerta={prioridadAlerta} setPrioridadAlerta={setPrioridadAlerta}
@@ -1042,6 +1058,10 @@ export default function Audit() {
         </>
       )}
       <p className="muted">Estas alertas son orientativas: no indican el motivo de las faltas.</p>
+
+      {/* Al abrir el caso se recargan las alertas: si se citó, la alerta queda como "Apoderado citado" */}
+      <CitarApoderado solicitud={solicitudCita} onCerrar={() => setSolicitudCita(null)}
+        onCreado={() => setRecarga((n) => n + 1)} />
     </>
   );
 }

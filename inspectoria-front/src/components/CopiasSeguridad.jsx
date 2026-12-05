@@ -52,12 +52,15 @@ function textoDia(fecha) {
 
 const textoCopia = (copia) => `${textoDia(copia.fecha)}${copia.hora ? ` ${copia.hora}` : ''}`;
 
-function textoRecuperada({ alertas, justificativos }) {
+// casos: { nuevos, omitidos } desde la versión 2 del respaldo (puede faltar)
+function textoRecuperada({ alertas, justificativos, casos }) {
   const notas = alertas.nuevas + alertas.actualizadas;
   const nuevos = justificativos.nuevos;
-  if (!notas && !nuevos) return 'Copia revisada: todo ya estaba al día, no hubo nada que recuperar.';
-  const mantenidos = alertas.omitidas + justificativos.omitidos;
-  return `Copia recuperada: ${plural(notas, 'nota', 'notas')} y ${plural(nuevos, 'justificativo', 'justificativos')}.`
+  const casosNuevos = casos?.nuevos || 0;
+  if (!notas && !nuevos && !casosNuevos) return 'Copia revisada: todo ya estaba al día, no hubo nada que recuperar.';
+  const mantenidos = alertas.omitidas + justificativos.omitidos + (casos?.omitidos || 0);
+  return `Copia recuperada: ${plural(notas, 'nota', 'notas')}, ${plural(nuevos, 'justificativo', 'justificativos')}`
+    + ` y ${plural(casosNuevos, 'caso', 'casos')}.`
     + (mantenidos ? ' Lo que ya estaba más nuevo se mantuvo.' : '');
 }
 

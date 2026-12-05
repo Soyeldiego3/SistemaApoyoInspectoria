@@ -1,8 +1,10 @@
 // Exportar datos: GET /api/exportar?documento=asistencia|asistenciaMensual|atrasos|master&curso=&formato=excel|pdf&desde=&hasta=
+// Vista previa de un Excel o ZIP: GET /api/exportar/vista (mismos parámetros + archivo=N del ZIP)
 const express = require('express');
 const db = require('../db/conexion');
 const { ErrorRegistro } = require('../services/registroMaster');
 const { exportarDocumento, DOCUMENTOS } = require('../services/exportar');
+const { vistaDeArchivo } = require('../services/vista_previa');
 
 const router = express.Router();
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -18,24 +20,51 @@ function enviarArchivo(res, { buffer, nombreArchivo, tipo, advertencias = [] }) 
   res.send(buffer);
 }
 
-router.get('/', async (req, res) => {
-  const { documento, formato = 'excel' } = req.query;
-  const curso = typeof req.query.curso === 'string' ? req.query.curso.trim() : '';
-  const desde = req.query.desde || '';
-  const hasta = req.query.hasta || '';
-  if (!Object.hasOwn(DOCUMENTOS, documento)) return res.status(400).json({ error: 'Elige qué documento exportar.' });
-  if (!['excel', 'pdf'].includes(formato)) return res.status(400).json({ error: 'El formato debe ser Excel o PDF.' });
-  if (curso.length > 40) return res.status(400).json({ error: 'Curso no válido.' });
+// Valida los parámetros de la exportación: { error } o { documento, curso, formato, desde, hasta }
+function leerParametros(query) {
+  const { documento, formato = 'excel' } = query;
+  const curso = typeof query.curso === 'string' ? query.curso.trim() : '';
+  const desde = query.desde || '';
+  const hasta = query.hasta || '';
+  if (!Object.hasOwn(DOCUMENTOS, documento)) return { error: 'Elige qué documento exportar.' };
+  if (!['excel', 'pdf'].includes(formato)) return { error: 'El formato debe ser Excel o PDF.' };
+  if (curso.length > 40) return { error: 'Curso no válido.' };
   if ((desde && !FECHA.test(desde)) || (hasta && !FECHA.test(hasta)) || (desde && hasta && desde > hasta)) {
-    return res.status(400).json({ error: 'El período no es válido.' });
+    return { error: 'El período no es válido.' };
   }
+  return { documento, curso, formato, desde, hasta };
+}
+
+function responderError(res, error) {
+  if (error instanceof ErrorRegistro) return res.status(error.status).json({ error: error.message });
+  console.error('Error al exportar:', error);
+  return res.status(500).json({ error: 'No se pudo generar el archivo.' });
+}
+
+router.get('/', async (req, res) => {
+  const parametros = leerParametros(req.query);
+  if (parametros.error) return res.status(400).json({ error: parametros.error });
   try {
-    const archivo = await exportarDocumento(db, { documento, curso, formato, desde, hasta });
+    const archivo = await exportarDocumento(db, parametros);
     enviarArchivo(res, archivo);
   } catch (error) {
-    if (error instanceof ErrorRegistro) return res.status(error.status).json({ error: error.message });
-    console.error('Error al exportar:', error);
-    res.status(500).json({ error: 'No se pudo generar el archivo.' });
+    responderError(res, error);
+  }
+});
+
+// Vista previa (solo lectura) de un Excel o ZIP: genera el mismo archivo y lo devuelve como hojas
+// de texto. El PDF se previsualiza con GET / (el navegador lo muestra tal cual).
+router.get('/vista', async (req, res) => {
+  const parametros = leerParametros(req.query);
+  if (parametros.error) return res.status(400).json({ error: parametros.error });
+  if (parametros.formato !== 'excel') return res.status(400).json({ error: 'Esta vista previa es solo para Excel.' });
+  const indice = /^\d{1,3}$/.test(String(req.query.archivo ?? '')) ? Number(req.query.archivo) : 0;
+  try {
+    const archivo = await exportarDocumento(db, parametros);
+    const vista = await vistaDeArchivo(archivo, indice);
+    res.json({ nombreArchivo: archivo.nombreArchivo, advertencias: archivo.advertencias || [], ...vista });
+  } catch (error) {
+    responderError(res, error);
   }
 });
 

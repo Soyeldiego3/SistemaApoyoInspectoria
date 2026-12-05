@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, List, Printer } from 'lucide-react';
+import {
+  CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, List, Printer,
+} from 'lucide-react';
 import AttendanceRow from '../components/AttendanceRow.jsx';
-import FichaImpresion from '../components/FichaImpresion.jsx';
+import CitarApoderado from '../components/CitarApoderado.jsx';
+import FichaImpresion, { ContenidoFicha } from '../components/FichaImpresion.jsx';
+import VistaPreviaArchivo from '../components/VistaPreviaArchivo.jsx';
 import CalendarioAlumno from '../components/CalendarioAlumno.jsx';
 import JustifySheet, { SIN_JUSTIFICAR, motivoCorto } from '../components/JustifySheet.jsx';
 import Chips from '../components/Chips.jsx';
@@ -10,8 +14,11 @@ import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
 import Subsecciones from '../components/Subsecciones.jsx';
 import TarjetaKpi from '../components/TarjetaKpi.jsx';
 import { EmptyState } from '../components/Skeleton.jsx';
-import { crearJustificativo, getAlumno } from '../api.js';
+import { crearJustificativo, getAlumno, getCasos } from '../api.js';
 import { useAvisos } from '../avisos.jsx';
+import {
+  ESTADOS_CASO, etiquetaMotivo, fechaDeIso, fechaHora, propuestaSegunFaltas,
+} from '../casos.js';
 import { tituloMes } from '../fechas.js';
 import { formatearRut } from '../texto.js';
 import { memoriaAuditar } from '../filtrosAuditar.js';
@@ -48,6 +55,39 @@ function ModoVista({ valor, onChange }) {
         </button>
       ))}
     </div>
+  );
+}
+
+// Casos del alumno (Fase 4): los abiertos primero; cada fila abre el caso y "Ficha" en sus migas vuelve aquí
+function CasosAlumno({ casos, retorno }) {
+  if (!casos.length) return null;
+  const ordenados = [...casos].sort((a, b) => (a.estado === 'cerrado') - (b.estado === 'cerrado'));
+  return (
+    <section className="card">
+      <div className="card-cab"><h2>Casos</h2></div>
+      <div className="list">
+        {ordenados.map((c) => {
+          const estado = ESTADOS_CASO[c.estado];
+          return (
+            <Link key={c.id_caso} to={`/casos/${c.id_caso}`} state={{ returnTo: retorno, returnLabel: 'Ficha' }}
+              className="item enlace">
+              <div>
+                <b>{etiquetaMotivo(c.motivo)}</b>
+                <span className="muted">
+                  Abierto el {fechaDeIso(c.creado_en)}
+                  {c.proximaCitacion ? ` · Citación ${fechaHora(c.proximaCitacion)}` : ''}
+                </span>
+              </div>
+              <div className="tags">
+                <span className={`tag ${estado?.clase || ''}`}>{estado?.label || c.estado}</span>
+                {c.reincide && c.estado !== 'cerrado' && <span className="tag bad">Reincide</span>}
+                <ChevronRight size={18} className="curso-flecha" aria-hidden="true" />
+              </div>
+            </Link>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -116,6 +156,12 @@ export default function StudentDetail() {
   const [modo, setModo] = useState(leerModo);
   // Mes visible en la vista calendario ('YYYY-MM'); null = el más reciente con datos
   const [mesCal, setMesCal] = useState(null);
+  // Casos del alumno y panel "Citar apoderado" (components/CitarApoderado.jsx)
+  const [casos, setCasos] = useState([]);
+  const [recargaCasos, setRecargaCasos] = useState(0);
+  const [solicitudCita, setSolicitudCita] = useState(null);
+  // Vista previa de impresión de la ficha (botón "Imprimir")
+  const [vistaImpresion, setVistaImpresion] = useState(false);
   const cambiarModo = (m) => {
     setModo(m);
     try { localStorage.setItem(MODO_STORAGE_KEY, m); } catch { /* sin almacenamiento: solo no se recuerda */ }
@@ -137,6 +183,24 @@ export default function StudentDetail() {
   };
 
   useEffect(() => { setSel(SIN_SELECCION); setMensaje(''); setMesesManual({}); setMesCal(null); cargar(); }, [rut]);
+
+  // Casos del alumno (todos los estados). Si falla, la tarjeta simplemente no aparece.
+  useEffect(() => {
+    let activo = true;
+    getCasos({ rut: decodeURIComponent(rut) })
+      .then((r) => { if (activo) setCasos(r.casos || []); })
+      .catch(() => { if (activo) setCasos([]); });
+    return () => { activo = false; };
+  }, [rut, recargaCasos]);
+
+  // Motivo y descripción propuestos según lo que tiene sin justificar
+  const citarApoderado = () => setSolicitudCita({
+    alumno: { rut: alumno.rut, nombres: alumno.nombres, apellidos: alumno.apellidos, curso: alumno.curso },
+    inicial: propuestaSegunFaltas({
+      inasistencias: resumen?.inasistenciasSinJustificar || 0,
+      atrasos: resumen?.atrasosSinJustificar || 0,
+    }),
+  });
 
   // Pestaña en la URL (?vista=atrasos). Sin parámetro, se abre la que tenga pendientes.
   const vistaUrl = searchParams.get('vista');
@@ -312,18 +376,24 @@ export default function StudentDetail() {
         subtitulo={alumno ? `${alumno.curso} · ${formatearRut(alumno.rut)}` : formatearRut(decodeURIComponent(rut))}
         acciones={alumno && (
           <>
+            {/* Abre un caso y cita al apoderado (avisa si ya tiene un caso abierto) */}
+            <button type="button" className="btn ghost" onClick={citarApoderado} title="Abrir un caso y citar al apoderado">
+              <CalendarPlus size={16} aria-hidden="true" /> Citar apoderado
+            </button>
             <Link className="btn ghost" onClick={prepararAuditoria} title="Abrir Auditoría → Alertas con este alumno"
               to={`/auditar?tab=alertas&rango=completo&q=${encodeURIComponent(alumno.rut)}`}>
               <ClipboardCheck size={16} aria-hidden="true" /> Ver patrones
             </Link>
-            {/* Imprime la ficha completa (FichaImpresion); desde el diálogo también se puede guardar como PDF */}
-            <button type="button" className="btn ghost" onClick={() => window.print()} title="Imprimir la ficha completa del alumno">
+            {/* Vista previa de la ficha completa (FichaImpresion); desde ahí se imprime o se guarda como PDF */}
+            <button type="button" className="btn ghost" onClick={() => setVistaImpresion(true)} title="Ver e imprimir la ficha completa del alumno">
               <Printer size={16} aria-hidden="true" /> Imprimir
             </button>
           </>
         )} />
 
       <Resumen resumen={resumen} />
+
+      <CasosAlumno casos={casos} retorno={`${location.pathname}${location.search}`} />
 
       <Subsecciones opciones={opciones} valor={vista} onChange={cambiarVista} etiqueta="Registros del alumno" />
 
@@ -387,6 +457,23 @@ export default function StudentDetail() {
         resumen={`${seleccion.length} ${nombreSeleccion} seleccionad${vista === 'atrasos' ? 'o' : 'a'}${seleccion.length === 1 ? '' : 's'}`}
         desde={fechasSeleccion[0]} hasta={fechasSeleccion[fechasSeleccion.length - 1]}
         onGuardar={guardar} />
+
+      <CitarApoderado solicitud={solicitudCita} onCerrar={() => setSolicitudCita(null)}
+        onCreado={() => setRecargaCasos((n) => n + 1)} />
+
+      {/* La vista previa está dentro de la app: al imprimir se oculta y sale solo FichaImpresion */}
+      <VistaPreviaArchivo abierta={vistaImpresion} titulo="Vista previa de impresión"
+        subtitulo={alumno ? `Ficha de ${alumno.nombres} ${alumno.apellidos}` : undefined}
+        onCerrar={() => setVistaImpresion(false)}
+        acciones={(
+          <button type="button" className="btn" onClick={() => window.print()}>
+            <Printer size={16} aria-hidden="true" /> Imprimir
+          </button>
+        )}>
+        <div className="ficha-papel">
+          <ContenidoFicha alumno={alumno} resumen={resumen} inasistencias={inasistencias} atrasos={atrasos} />
+        </div>
+      </VistaPreviaArchivo>
 
       <FichaImpresion alumno={alumno} resumen={resumen} inasistencias={inasistencias} atrasos={atrasos} />
     </>

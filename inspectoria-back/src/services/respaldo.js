@@ -18,7 +18,14 @@ const { obtenerSecreto } = require('./secreto');
 const configuracion = require('./configuracion');
 const auditoriaSistema = require('./auditoria_sistema');
 
-const VERSION = 1; // versión del contenido (alertas + justificativos)
+// Versión del contenido: 1 = alertas + justificativos; 2 = además casos y citaciones (Fase 4).
+// Se siguen aceptando las copias versión 1 (no traen casos).
+const VERSION = 2;
+const VERSIONES_ACEPTADAS = [1, 2];
+const MOTIVOS_CASO = ['inasistencias', 'atrasos', 'patron', 'otro'];
+const ESTADOS_CASO = ['abierto', 'citado', 'seguimiento', 'cerrado'];
+const ESTADOS_CITACION = ['agendada', 'realizada', 'no_asistio', 'cancelada'];
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 const VERSION_ARCHIVO = 2; // versión del archivo cifrado
 const EXTENSION = '.inspbak';
 const ETIQUETA_RESPALDO = 'apoyo-inspectoria-respaldo';
@@ -70,7 +77,24 @@ function leerDatos(db) {
     WHERE j.estado_documento = 'APROBADO'
     ORDER BY j.rut_alumno, j.fecha_inicio, j.id_justificativo
   `).all();
-  return { alerta_gestion: alertaGestion, justificativos };
+  // Casos con sus citaciones (sin ids internos: al restaurar se crean ids nuevos)
+  const casos = db.prepare(`
+    SELECT id_caso, rut, nombres, apellidos, curso, motivo, descripcion, estado, clave_alerta, cierre,
+           creado_en, creado_por, actualizado_en, cerrado_en
+    FROM caso ORDER BY id_caso
+  `).all();
+  const citaciones = db.prepare(`
+    SELECT id_caso, fecha, hora, lugar, estado, acuerdos, compromiso, revisar_el, creado_en, creado_por, actualizado_en
+    FROM citacion ORDER BY id_caso, fecha, hora, id_citacion
+  `).all();
+  return {
+    alerta_gestion: alertaGestion,
+    justificativos,
+    casos: casos.map(({ id_caso: idCaso, ...caso }) => ({
+      ...caso,
+      citaciones: citaciones.filter((c) => c.id_caso === idCaso).map(({ id_caso: _id, ...c }) => c),
+    })),
+  };
 }
 
 function generarRespaldo(db) {
@@ -133,33 +157,111 @@ function validarJustificativo(fila, i) {
   };
 }
 
+const esFechaHora = (valor) => esTexto(valor, 40) && !Number.isNaN(Date.parse(valor));
+const esFechaOpcional = (valor) => valor === null || valor === undefined || (esTexto(valor, 10) && FECHA.test(valor));
+
+function validarCitacion(fila, i, j) {
+  const error = (detalle) => new ErrorRespaldo(`La citación ${j + 1} del caso ${i + 1} de la copia no es válida (${detalle}).`);
+  if (!fila || typeof fila !== 'object') throw error('formato');
+  if (!esTexto(fila.fecha, 10) || !FECHA.test(fila.fecha)) throw error('fecha');
+  if (!esTexto(fila.hora, 5) || !HORA.test(fila.hora)) throw error('hora');
+  if (!ESTADOS_CITACION.includes(fila.estado)) throw error('estado');
+  if (!esTextoOpcional(fila.lugar, 120) || !esTextoOpcional(fila.acuerdos, 2000)) throw error('texto');
+  if (fila.compromiso !== null && fila.compromiso !== undefined && ![0, 1].includes(fila.compromiso)) throw error('compromiso');
+  if (!esFechaOpcional(fila.revisar_el)) throw error('fecha de revisión');
+  if (!esFechaHora(fila.creado_en) || !esFechaHora(fila.actualizado_en)) throw error('fecha de registro');
+  if (!esTextoOpcional(fila.creado_por, 100)) throw error('usuario');
+  return {
+    fecha: fila.fecha,
+    hora: fila.hora,
+    lugar: fila.lugar ?? null,
+    estado: fila.estado,
+    acuerdos: fila.acuerdos ?? null,
+    compromiso: fila.compromiso ?? null,
+    revisar_el: fila.revisar_el ?? null,
+    creado_en: fila.creado_en,
+    creado_por: fila.creado_por ?? null,
+    actualizado_en: fila.actualizado_en,
+  };
+}
+
+function validarCaso(fila, i) {
+  const error = (detalle) => new ErrorRespaldo(`El caso ${i + 1} de la copia no es válido (${detalle}).`);
+  if (!fila || typeof fila !== 'object') throw error('formato');
+  if (!esTexto(fila.rut, 15) || !/^[0-9kK.-]{3,15}$/.test(fila.rut)) throw error('RUT');
+  if (!esTexto(fila.nombres, 200) || !esTexto(fila.apellidos, 200) || !esTextoOpcional(fila.curso, 40)) throw error('alumno');
+  if (!MOTIVOS_CASO.includes(fila.motivo)) throw error('motivo');
+  if (!ESTADOS_CASO.includes(fila.estado)) throw error('estado');
+  if (!esTextoOpcional(fila.descripcion, 1000) || !esTextoOpcional(fila.cierre, 1000)) throw error('texto');
+  if (fila.clave_alerta !== null && fila.clave_alerta !== undefined
+    && !(esTexto(fila.clave_alerta, 60) && CLAVE_ALERTA.test(fila.clave_alerta))) throw error('alerta');
+  if (!esFechaHora(fila.creado_en) || !esFechaHora(fila.actualizado_en)) throw error('fecha de registro');
+  if (fila.cerrado_en !== null && fila.cerrado_en !== undefined && !esFechaHora(fila.cerrado_en)) throw error('fecha de cierre');
+  if (!esTextoOpcional(fila.creado_por, 100)) throw error('usuario');
+  const citaciones = fila.citaciones ?? [];
+  if (!Array.isArray(citaciones)) throw error('citaciones');
+  return {
+    rut: normalizarRut(fila.rut),
+    nombres: fila.nombres.trim(),
+    apellidos: fila.apellidos.trim(),
+    curso: fila.curso ?? null,
+    motivo: fila.motivo,
+    descripcion: fila.descripcion ?? null,
+    estado: fila.estado,
+    clave_alerta: fila.clave_alerta ?? null,
+    cierre: fila.cierre ?? null,
+    creado_en: fila.creado_en,
+    creado_por: fila.creado_por ?? null,
+    actualizado_en: fila.actualizado_en,
+    cerrado_en: fila.cerrado_en ?? null,
+    citaciones: citaciones.map((c, j) => validarCitacion(c, i, j)),
+  };
+}
+
 // Valida todo el archivo antes de escribir: si una fila está mal, no se restaura nada
 function validarRespaldo(datos) {
   if (!datos || typeof datos !== 'object' || datos.app !== 'inspectoria' || datos.tipo !== 'respaldo') {
     throw new ErrorRespaldo('El archivo no es una copia de seguridad de esta app.');
   }
-  if (datos.version !== VERSION) {
+  if (!VERSIONES_ACEPTADAS.includes(datos.version)) {
     throw new ErrorRespaldo('Esta copia es de otra versión de la app y no se puede recuperar.');
   }
   const alertas = datos.alerta_gestion ?? [];
   const justificativos = datos.justificativos ?? [];
-  if (!Array.isArray(alertas) || !Array.isArray(justificativos)) {
+  const casos = datos.casos ?? []; // las copias versión 1 no traen casos
+  if (!Array.isArray(alertas) || !Array.isArray(justificativos) || !Array.isArray(casos)) {
     throw new ErrorRespaldo('La copia está incompleta o dañada.');
   }
   return {
     alertas: alertas.map(validarAlerta),
     justificativos: justificativos.map(validarJustificativo),
+    casos: casos.map(validarCaso),
   };
 }
 
 // Combina el respaldo con lo que ya hay: nunca pisa una nota más reciente ni un
 // justificativo que ya cubra esas fechas.
 function restaurarRespaldo(db, datos) {
-  const { alertas, justificativos } = validarRespaldo(datos);
+  const { alertas, justificativos, casos } = validarRespaldo(datos);
   const resumen = {
     alertas: { nuevas: 0, actualizadas: 0, omitidas: 0 },
     justificativos: { nuevos: 0, omitidos: 0 },
+    casos: { nuevos: 0, omitidos: 0 },
   };
+  // Un caso ya existe si coinciden alumno y momento de creación; si no, se crea con sus citaciones
+  const existeCaso = db.prepare('SELECT 1 FROM caso WHERE rut = ? AND creado_en = ? LIMIT 1');
+  const insCaso = db.prepare(`
+    INSERT INTO caso (rut, nombres, apellidos, curso, motivo, descripcion, estado, clave_alerta, cierre,
+                      creado_en, creado_por, actualizado_en, cerrado_en)
+    VALUES (@rut, @nombres, @apellidos, @curso, @motivo, @descripcion, @estado, @clave_alerta, @cierre,
+            @creado_en, @creado_por, @actualizado_en, @cerrado_en)
+  `);
+  const insCitacion = db.prepare(`
+    INSERT INTO citacion (id_caso, fecha, hora, lugar, estado, acuerdos, compromiso, revisar_el,
+                          creado_en, creado_por, actualizado_en)
+    VALUES (@id_caso, @fecha, @hora, @lugar, @estado, @acuerdos, @compromiso, @revisar_el,
+            @creado_en, @creado_por, @actualizado_en)
+  `);
 
   const getAlerta = db.prepare('SELECT actualizado_en FROM alerta_gestion WHERE clave = ?');
   const upAlerta = db.prepare(`
@@ -206,6 +308,15 @@ function restaurarRespaldo(db, datos) {
       }
       insJustificativo.run(justificativo);
       resumen.justificativos.nuevos += 1;
+    }
+    for (const { citaciones, ...caso } of casos) {
+      if (existeCaso.get(caso.rut, caso.creado_en)) {
+        resumen.casos.omitidos += 1;
+        continue;
+      }
+      const idCaso = Number(insCaso.run(caso).lastInsertRowid);
+      for (const citacion of citaciones) insCitacion.run({ ...citacion, id_caso: idCaso });
+      resumen.casos.nuevos += 1;
     }
   });
   return resumen;
@@ -463,7 +574,9 @@ function respaldoAutomatico(db, { soloSiFaltaHoy = false } = {}) {
       const anterior = desempaquetar(buffer, leerContrasena());
       const igual = claveDeArchivo(buffer) === modo
         && JSON.stringify(datos.alerta_gestion) === JSON.stringify(anterior.alerta_gestion)
-        && JSON.stringify(datos.justificativos) === JSON.stringify(anterior.justificativos);
+        && JSON.stringify(datos.justificativos) === JSON.stringify(anterior.justificativos)
+        // Las copias versión 1 no traen casos: se comparan como lista vacía
+        && JSON.stringify(datos.casos ?? []) === JSON.stringify(anterior.casos ?? []);
       if (igual) {
         copiarExterno(ultimo.nombre);
         anotarRevision('sin_cambios');

@@ -617,25 +617,29 @@ button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 
 }
 
 /* ---------- Ficha del alumno para imprimir (FichaImpresion.jsx) ---------- */
-/* Oculta en pantalla; al imprimir se oculta toda la app y queda solo la ficha, en blanco y negro */
+/* .ficha-impresion: oculta en pantalla; al imprimir se oculta toda la app y queda solo la ficha.
+   .hoja-ficha: el contenido, en blanco y negro; el mismo en papel y en la vista previa (.ficha-papel) */
 .ficha-impresion { display: none; }
+.hoja-ficha { color: #000; font-size: 10pt; line-height: 1.4; }
+.hoja-ficha header { border-bottom: 1px solid #999; padding-bottom: 8px; margin-bottom: 12px; }
+.hoja-ficha header p { color: #444; font-size: 9pt; }
+.hoja-ficha h1 { font-size: 16pt; margin: 2px 0; }
+.hoja-ficha h2 { font-size: 13pt; }
+.hoja-ficha h3 { font-size: 11pt; margin: 14px 0 6px; }
+.hoja-ficha ul { padding-left: 18px; }
+.hoja-ficha table { width: 100%; border-collapse: collapse; }
+.hoja-ficha th, .hoja-ficha td { border: 1px solid #bbb; padding: 4px 6px; text-align: left; }
+.hoja-ficha th { background: #eee; }
+.hoja-ficha footer { margin-top: 16px; color: #666; font-size: 8pt; text-align: center; }
 @media print {
   @page { margin: 15mm; }
   html, body { background: #fff !important; height: auto; }
+  /* La vista previa bloquea el scroll de <html>: al imprimir no debe cortar la ficha en la 1.ª página */
+  html { overflow: visible !important; }
   body > *:not(.ficha-impresion) { display: none !important; }
-  .ficha-impresion { display: block; color: #000; font-size: 10pt; line-height: 1.4; }
-  .ficha-impresion header { border-bottom: 1px solid #999; padding-bottom: 8px; margin-bottom: 12px; }
-  .ficha-impresion header p { color: #444; font-size: 9pt; }
-  .ficha-impresion h1 { font-size: 16pt; margin: 2px 0; }
-  .ficha-impresion h2 { font-size: 13pt; }
-  .ficha-impresion h3 { font-size: 11pt; margin: 14px 0 6px; }
-  .ficha-impresion ul { padding-left: 18px; }
-  .ficha-impresion table { width: 100%; border-collapse: collapse; }
-  .ficha-impresion th, .ficha-impresion td { border: 1px solid #bbb; padding: 4px 6px; text-align: left; }
-  .ficha-impresion th { background: #eee; }
-  .ficha-impresion thead { display: table-header-group; }
-  .ficha-impresion tr { break-inside: avoid; }
-  .ficha-impresion footer { margin-top: 16px; color: #666; font-size: 8pt; text-align: center; }
+  .ficha-impresion { display: block; }
+  .hoja-ficha thead { display: table-header-group; }
+  .hoja-ficha tr { break-inside: avoid; }
 }
 
 /* ======================================================================
@@ -936,3 +940,112 @@ button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 
   @keyframes aviso-entra { from { opacity: 0; transform: translateY(12px) scale(.98); } }
   @keyframes aviso-sale { to { opacity: 0; transform: translateX(16px); } }
 }
+
+/* ======================================================================
+   Fase 4: Casos y citaciones
+   ====================================================================== */
+/* Textos largos (descripción, acuerdos, comentario de cierre) con el mismo aspecto que .input */
+textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72px; line-height: 1.4; }
+.caso-check { justify-content: flex-start; gap: 8px; font-size: .9rem; cursor: pointer; }
+.caso-check input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+/* Nuevo caso: alumno elegido y resultados de la búsqueda */
+.caso-alumno { padding: 10px 14px; }
+.caso-alumno .muted { display: block; }
+.caso-alumno .linkbtn { flex: none; font-size: .85rem; }
+.caso-resultados { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.caso-resultados button { display: grid; width: 100%; padding: 8px 12px; border: 0; border-radius: 10px; background: none;
+  text-align: left; cursor: pointer; }
+.caso-resultados button:hover, .caso-resultados button:focus-visible { background: var(--hover); outline: none; }
+.caso-resultados .muted { font-size: .8rem; }
+/* Aviso "Este alumno ya tiene un caso abierto" (con "Ver caso" por cada uno) */
+.caso-existentes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.caso-existentes li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.caso-existentes .linkbtn { flex: none; font-weight: 600; color: inherit; text-decoration: underline; }
+/* Inicio: columna derecha con "Pendientes del mes" y "Próximas citaciones" */
+.inicio-lateral { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.inicio-citas { display: grid; gap: 10px; }
+.inicio-citas .card-cab { margin-bottom: 0; }
+.msg.aviso.inicio-reincide { display: block; padding: 10px 12px; font-size: .85rem; line-height: 1.35; }
+.inicio-reincide:hover b, .inicio-reincide:focus-visible b { text-decoration: underline; }
+.inicio-vencidas { justify-self: start; }
+.inicio-citas-lista { list-style: none; margin: 0; padding: 0; display: grid; }
+.inicio-citas-lista li { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 10px; align-items: start;
+  padding: 8px 0; border-bottom: 1px dashed var(--borde); }
+.inicio-citas-lista li:last-child { border-bottom: 0; padding-bottom: 0; }
+.inicio-cita-hora { display: grid; font-variant-numeric: tabular-nums; }
+.inicio-cita-hora .muted { font-size: .78rem; }
+
+/* Casos → Agenda: un bloque por día; cada citación con hora, alumno y acciones */
+.agenda-grupo .card-cab { align-items: flex-start; }
+.agenda-grupo .card-cab .muted { margin-top: 2px; }
+.agenda-item { flex-wrap: wrap; justify-content: flex-start; gap: 6px 14px; }
+.agenda-item > .agenda-hora { flex: none; width: 92px; display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
+.agenda-hora .muted { font-size: .78rem; }
+.agenda-datos { flex: 1 1 220px; min-width: 0; display: grid; gap: 2px; }
+.agenda-datos > .muted { font-size: .8rem; }
+.agenda-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-left: auto; font-size: .88rem; }
+
+/* Detalle del caso: datos del resumen y línea de tiempo */
+.caso-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px 20px; }
+.caso-dato { display: grid; gap: 4px; align-content: start; min-width: 0; overflow-wrap: anywhere; }
+.caso-dato .tags { margin-top: 2px; }
+.caso-descripcion { grid-column: 1 / -1; }
+.caso-descripcion p { line-height: 1.45; white-space: pre-line; }
+.linea-tiempo { list-style: none; margin: 0; padding: 0; display: grid; }
+.linea-tiempo li { position: relative; display: grid; gap: 4px; padding: 0 0 20px 28px; min-width: 0; overflow-wrap: anywhere; }
+.linea-tiempo li:last-child { padding-bottom: 0; }
+/* Punto de cada hito (color según el estado) y línea que los une */
+.linea-tiempo li::before { content: ''; position: absolute; left: 4px; top: 4px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--card); box-shadow: inset 0 0 0 2px var(--accent); }
+.linea-tiempo li::after { content: ''; position: absolute; left: 9px; top: 20px; bottom: 2px; width: 2px; border-radius: 2px; background: var(--borde); }
+.linea-tiempo li:last-child::after { display: none; }
+.linea-tiempo li.ok::before { box-shadow: inset 0 0 0 2px var(--ok); }
+.linea-tiempo li.warn::before { box-shadow: inset 0 0 0 2px var(--warn); }
+.linea-tiempo li.bad::before { box-shadow: inset 0 0 0 2px var(--bad); }
+.linea-tiempo li.cerrado::before { background: var(--muted); box-shadow: none; }
+.linea-tiempo-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.linea-tiempo li > p:not(.muted) { line-height: 1.45; white-space: pre-line; }
+.linea-tiempo-acciones { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 2px; font-size: .88rem; }
+
+/* Vista previa de archivos (VistaPreviaArchivo.jsx): diálogo grande con el PDF dentro */
+.sheet.modal.vista-previa { width: 100%; max-width: 900px; height: 90dvh; max-height: 90dvh; display: flex; flex-direction: column;
+  gap: 12px; overflow: hidden; padding: 16px; }
+.vista-previa-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.vista-previa-cab h2 { font-size: 1.05rem; }
+.vista-previa-cab .muted { overflow-wrap: anywhere; }
+.vista-previa-cuerpo { flex: 1; min-height: 0; display: flex; flex-direction: column; border-radius: 12px; background: var(--card-2); overflow: hidden; }
+.vista-previa-cuerpo > .msg { margin: 12px; }
+.vista-previa-pdf { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; }
+.vista-previa-centro { margin: auto; display: grid; justify-items: center; gap: 10px; padding: 24px; text-align: center; color: var(--muted); }
+.vista-previa-pie { display: flex; justify-content: flex-end; gap: 8px; }
+.vista-previa-pie .btn { width: auto; display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; }
+.sheet.modal.vista-previa > .msg { flex: none; }
+
+/* Entrega C: contenido propio (la ficha) con desplazamiento, y Excel como tabla */
+.vista-previa-cuerpo.desplazable { display: block; overflow: auto; padding: 16px; }
+/* Con tabla, la lista de hojas/archivos debe poder desplegarse sobre la tabla */
+.vista-previa-cuerpo.tabla { overflow: visible; background: none; }
+/* Vista previa de impresión: la ficha sobre una hoja blanca (también en modo oscuro) */
+.ficha-papel { background: #fff; color: #000; width: 100%; max-width: 760px; margin: 0 auto; padding: 36px 40px;
+  border-radius: 4px; box-shadow: 0 4px 24px rgba(0,0,0,.25); }
+@media (max-width: 599px) { .ficha-papel { padding: 20px 16px; } }
+
+/* Excel como tabla (HojasExcel.jsx): columnas A, B, C… y filas numeradas fijas al desplazarse */
+.hojas { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.hojas-selectores { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hojas-selectores .selector { flex: 1 1 220px; max-width: 420px; }
+.hojas-selectores .selector-btn { padding: 8px 12px; font-size: .88rem; }
+.hojas-selectores .subsecciones { flex: 1 1 100%; }
+.hojas-tabla-caja { flex: 1; min-height: 0; overflow: auto; background: var(--card); border: 1px solid var(--borde); border-radius: 8px; }
+.hojas-tabla { border-collapse: separate; border-spacing: 0; font-size: .78rem; font-variant-numeric: tabular-nums; }
+.hojas-tabla th, .hojas-tabla td { padding: 4px 8px; border-right: 1px solid var(--borde); border-bottom: 1px solid var(--borde);
+  white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.hojas-tabla thead th { position: sticky; top: 0; z-index: 1; background: var(--card-2); color: var(--muted); font-weight: 600; text-align: center; }
+.hojas-tabla tbody th { position: sticky; left: 0; background: var(--card-2); color: var(--muted); font-weight: 600; text-align: right; }
+.hojas-tabla thead th:first-child { left: 0; z-index: 2; }
+.hojas-nota { flex: none; font-size: .78rem; }
+
+/* Importar: revisión previa de cada archivo (aún no se guardó nada) */
+.msg.revision { background: var(--card-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--borde); }
+.msg.revision .linkbtn { padding: 0; margin-top: 6px; font-weight: 600; }

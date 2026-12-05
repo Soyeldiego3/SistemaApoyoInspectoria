@@ -6,7 +6,8 @@ import Dashboard from './pages/Dashboard.jsx';
 import Audit from './pages/Audit.jsx';
 import Students from './pages/Students.jsx';
 import StudentDetail from './pages/StudentDetail.jsx';
-import Users from './pages/Users.jsx';
+import Cases from './pages/Cases.jsx';
+import CaseDetail from './pages/CaseDetail.jsx';
 import Settings from './pages/Settings.jsx';
 import Charts from './pages/Charts.jsx';
 import { getToken } from './api.js';
@@ -34,12 +35,15 @@ export default function App() {
       <Route element={<Protected><AppLayout /></Protected>}>
         <Route index element={<Dashboard />} />
         <Route path="auditar" element={<Audit />} />
+        <Route path="casos" element={<Cases />} />
+        <Route path="casos/:id" element={<CaseDetail />} />
         <Route path="alumnos" element={<Students />} />
         <Route path="alumnos/:rut" element={<StudentDetail />} />
         <Route path="graficos" element={<Charts />} />
         {/* La antigua página Datos: la sincronización está en Ajustes y exportar/importar en Inicio y Alumnos */}
         <Route path="datos" element={<Navigate to="/ajustes" replace />} />
-        <Route path="usuarios" element={<AdminGuard><Users /></AdminGuard>} />
+        {/* Usuarios ahora es una subsección de Ajustes (solo administrador) */}
+        <Route path="usuarios" element={<AdminGuard><Navigate to="/ajustes?seccion=usuarios" replace /></AdminGuard>} />
         <Route path="ajustes" element={<Settings />} />
         {GuiaEstilo && <Route path="guia" element={<Suspense fallback={null}><GuiaEstilo /></Suspense>} />}
       </Route>
