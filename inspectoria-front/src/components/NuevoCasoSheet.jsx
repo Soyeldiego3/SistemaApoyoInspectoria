@@ -6,8 +6,9 @@ import SelectorHora, { NotaHorarios } from './SelectorHora.jsx';
 import { crearCaso, crearCitacion, getAlumnos, getCasos } from '../api.js';
 import {
   ESTADOS_CASO, LUGAR_POR_DEFECTO, MOTIVOS, etiquetaMotivo, horaPropuesta, horariosDisponibles,
-  proximoDiaHabil, useHorasOcupadas,
+  enDias, proximoDiaHabil, useHorasOcupadas,
 } from '../casos.js';
+import { useFeriados } from '../feriados.js';
 import { fechaLocal } from '../fechas.js';
 import { coincide, formatearRut } from '../texto.js';
 
@@ -40,6 +41,9 @@ export default function NuevoCasoSheet({ abierto, onCerrar, alumno = null, inici
   // solo se agenda la citación (no se abre otro caso)
   const [casoPendiente, setCasoPendiente] = useState(null);
   const ocupadas = useHorasOcupadas(fecha, abierto && citar);
+  // Feriados desde hoy hasta la fecha elegida (al menos un mes): no se cita en feriados
+  const [fechaTocada, setFechaTocada] = useState(false);
+  const feriados = useFeriados(enDias(0), /^\d{4}-\d{2}-\d{2}$/.test(fecha) && fecha > enDias(31) ? fecha : enDias(31));
 
   // Al abrir: vuelve a los valores iniciales y, si no viene un alumno, carga la lista para buscar
   useEffect(() => {
@@ -49,7 +53,8 @@ export default function NuevoCasoSheet({ abierto, onCerrar, alumno = null, inici
     setMotivo(inicial.motivo || 'inasistencias');
     setDescripcion(inicial.descripcion || '');
     setCitar(true);
-    setFecha(proximoDiaHabil());
+    setFecha(proximoDiaHabil(feriados));
+    setFechaTocada(false);
     setHora('');
     setLugar(LUGAR_POR_DEFECTO);
     setError('');
@@ -70,6 +75,11 @@ export default function NuevoCasoSheet({ abierto, onCerrar, alumno = null, inici
       .catch(() => {});
     return () => { activo = false; };
   }, [rutElegido]);
+
+  // Si los feriados llegan después de abrir y la fecha propuesta es feriado, se pasa al próximo día hábil
+  useEffect(() => {
+    if (!fechaTocada && feriados.has(fecha)) setFecha(proximoDiaHabil(feriados));
+  }, [feriados]);
 
   // Cerrar: si el caso ya quedó abierto (sin citación), se informa para que la pantalla se actualice
   const cerrar = () => {
@@ -104,7 +114,7 @@ export default function NuevoCasoSheet({ abierto, onCerrar, alumno = null, inici
     ? alumnos.filter((a) => coincide(q, a.rut, a.nombres, a.apellidos, a.curso)).slice(0, 6)
     : [];
   // Horarios libres de la fecha y la hora que se usará (la elegida si sigue libre, o la propuesta)
-  const disponibles = horariosDisponibles(fecha, ocupadas);
+  const disponibles = horariosDisponibles(fecha, ocupadas, feriados);
   const horaFinal = disponibles.includes(hora) ? hora : horaPropuesta(disponibles);
 
   const guardar = async (e) => {
@@ -206,10 +216,11 @@ export default function NuevoCasoSheet({ abierto, onCerrar, alumno = null, inici
           <>
             <div className="grid2">
               <div className="field"><label htmlFor="caso-fecha">Fecha</label>
-                <input id="caso-fecha" type="date" className="input" value={fecha} min={fechaLocal(new Date())} onChange={(e) => setFecha(e.target.value)} /></div>
+                <input id="caso-fecha" type="date" className="input" value={fecha} min={fechaLocal(new Date())}
+                  onChange={(e) => { setFecha(e.target.value); setFechaTocada(true); }} /></div>
               <SelectorHora id="caso-hora" hora={horaFinal} disponibles={disponibles} onChange={setHora} />
             </div>
-            <NotaHorarios fecha={fecha} disponibles={disponibles} ocupadas={ocupadas} />
+            <NotaHorarios fecha={fecha} disponibles={disponibles} ocupadas={ocupadas} feriados={feriados} />
             <div className="field">
               <label htmlFor="caso-lugar">Lugar</label>
               <input id="caso-lugar" className="input" maxLength={120} value={lugar} onChange={(e) => setLugar(e.target.value)} />

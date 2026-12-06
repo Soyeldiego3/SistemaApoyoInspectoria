@@ -1,7 +1,7 @@
 // Casos y citaciones (Fase 4): textos y utilidades compartidas entre Casos, el detalle del caso
 // y los paneles. Los datos vienen de /api/casos (inspectoria-back/src/routes/casos.js).
 import { useEffect, useRef, useState } from 'react';
-import { getAgendaCasos, getCartaCitacion } from './api.js';
+import { getAgendaCasos, getContenidoCarta } from './api.js';
 import { diaSemana, fechaCorta, fechaLocal } from './fechas.js';
 
 export const MOTIVOS = [
@@ -57,17 +57,19 @@ export const esFinDeSemana = (fecha) => {
   return dia === 0 || dia === 6;
 };
 
-// Fecha propuesta para citar: el primer día de lunes a viernes desde mañana
-export const proximoDiaHabil = () => {
+// Fecha propuesta para citar: el primer día de lunes a viernes desde mañana que no sea feriado.
+// feriados: Map('YYYY-MM-DD' → nombre) de useFeriados (feriados.js).
+export const proximoDiaHabil = (feriados = new Map()) => {
   let n = 1;
-  while (esFinDeSemana(enDias(n))) n += 1;
+  while (esFinDeSemana(enDias(n)) || feriados.has(enDias(n))) n += 1;
   return enDias(n);
 };
 
 // Horarios libres de una fecha: bloques de 30 minutos de 08:00 a 17:30, sin los que chocan con
-// otra citación agendada y, si la fecha es hoy, sin las horas que ya pasaron (ninguno en fin de semana)
-export function horariosDisponibles(fecha, ocupadas) {
-  if (esFinDeSemana(fecha)) return [];
+// otra citación agendada y, si la fecha es hoy, sin las horas que ya pasaron
+// (ninguno en fin de semana ni en feriado)
+export function horariosDisponibles(fecha, ocupadas, feriados = new Map()) {
+  if (esFinDeSemana(fecha) || feriados.has(fecha)) return [];
   const ahora = new Date();
   const minimo = fecha === enDias(0) ? ahora.getHours() * 60 + ahora.getMinutes() : -1;
   const lista = [];
@@ -132,28 +134,61 @@ export function propuestaSegunFaltas(faltas, prefijo = '') {
   };
 }
 
-// Vista previa de la carta de una citación: { abierta, cargando, archivo, error } + abrir/cerrar.
-// Se usa con <VistaPreviaArchivo>. Si se cierra (o se pide otra carta) antes de que llegue el PDF,
-// la respuesta anterior se descarta.
+// ---- Carta de citación ----
+// Vista de la carta de una citación: { abierta, cargando, contenido, idCitacion, error } + abrir/cerrar.
+// Se usa con <VistaCarta> (components/CartaCitacion.jsx). El contenido (párrafos con tramos en
+// negrita) lo arma el back, el mismo que dibuja el PDF. Si se cierra (o se pide otra carta) antes de
+// que llegue la respuesta, esa respuesta se descarta.
+const SIN_CARTA = { abierta: false, cargando: false, contenido: null, idCitacion: null, error: '' };
 export function useVistaCarta() {
-  const [vista, setVista] = useState({ abierta: false, cargando: false, archivo: null, error: '' });
+  const [vista, setVista] = useState(SIN_CARTA);
   const pedido = useRef(0);
   const abrir = async (idCitacion) => {
     pedido.current += 1;
     const actual = pedido.current;
-    setVista({ abierta: true, cargando: true, archivo: null, error: '' });
+    setVista({ ...SIN_CARTA, abierta: true, cargando: true, idCitacion });
     try {
-      const archivo = await getCartaCitacion(idCitacion);
-      if (actual === pedido.current) setVista({ abierta: true, cargando: false, archivo, error: '' });
+      const { contenido } = await getContenidoCarta(idCitacion);
+      if (actual === pedido.current) setVista({ ...SIN_CARTA, abierta: true, contenido, idCitacion });
     } catch (e) {
       if (actual === pedido.current) {
-        setVista({ abierta: true, cargando: false, archivo: null, error: e.message || 'No se pudo generar la carta.' });
+        setVista({ ...SIN_CARTA, abierta: true, idCitacion, error: e.message || 'No se pudo preparar la carta.' });
       }
     }
   };
   const cerrar = () => {
     pedido.current += 1;
-    setVista({ abierta: false, cargando: false, archivo: null, error: '' });
+    setVista(SIN_CARTA);
   };
   return { ...vista, abrir, cerrar };
 }
+
+const escaparHtml = (texto) => String(texto).replace(/[&<>"]/g, (c) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;',
+}[c]));
+
+// Texto de la carta para copiar y para el correo (sin encabezado ni colilla): { texto, html }.
+// El html conserva las negritas al pegar en Gmail o Word; el texto es para el correo (texto plano).
+export function textoCarta(contenido) {
+  const bloques = [
+    contenido.destinatario,
+    [{ texto: contenido.saludo }],
+    ...contenido.parrafos,
+    [{ texto: contenido.despedida }],
+  ];
+  const plano = (tramos) => tramos.map((t) => t.texto).join('');
+  const enHtml = (tramos) => tramos.map((t) => (t.negrita ? `<b>${escaparHtml(t.texto)}</b>` : escaparHtml(t.texto))).join('');
+  return {
+    texto: [...bloques.map(plano), contenido.firma.join('\n')].join('\n\n'),
+    html: [...bloques.map((b) => `<p>${enHtml(b)}</p>`), `<p>${contenido.firma.map(escaparHtml).join('<br>')}</p>`].join(''),
+  };
+}
+
+// Redactar en Gmail (navegador) con asunto y cuerpo; el destinatario lo escribe el inspector
+export const enlaceGmail = (asunto, texto) => (
+  `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto)}`
+);
+// La app de correo del equipo o del teléfono (mailto usa saltos de línea \r\n)
+export const enlaceMailto = (asunto, texto) => (
+  `mailto:?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto.replace(/\n/g, '\r\n'))}`
+);

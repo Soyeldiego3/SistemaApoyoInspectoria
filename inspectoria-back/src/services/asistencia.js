@@ -2,6 +2,7 @@ const xlsx = require('xlsx');
 const Database = require('better-sqlite3');
 const { DB_PATH } = require('../db/ruta');
 const { SIN_JUSTIFICAR, sqlJustificado, normalizarJustificativos } = require('./justificativos');
+const { esFeriado, quitarRegistrosEnFeriados } = require('./feriados');
 
 const MESES = { enero:1, febrero:2, marzo:3, abril:4, mayo:5, junio:6, julio:7,
   agosto:8, septiembre:9, setiembre:9, octubre:10, noviembre:11, diciembre:12 };
@@ -256,6 +257,8 @@ function abrirDb(ruta = DB_PATH) {
   `);
   // Limpia duplicados de justificativos guardados antes de que se sobrescribieran (solo si hay)
   transaccion(db, () => normalizarJustificativos(db));
+  // Un feriado no cuenta en la asistencia: se quitan los registros guardados en feriados (services/feriados.js)
+  quitarRegistrosEnFeriados(db);
   return db;
 }
 
@@ -302,7 +305,11 @@ function guardar(db, data, { transaccionar = true } = {}) {
     let n = 0;
     for (const al of data.alumnos) {
       const id_matricula = ids.matricula(al, idCurso, data.anio);
-      for (const r of al.registros) { upAsis.run(id_matricula, r.fecha, r.estado); n++; }
+      for (const r of al.registros) {
+        if (esFeriado(r.fecha)) continue; // un feriado no cuenta en la asistencia
+        upAsis.run(id_matricula, r.fecha, r.estado);
+        n++;
+      }
     }
     return n;
   };

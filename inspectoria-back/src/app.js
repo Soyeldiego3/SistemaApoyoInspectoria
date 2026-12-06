@@ -18,6 +18,7 @@ const registroRouter = require('./routes/registro');
 const exportarRouter = require('./routes/exportar');
 const respaldoRouter = require('./routes/respaldo');
 const casosRouter = require('./routes/casos');
+const feriadosRouter = require('./routes/feriados');
 const { requerirSesion } = require('./middleware/sesion');
 const { requerirRedLocal } = require('./middleware/red_local');
 const { requerirRol } = require('./middleware/roles');
@@ -84,6 +85,7 @@ app.use('/api/registro', requerirSesion, registroRouter);
 app.use('/api/exportar', requerirSesion, exportarRouter);
 app.use('/api/respaldo', requerirSesion, respaldoRouter);
 app.use('/api/casos', requerirSesion, casosRouter);
+app.use('/api/feriados', requerirSesion, feriadosRouter);
 app.use('/api/ajustes', requerirSesion, requerirLoopback, ajustesRouter);
 app.get('/api/cursos', requerirSesion, (req, res) => {
   try {

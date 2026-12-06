@@ -17,6 +17,12 @@ const CURSO_STORAGE_KEY = 'inspectoria.graficos.curso';
 const ESCALA_STORAGE_KEY = 'inspectoria.graficos.escala';
 const DESPLAZAMIENTO_STORAGE_KEY = 'inspectoria.graficos.desplazamiento';
 const TOP_STORAGE_KEY = 'inspectoria.graficos.top';
+const JUSTIFICACION_STORAGE_KEY = 'inspectoria.graficos.justificacion';
+// "Justificados vs sin justificar": las dos categorías que se alternan con las flechas (como el Top 5)
+const JUSTIFICACION = {
+  inasistencias: { titulo: 'Inasistencias: justificadas vs sin justificar', justificados: 'Justificadas', centro: 'justificadas', vacio: 'Sin inasistencias en el período.', orden: 1 },
+  atrasos: { titulo: 'Atrasos: justificados vs sin justificar', justificados: 'Justificados', centro: 'justificados', vacio: 'Sin atrasos en el período.', orden: 2 },
+};
 // Los dos rankings que se alternan con las flechas en la misma tarjeta
 const TOPS = {
   atrasos: { titulo: 'Más atrasos sin justificar', campo: 'atrasos', datos: 'topAtrasos', color: 'var(--graf-2)', tag: 'warn', vista: 'atrasos', vacio: 'Sin atrasos sin justificar en el período.' },
@@ -98,6 +104,12 @@ export default function Charts() {
   const [topTipo, setTopTipo] = useState(() => (TOPS[leerSesion(TOP_STORAGE_KEY)] ? leerSesion(TOP_STORAGE_KEY) : 'atrasos'));
   useEffect(() => { guardarSesion(TOP_STORAGE_KEY, topTipo); }, [topTipo]);
   const alternarTop = () => setTopTipo((t) => (t === 'atrasos' ? 'inasistencias' : 'atrasos'));
+  // Categoría visible en "justificados vs sin justificar" (también se recuerda en la sesión)
+  const [tipoJustificacion, setTipoJustificacion] = useState(() => (
+    JUSTIFICACION[leerSesion(JUSTIFICACION_STORAGE_KEY)] ? leerSesion(JUSTIFICACION_STORAGE_KEY) : 'inasistencias'
+  ));
+  useEffect(() => { guardarSesion(JUSTIFICACION_STORAGE_KEY, tipoJustificacion); }, [tipoJustificacion]);
+  const alternarJustificacion = () => setTipoJustificacion((t) => (t === 'inasistencias' ? 'atrasos' : 'inasistencias'));
 
   useEffect(() => {
     getCursos()
@@ -133,13 +145,16 @@ export default function Charts() {
   const puedeAvanzar = desplazamiento < 0;
 
   const sinDatos = !cargando && !error && datos && !datos.periodo.asistencia.desde && !datos.periodo.atrasos.desde;
-  const { justificados = 0, sinJustificar = 0 } = datos?.justificacion || {};
-  const torta = justificados + sinJustificar
+  const configJustificacion = JUSTIFICACION[tipoJustificacion];
+  const { justificados = 0, sinJustificar = 0 } = datos?.justificacion?.[tipoJustificacion] || {};
+  const totalJustificacion = justificados + sinJustificar;
+  const torta = totalJustificacion
     ? [
-      { name: 'Justificados', value: justificados, color: colores.ok },
+      { name: configJustificacion.justificados, value: justificados, color: colores.ok },
       { name: 'Sin justificar', value: sinJustificar, color: colores.bad },
     ]
     : [];
+  const pctJustificados = totalJustificacion ? Math.round((justificados / totalJustificacion) * 100) : 0;
   const configTop = TOPS[topTipo];
   const top = datos?.[configTop.datos] || [];
   const maxTop = top[0]?.[configTop.campo] || 1;
@@ -198,10 +213,26 @@ export default function Charts() {
             <BarsChart data={datos?.atrasosPorCurso || []} dataKey="atrasos" ejeX="curso" horizontal valores color="graf-2"
               resaltado={curso} onElegir={elegirCurso} />
           </section>
+          {/* Inasistencias o atrasos (flechas, como el Top 5), con el % justificado al centro */}
           <section className="card">
-            <h2>Justificados vs sin justificar</h2>
-            <p className="muted" style={{ marginBottom: 8 }}>Atrasos e inasistencias</p>
-            <DonutChart data={torta} />
+            <div className="row">
+              <button type="button" className="iconbtn audit-sync" onClick={alternarJustificacion} aria-label="Ver la otra categoría">
+                <ChevronLeft size={20} />
+              </button>
+              <h2>{configJustificacion.titulo}</h2>
+              <button type="button" className="iconbtn audit-sync" onClick={alternarJustificacion} aria-label="Ver la otra categoría">
+                <ChevronRight size={20} />
+              </button>
+            </div>
+            <p className="muted" style={{ margin: '6px 0 8px' }}>
+              <NumberFlow value={totalJustificacion} /> en el período · <NumberFlow value={configJustificacion.orden} /> de 2
+            </p>
+            {torta.length || cargando ? (
+              <DonutChart data={torta} porcentajes
+                centro={totalJustificacion ? { valor: `${pctJustificados}%`, etiqueta: configJustificacion.centro } : null} />
+            ) : (
+              <p className="muted">{configJustificacion.vacio}</p>
+            )}
           </section>
           {escala === 'anio' ? (
             <section className="card grafico-ancho">

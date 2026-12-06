@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Desplegable from './Desplegable.jsx';
+import { fechaCorta } from '../fechas.js';
 
 // Se guarda como registro (mismo formato que el portal), pero deja las fechas SIN justificar:
 // para cada día manda el justificativo más reciente.
@@ -30,29 +31,45 @@ export const motivoCorto = (tipo) => {
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
 
-// Opciones del desplegable "Tipo" (components/Desplegable.jsx); los textos largos hacen salto de línea
-const OPCIONES_TIPO = TIPOS_JUSTIFICATIVO.map((tipo) => ({ valor: tipo, label: tipo }));
-
 const TIPO_ATRASO = 'EL ALUMNO(A) INGRESA TARDE AL ESTABLECIMIENTO';
 const TIPO_INASISTENCIA = 'EL APODERADO JUSTIFICA CON LICENCIA MÉDICA';
+const TIPO_SUSPENSION = 'SUSPENDIDO COMO ACCIÓN DISCIPLINARIA';
 const TITULOS = { inasistencia: 'Justificar inasistencias', atraso: 'Justificar atrasos' };
+// Tipos que corresponden a un solo tipo de registro (el back también lo valida)
+const SOLO_PARA = { [TIPO_ATRASO]: 'atraso', [TIPO_SUSPENSION]: 'inasistencia' };
+
+// Opciones del desplegable "Tipo" (components/Desplegable.jsx) según lo que se justifica:
+// "Ingresa tarde" solo en atrasos y "Suspendido" solo en inasistencias. Los textos largos hacen salto de línea.
+const opcionesTipo = (aplicaA) => TIPOS_JUSTIFICATIVO
+  .filter((tipo) => !SOLO_PARA[tipo] || !aplicaA || SOLO_PARA[tipo] === aplicaA)
+  .map((tipo) => ({ valor: tipo, label: tipo }));
+
+// { desde, hasta } → "03-11" o "03-11 al 05-11"
+const textoTramo = ({ desde, hasta }) => (desde === hasta
+  ? fechaCorta(desde).slice(0, 5)
+  : `${fechaCorta(desde).slice(0, 5)} al ${fechaCorta(hasta).slice(0, 5)}`);
 
 // Panel inferior: se abre sobre la misma pantalla, así no hay que cambiar de ventana.
 // aplicaA: 'inasistencia' | 'atraso' → el justificativo solo cubre ese tipo de registro.
+// tramos: [{ desde, hasta }] con los días elegidos (StudentDetail los arma para no cubrir las faltas
+// que quedan entre medio sin elegir). Con un solo tramo, las fechas se pueden ajustar (p. ej. para
+// una licencia de varios días); con varios, se muestran y se justifican solo esos días.
 // quitar: la selección ya estaba justificada → se propone "NO SE HA JUSTIFICADO".
-export default function JustifySheet({ abierto, onCerrar, resumen, desde = '', hasta = '', aplicaA, quitar = false, onGuardar }) {
+export default function JustifySheet({ abierto, onCerrar, resumen, tramos = [], aplicaA, quitar = false, onGuardar }) {
   const tipoInicial = quitar ? SIN_JUSTIFICAR : aplicaA === 'atraso' ? TIPO_ATRASO : TIPO_INASISTENCIA;
   const [tipo, setTipo] = useState(tipoInicial);
-  const [fechas, setFechas] = useState({ desde, hasta });
+  const varios = tramos.length > 1;
+  const [fechas, setFechas] = useState(tramos[0] || { desde: '', hasta: '' });
   const inicioRegistro = useRef(null);
+  const claveTramos = tramos.map(textoTramo).join('|');
   useEffect(() => {
     if (abierto) {
-      setFechas({ desde, hasta });
+      setFechas(tramos[0] || { desde: '', hasta: '' });
       inicioRegistro.current = performance.now();
     } else {
       inicioRegistro.current = null;
     }
-  }, [abierto, desde, hasta]);
+  }, [abierto, claveTramos]);
   useEffect(() => {
     if (abierto) setTipo(tipoInicial);
   }, [abierto, tipoInicial]);
@@ -70,8 +87,8 @@ export default function JustifySheet({ abierto, onCerrar, resumen, desde = '', h
     };
   }, [abierto]);
   if (!abierto) return null;
-  const mal = fechas.desde && fechas.hasta && fechas.hasta < fechas.desde;
-  const ok = fechas.desde && fechas.hasta && !mal;
+  const mal = !varios && fechas.desde && fechas.hasta && fechas.hasta < fechas.desde;
+  const ok = varios || (fechas.desde && fechas.hasta && !mal);
 
   return (
     <div className="overlay" onClick={onCerrar}>
@@ -82,22 +99,34 @@ export default function JustifySheet({ abierto, onCerrar, resumen, desde = '', h
             const duracionMs = inicioRegistro.current == null
               ? null
               : Math.round(performance.now() - inicioRegistro.current);
-            onGuardar?.({ tipo, ...fechas, duracionMs, aplicaA });
+            // Varios tramos: solo los días elegidos; uno: el rango (ajustable) del formulario
+            onGuardar?.({ tipo, rangos: varios ? tramos : [fechas], duracionMs, aplicaA });
           }
         }}>
         <div className="grab" />
         <h2>{quitar ? 'Cambiar justificación' : TITULOS[aplicaA] || 'Agregar justificativo'}</h2>
         {resumen && <p className="muted">{resumen}</p>}
         <div className="field"><label htmlFor="tipo">Tipo</label>
-          <Desplegable id="tipo" valor={tipo} opciones={OPCIONES_TIPO} onChange={setTipo} multilinea /></div>
-        <div className="grid2">
-          <div className="field"><label htmlFor="d">Desde</label>
-            <input id="d" type="date" className="input" value={fechas.desde} onChange={(e) => setFechas({ ...fechas, desde: e.target.value })} /></div>
-          <div className="field"><label htmlFor="h">Hasta</label>
-            <input id="h" type="date" className="input" value={fechas.hasta} onChange={(e) => setFechas({ ...fechas, hasta: e.target.value })} /></div>
-        </div>
+          <Desplegable id="tipo" valor={tipo} opciones={opcionesTipo(aplicaA)} onChange={setTipo} multilinea /></div>
+        {varios ? (
+          // Días no seguidos: se justifican solo estos (las faltas entre medio no elegidas quedan igual)
+          <div className="field">
+            <span className="muted">Días elegidos</span>
+            <div className="tags start">
+              {tramos.map((t) => <span key={textoTramo(t)} className="tag">{textoTramo(t)}</span>)}
+            </div>
+            <p className="muted">Se {tipo === SIN_JUSTIFICAR ? 'marcarán' : 'justificarán'} solo estos días; las faltas entre medio que no elegiste quedan como están.</p>
+          </div>
+        ) : (
+          <div className="grid2">
+            <div className="field"><label htmlFor="d">Desde</label>
+              <input id="d" type="date" className="input" value={fechas.desde} onChange={(e) => setFechas({ ...fechas, desde: e.target.value })} /></div>
+            <div className="field"><label htmlFor="h">Hasta</label>
+              <input id="h" type="date" className="input" value={fechas.hasta} onChange={(e) => setFechas({ ...fechas, hasta: e.target.value })} /></div>
+          </div>
+        )}
         {mal && <p className="muted" style={{ color: 'var(--bad)' }}>La fecha final debe ser igual o posterior a la inicial.</p>}
-        {tipo === SIN_JUSTIFICAR && <p className="muted">Las fechas de este rango quedarán sin justificar.</p>}
+        {tipo === SIN_JUSTIFICAR && <p className="muted">{varios ? 'Esos días' : 'Las fechas de este rango'} quedarán sin justificar.</p>}
         <button className="btn" disabled={!ok}>
           {tipo === SIN_JUSTIFICAR ? 'Marcar como no justificado' : 'Guardar justificativo'}
         </button>

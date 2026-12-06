@@ -105,6 +105,11 @@ export function getAlumnos({ desde, hasta } = {}, options = {}) {
   return request(`/asistencia/alumnos${p.toString() ? `?${p}` : ''}`, { signal: options.signal });
 }
 
+// Feriados nacionales de Chile entre dos fechas (los calcula el back) → { feriados: [{ fecha, nombre }] }
+export function getFeriados({ desde, hasta }) {
+  return request(`/feriados?${new URLSearchParams({ desde, hasta })}`);
+}
+
 export function getDashboard() {
   return request('/dashboard');
 }
@@ -159,6 +164,7 @@ export function getAlumno(rut) {
   return request(`/asistencia/alumnos/${encodeURIComponent(rut)}`);
 }
 
+// datos: { tipo, rangos: [{ desde, hasta }], duracionMs, aplicaA } (o desde/hasta: un solo rango)
 export function crearJustificativo(rut, datos) {
   return request(`/asistencia/alumnos/${encodeURIComponent(rut)}/justificativos`, {
     method: 'POST',
@@ -313,7 +319,18 @@ export function actualizarCitacion(idCitacion, datos) {
   return request(`/casos/citaciones/${encodeURIComponent(idCitacion)}`, { method: 'PUT', body: JSON.stringify(datos) });
 }
 
-// Carta de citación en PDF → { blob, nombre } (para la vista previa y la descarga)
+// Contenido de la carta de citación → { contenido } (párrafos con tramos en negrita; ver
+// services/carta_citacion.js del back). Con él se muestra, imprime, copia y arma el correo.
+export function getContenidoCarta(idCitacion) {
+  return request(`/casos/citaciones/${encodeURIComponent(idCitacion)}/contenido`);
+}
+
+// Ficha del alumno en PDF → { blob, nombre } (botón "PDF" de la vista previa de impresión)
+export function getFichaPdf(rut) {
+  return descargarArchivo(`/asistencia/alumnos/${encodeURIComponent(rut)}/ficha.pdf`, 'Ficha del alumno.pdf');
+}
+
+// Carta de citación en PDF → { blob, nombre } (botón "PDF" de la vista previa)
 export function getCartaCitacion(idCitacion) {
   return descargarArchivo(`/casos/citaciones/${encodeURIComponent(idCitacion)}/carta`, 'Citación.pdf');
 }

@@ -7,7 +7,7 @@ import CitacionSheet from '../components/CitacionSheet.jsx';
 import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
 import MenuAcciones from '../components/MenuAcciones.jsx';
 import { EmptyState } from '../components/Skeleton.jsx';
-import VistaPreviaArchivo from '../components/VistaPreviaArchivo.jsx';
+import VistaCarta from '../components/CartaCitacion.jsx';
 import { actualizarCaso, getCaso } from '../api.js';
 import { useAvisos } from '../avisos.jsx';
 import {
@@ -230,8 +230,7 @@ export default function CaseDetail() {
 
       <CitacionSheet abierto={Boolean(panel)} onCerrar={() => setPanel(null)} modo={panel?.modo}
         idCaso={caso?.id_caso} citacion={panel?.citacion} alumno={nombre} onGuardado={citacionGuardada} />
-      <VistaPreviaArchivo abierta={carta.abierta} titulo="Carta de citación" archivo={carta.archivo}
-        cargando={carta.cargando} error={carta.error} onCerrar={carta.cerrar} />
+      <VistaCarta carta={carta} />
     </>
   );
 }

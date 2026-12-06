@@ -1,6 +1,7 @@
 import NumberFlow from '@number-flow/react';
 import { Skeleton } from './Skeleton.jsx';
 import { fechaLocal } from '../fechas.js';
+import { useFeriados } from '../feriados.js';
 
 export const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 // Opacidad de cada nivel de intensidad (también la usa la leyenda, así coinciden)
@@ -25,10 +26,23 @@ export function semanasDe(desde, hasta) {
   return semanas;
 }
 
+// Día feriado: igual que un fin de semana, con la marca "Feriado" y su nombre al pasar el mouse.
+// La usa también la ficha del alumno (CalendarioAlumno.jsx).
+export function DiaFeriado({ numeroDia, etiqueta, nombre, claseHoy }) {
+  return (
+    <div className={`calendario-dia finde feriado${claseHoy}`} title={`${etiqueta}: feriado (${nombre})`}>
+      <span>{numeroDia}</span>
+      <small className="calendario-feriado">Feriado</small>
+    </div>
+  );
+}
+
 // Calendario de inasistencias (Gráficos): una fila por semana, color más intenso = más inasistencias.
 // dias: [{ fecha, inasistencias }] solo con los días que tienen registro de asistencia.
+// Los feriados no tienen registros (el back no los guarda): se marcan con su nombre.
 // onElegirDia(fecha): se llama al hacer clic en un día con inasistencias (abre la lista de alumnos).
 export default function CalendarioInasistencias({ desde, hasta, dias = [], onElegirDia }) {
+  const feriados = useFeriados(desde, hasta);
   if (!dias.length || !desde || !hasta) return <Skeleton h={160} />;
   const porFecha = new Map(dias.map((d) => [d.fecha, d.inasistencias]));
   const maximo = Math.max(1, ...dias.map((d) => d.inasistencias));
@@ -45,6 +59,9 @@ export default function CalendarioInasistencias({ desde, hasta, dias = [], onEle
           const numeroDia = Number(iso.slice(8, 10));
           const claseHoy = esHoy ? ' hoy' : '';
           if (!porFecha.has(iso)) {
+            if (feriados.has(iso)) {
+              return <DiaFeriado key={iso} numeroDia={numeroDia} etiqueta={etiqueta} nombre={feriados.get(iso)} claseHoy={claseHoy} />;
+            }
             if (i % 7 >= 5) {
               return (
                 <div key={iso} className={`calendario-dia finde${claseHoy}`} title={`${etiqueta}: fin de semana`}>

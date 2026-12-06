@@ -478,6 +478,9 @@ a { color: inherit; text-decoration: none; }
 .calendario-dia.sin-registro { background: var(--card-2); opacity: .6; border: 1px dashed var(--muted); }
 .calendario-dia.finde { background: transparent; border: 1px solid var(--line); }
 .calendario-dia.finde > span { opacity: .5; }
+/* Feriado: igual que un fin de semana, con la marca "Feriado" (el nombre va en el title) */
+.calendario-feriado { position: relative; font-size: .6rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase;
+  color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calendario-unidad { font-size: .65rem; font-weight: 400; opacity: .75; }
 /* Día actual: borde con el color principal (outline se dibuja encima de la capa de color) */
 .calendario-dia.hoy { outline: 2px solid var(--accent); outline-offset: -2px; opacity: 1; }
@@ -619,7 +622,7 @@ button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 
 /* ---------- Ficha del alumno para imprimir (FichaImpresion.jsx) ---------- */
 /* .ficha-impresion: oculta en pantalla; al imprimir se oculta toda la app y queda solo la ficha.
    .hoja-ficha: el contenido, en blanco y negro; el mismo en papel y en la vista previa (.ficha-papel) */
-.ficha-impresion { display: none; }
+.ficha-impresion, .carta-impresion { display: none; }
 .hoja-ficha { color: #000; font-size: 10pt; line-height: 1.4; }
 .hoja-ficha header { border-bottom: 1px solid #999; padding-bottom: 8px; margin-bottom: 12px; }
 .hoja-ficha header p { color: #444; font-size: 9pt; }
@@ -631,15 +634,38 @@ button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 
 .hoja-ficha th, .hoja-ficha td { border: 1px solid #bbb; padding: 4px 6px; text-align: left; }
 .hoja-ficha th { background: #eee; }
 .hoja-ficha footer { margin-top: 16px; color: #666; font-size: 8pt; text-align: center; }
+
+/* Carta de citación (CartaCitacion.jsx): igual en la vista previa (.ficha-papel) y en papel.
+   Mismo texto que el PDF (lo arma el back); la colilla va al final, separada con línea punteada. */
+.hoja-carta { display: flex; flex-direction: column; color: #111; font-size: 11pt; line-height: 1.5; }
+.hoja-carta header b { font-size: 11pt; }
+.hoja-carta header p { color: #555; font-size: 9pt; }
+.hoja-carta h1 { font-size: 16pt; margin: 28px 0 16px; }
+.hoja-carta > p { margin: 0 0 10px; }
+.hoja-carta-firma { display: grid; justify-items: center; gap: 1px; width: min(100%, 240px); margin: 56px auto 0; padding-top: 4px;
+  border-top: 1px solid #999; text-align: center; }
+.hoja-carta-firma b { font-size: 10pt; }
+.hoja-carta-firma span { font-size: 9pt; color: #555; }
+.hoja-carta-colilla { margin-top: 48px; padding-top: 4px; border-top: 1px dashed #999; font-size: 10pt; break-inside: avoid; }
+.hoja-carta-colilla p { margin: 4px 0; }
+.hoja-carta-colilla .hoja-carta-cortar { margin: 0 0 10px; text-align: center; font-size: 8pt; color: #777; }
+.hoja-carta-colilla .hoja-carta-linea { margin-top: 14px; overflow-wrap: anywhere; }
+.hoja-carta footer { margin-top: 16px; text-align: right; font-size: 7pt; color: #777; }
+
 @media print {
   @page { margin: 15mm; }
   html, body { background: #fff !important; height: auto; }
   /* La vista previa bloquea el scroll de <html>: al imprimir no debe cortar la ficha en la 1.ª página */
   html { overflow: visible !important; }
-  body > *:not(.ficha-impresion) { display: none !important; }
-  .ficha-impresion { display: block; }
+  body > *:not(.ficha-impresion):not(.carta-impresion) { display: none !important; }
+  .ficha-impresion, .carta-impresion { display: block; }
+  /* Con la carta abierta (p. ej. desde la ficha del alumno) se imprime solo la carta */
+  body:has(> .carta-impresion) > .ficha-impresion { display: none !important; }
   .hoja-ficha thead { display: table-header-group; }
   .hoja-ficha tr { break-inside: avoid; }
+  /* La colilla queda al pie de la hoja (A4 o carta, con los márgenes de @page) */
+  .carta-impresion .hoja-carta { min-height: 240mm; }
+  .carta-impresion .hoja-carta-colilla { margin-top: auto; }
 }
 
 /* ======================================================================
@@ -1018,8 +1044,15 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 .vista-previa-cuerpo > .msg { margin: 12px; }
 .vista-previa-pdf { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; }
 .vista-previa-centro { margin: auto; display: grid; justify-items: center; gap: 10px; padding: 24px; text-align: center; color: var(--muted); }
-.vista-previa-pie { display: flex; justify-content: flex-end; gap: 8px; }
+.vista-previa-pie { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .vista-previa-pie .btn { width: auto; display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; }
+/* Menú del pie ("Correo" de la carta) con aspecto de botón; la lista se abre hacia arriba */
+.vista-previa-menu { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: var(--r-sm);
+  background: var(--card-2); box-shadow: inset 0 0 0 1px var(--borde); color: var(--text); font-weight: 600; }
+.menu-lista.arriba { top: auto; bottom: calc(100% + 4px); }
+@media (prefers-reduced-motion: no-preference) {
+  .menu-lista.arriba { animation-name: desplegar-arriba; transform-origin: bottom right; }
+}
 .sheet.modal.vista-previa > .msg { flex: none; }
 
 /* Entrega C: contenido propio (la ficha) con desplazamiento, y Excel como tabla */

@@ -7,8 +7,9 @@ import { MoreVertical } from 'lucide-react';
 // Teclado: ↓ o Enter abren; ↑/↓ recorren; Escape cierra y devuelve el foco al botón. También cierra al hacer clic fuera.
 // boton (opcional): contenido del botón en vez de "⋮" (ej. el avatar del usuario).
 // cabecera (opcional): contenido informativo arriba de las opciones (ej. nombre y rol).
+// arriba (opcional): la lista se abre hacia arriba (p. ej. en el pie de un diálogo).
 export default function MenuAcciones({
-  opciones = [], etiqueta = 'Más acciones', alinear = 'derecha', boton = null, cabecera = null,
+  opciones = [], etiqueta = 'Más acciones', alinear = 'derecha', boton = null, cabecera = null, arriba = false,
 }) {
   const [abierto, setAbierto] = useState(false);
   const raiz = useRef(null);
@@ -50,7 +51,7 @@ export default function MenuAcciones({
         {boton || <MoreVertical size={18} aria-hidden="true" />}
       </button>
       {abierto && (
-        <ul id={idLista} className={`menu-lista ${alinear}`} role="menu" aria-label={etiqueta}>
+        <ul id={idLista} className={`menu-lista ${alinear}${arriba ? ' arriba' : ''}`} role="menu" aria-label={etiqueta}>
           {cabecera && <li role="presentation" className="menu-cabecera">{cabecera}</li>}
           {visibles.map(({ id, label, Icono, onClick, peligro, disabled }, i) => (
             <li key={id} role="none">

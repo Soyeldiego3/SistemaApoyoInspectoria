@@ -117,9 +117,12 @@ router.get('/', (req, res) => {
       .map(([nombre, total]) => ({ curso: nombre, atrasos: total }))
       .sort(ordenCurso);
 
-    const incidentes = [...inasistencias, ...atrasos];
-    const justificados = incidentes.filter((i) => i.justificado).length;
-    const justificacion = { justificados, sinJustificar: incidentes.length - justificados };
+    // Justificados vs sin justificar, separado por tipo (el front alterna entre ambos con flechas)
+    const contarJustificados = (lista) => {
+      const justificados = lista.filter((i) => i.justificado).length;
+      return { justificados, sinJustificar: lista.length - justificados };
+    };
+    const justificacion = { inasistencias: contarJustificados(inasistencias), atrasos: contarJustificados(atrasos) };
 
     // % de asistencia de cada alumno, solo con un curso elegido (con todos serían cientos de filas).
     // De menor a mayor: los casos críticos quedan arriba.

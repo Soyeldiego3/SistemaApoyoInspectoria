@@ -46,7 +46,8 @@ export default function VistaPreviaArchivo({
   useEffect(() => {
     if (!abierta) return undefined;
     const teclas = (e) => {
-      if (e.key !== 'Escape') return;
+      // defaultPrevented: un menú de adentro (p. ej. "Correo") ya usó Escape para cerrarse
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
       e.stopPropagation(); // el panel de abajo (Exportar / Importar) escucha en window
       onCerrar();
     };

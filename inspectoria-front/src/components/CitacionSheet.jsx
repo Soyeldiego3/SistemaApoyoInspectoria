@@ -5,6 +5,7 @@ import { actualizarCitacion, crearCitacion } from '../api.js';
 import {
   LUGAR_POR_DEFECTO, enDias, fechaHora, horaPropuesta, horariosDisponibles, proximoDiaHabil, useHorasOcupadas,
 } from '../casos.js';
+import { useFeriados } from '../feriados.js';
 import { fechaLocal } from '../fechas.js';
 
 // Resultados posibles de una citación (la "agendada" es la de partida)
@@ -26,6 +27,9 @@ export default function CitacionSheet({ abierto, onCerrar, modo = 'nueva', idCas
   // Hora elegida en la lista ('' = la propuesta); si deja de estar libre, se usa la propuesta
   const [hora, setHora] = useState('');
   const ocupadas = useHorasOcupadas(fecha, abierto && esNueva);
+  // Feriados desde hoy hasta la fecha elegida (al menos un mes): no se cita en feriados
+  const [fechaTocada, setFechaTocada] = useState(false);
+  const feriados = useFeriados(enDias(0), /^\d{4}-\d{2}-\d{2}$/.test(fecha) && fecha > enDias(31) ? fecha : enDias(31));
   const [lugar, setLugar] = useState(LUGAR_POR_DEFECTO);
   const [estado, setEstado] = useState('realizada');
   const [acuerdos, setAcuerdos] = useState('');
@@ -37,7 +41,8 @@ export default function CitacionSheet({ abierto, onCerrar, modo = 'nueva', idCas
   // Al abrir: valores iniciales (si la citación ya tenía resultado, se parte de ese)
   useEffect(() => {
     if (!abierto) return;
-    setFecha(proximoDiaHabil());
+    setFecha(proximoDiaHabil(feriados));
+    setFechaTocada(false);
     setHora('');
     setLugar(LUGAR_POR_DEFECTO);
     setEstado(citacion?.estado && citacion.estado !== 'agendada' ? citacion.estado : 'realizada');
@@ -46,6 +51,11 @@ export default function CitacionSheet({ abierto, onCerrar, modo = 'nueva', idCas
     setRevisarEl(citacion?.revisar_el || enDias(15));
     setError('');
   }, [abierto]);
+
+  // Si los feriados llegan después de abrir y la fecha propuesta es feriado, se pasa al próximo día hábil
+  useEffect(() => {
+    if (!fechaTocada && feriados.has(fecha)) setFecha(proximoDiaHabil(feriados));
+  }, [feriados]);
 
   // Bloquea el scroll del fondo (solo <html>) mientras está abierto
   useEffect(() => {
@@ -70,7 +80,7 @@ export default function CitacionSheet({ abierto, onCerrar, modo = 'nueva', idCas
 
   if (!abierto) return null;
   // Horarios libres de la fecha y la hora que se usará (la elegida si sigue libre, o la propuesta)
-  const disponibles = horariosDisponibles(fecha, ocupadas);
+  const disponibles = horariosDisponibles(fecha, ocupadas, feriados);
   const horaFinal = disponibles.includes(hora) ? hora : horaPropuesta(disponibles);
 
   const guardar = async (e) => {
@@ -108,10 +118,11 @@ export default function CitacionSheet({ abierto, onCerrar, modo = 'nueva', idCas
           <>
             <div className="grid2">
               <div className="field"><label htmlFor="citacion-fecha">Fecha</label>
-                <input id="citacion-fecha" type="date" className="input" value={fecha} min={fechaLocal(new Date())} onChange={(e) => setFecha(e.target.value)} /></div>
+                <input id="citacion-fecha" type="date" className="input" value={fecha} min={fechaLocal(new Date())}
+                  onChange={(e) => { setFecha(e.target.value); setFechaTocada(true); }} /></div>
               <SelectorHora id="citacion-hora" hora={horaFinal} disponibles={disponibles} onChange={setHora} />
             </div>
-            <NotaHorarios fecha={fecha} disponibles={disponibles} ocupadas={ocupadas} />
+            <NotaHorarios fecha={fecha} disponibles={disponibles} ocupadas={ocupadas} feriados={feriados} />
             <div className="field">
               <label htmlFor="citacion-lugar">Lugar</label>
               <input id="citacion-lugar" className="input" maxLength={120} value={lugar} onChange={(e) => setLugar(e.target.value)} />

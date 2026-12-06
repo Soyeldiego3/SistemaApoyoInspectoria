@@ -4,6 +4,7 @@
 const { normalizarRut, transaccion } = require('./asistencia');
 const { obtenerIncidentes } = require('./incidentes');
 const { TIPOS_ALERTA } = require('./alertas');
+const { esFeriado } = require('./feriados');
 
 const MOTIVOS = ['inasistencias', 'atrasos', 'patron', 'otro'];
 const ESTADOS_CITACION = ['agendada', 'realizada', 'no_asistio', 'cancelada'];
@@ -243,6 +244,8 @@ function crearCitacion(db, idCaso, { fecha, hora, lugar } = {}, usuario = null) 
   const [anio, mes, dia] = fecha.split('-').map(Number);
   const diaSemana = new Date(anio, mes - 1, dia).getDay();
   if (diaSemana === 0 || diaSemana === 6) throw new ErrorCaso(400, 'Las citaciones se agendan de lunes a viernes.');
+  const feriado = esFeriado(fecha);
+  if (feriado) throw new ErrorCaso(400, `Ese día es feriado (${feriado}): elige otro día.`);
   if (typeof hora !== 'string' || !HORA.test(hora)) throw new ErrorCaso(400, 'La hora de la citación no es válida.');
   const minutosHora = aMinutos(hora);
   if (minutosHora < HORARIO_DESDE || minutosHora > HORARIO_HASTA || minutosHora % BLOQUE_MINUTOS) {
@@ -321,7 +324,8 @@ function actualizarCitacion(db, idCitacion, { estado, acuerdos, compromiso, revi
   return obtenerCaso(db, citacion.id_caso);
 }
 
-// Datos para la carta: caso, citación y faltas sin justificar de los últimos 30 días
+// Datos para la carta: caso, citación y faltas sin justificar del alumno → faltas: { total, recientes }
+// total: en todo lo sincronizado; recientes: en los últimos 30 días. Con motivo "otro", faltas es null.
 function datosCarta(db, idCitacion) {
   const citacion = db.prepare('SELECT * FROM citacion WHERE id_citacion = ?').get(idCitacion);
   if (!citacion) throw new ErrorCaso(404, 'La citación no existe.');
@@ -329,12 +333,15 @@ function datosCarta(db, idCitacion) {
   let faltas = null;
   if (caso.motivo !== 'otro') {
     const hoy = fechaLocal();
-    const recientes = obtenerIncidentes(db, { desde: sumarDias(hoy, -30), hasta: hoy })
+    const desde30 = sumarDias(hoy, -30);
+    // Una sola consulta con todo lo sincronizado; de ahí salen también los últimos 30 días
+    const sinJustificar = obtenerIncidentes(db, { desde: '2000-01-01', hasta: hoy })
       .filter((i) => i.rut === caso.rut && !i.justificado);
-    faltas = {
-      inasistencias: recientes.filter((i) => i.tipo === 'inasistencia').length,
-      atrasos: recientes.filter((i) => i.tipo === 'atraso').length,
-    };
+    const contar = (lista) => ({
+      inasistencias: lista.filter((i) => i.tipo === 'inasistencia').length,
+      atrasos: lista.filter((i) => i.tipo === 'atraso').length,
+    });
+    faltas = { total: contar(sinJustificar), recientes: contar(sinJustificar.filter((i) => i.fecha >= desde30)) };
   }
   return { caso, citacion, faltas };
 }

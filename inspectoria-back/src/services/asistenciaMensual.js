@@ -23,6 +23,7 @@ const {
   ErrorRegistro, claveCurso, cursoDesdeTexto, buscadorDeAlumnos, alumnosDelCurso,
 } = require('./registroMaster');
 const { parsearAsistencia, guardar } = require('./asistencia');
+const { esFeriado } = require('./feriados');
 
 const PLANTILLA = path.join(__dirname, '..', '..', 'plantillas', 'asistencia-mensual.xlsx');
 const COL_PRIMER_DIA = 3; // C
@@ -330,6 +331,8 @@ function importarMensual(db, wb, cursoElegido, { transaccion }) {
     }
     const alumno = buscar(nombre);
     if (!alumno) { resumen.noEncontrados.push(nombre); continue; }
+    // El control de totales se hizo con el archivo completo; los feriados no se guardan
+    for (const fecha of [...registros.keys()]) if (esFeriado(fecha)) registros.delete(fecha);
     leidos.push({ alumno, registros });
   }
 
@@ -377,7 +380,9 @@ function importarPortal(db, buffer, cursoElegido, { transaccion }) {
     WHERE c.nombre = ? AND m.anio = ? AND a.fecha BETWEEN ? AND ?
   `).all(data.curso, data.anio, desde, hasta);
   const antes = new Map(actuales.map((r) => [`${r.rut}|${r.fecha}`, r.estado]));
-  const despues = new Map(data.alumnos.flatMap((al) => al.registros.map((r) => [`${al.rut}|${r.fecha}`, r.estado])));
+  // Los feriados no se guardan (guardar los omite): tampoco se cuentan como cambios
+  const despues = new Map(data.alumnos.flatMap((al) => al.registros
+    .filter((r) => !esFeriado(r.fecha)).map((r) => [`${al.rut}|${r.fecha}`, r.estado])));
   // guardar() reemplaza el curso completo en ese mes (el reporte es la fuente completa)
   const registros = transaccion(db, () => guardar(db, data, { transaccionar: false }));
   return {

@@ -3,7 +3,7 @@
 const express = require('express');
 const { abrirDb } = require('../services/asistencia');
 const casos = require('../services/casos');
-const { generarCarta, nombreCarta } = require('../services/carta_citacion');
+const { contenidoCarta, generarCarta, nombreCarta } = require('../services/carta_citacion');
 const auditoriaSistema = require('../services/auditoria_sistema');
 
 const router = express.Router();
@@ -60,7 +60,20 @@ router.post('/', (req, res) => {
   }
 });
 
-// Carta en PDF de una citación (para la vista previa y la descarga)
+// Contenido de la carta (párrafos con tramos en negrita): la app lo muestra como hoja, lo imprime,
+// lo copia y arma el correo. Es el mismo contenido que dibuja el PDF.
+router.get('/citaciones/:id/contenido', (req, res) => {
+  const id = idDe(req.params.id);
+  if (!id) return idInvalido(res);
+  try {
+    const datos = casos.datosCarta(obtenerDbWritable(), id);
+    res.json({ contenido: contenidoCarta({ ...datos, inspector: req.usuario?.nombre || null }) });
+  } catch (error) {
+    responderError(res, error, 'No se pudo preparar la carta');
+  }
+});
+
+// Carta en PDF de una citación (descarga)
 router.get('/citaciones/:id/carta', async (req, res) => {
   const id = idDe(req.params.id);
   if (!id) return idInvalido(res);

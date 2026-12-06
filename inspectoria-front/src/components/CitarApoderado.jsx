@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import NuevoCasoSheet from './NuevoCasoSheet.jsx';
-import VistaPreviaArchivo from './VistaPreviaArchivo.jsx';
+import VistaCarta from './CartaCitacion.jsx';
 import { useAvisos } from '../avisos.jsx';
 import { useVistaCarta } from '../casos.js';
 
@@ -31,8 +31,7 @@ export default function CitarApoderado({ solicitud, onCerrar, onCreado }) {
     <>
       <NuevoCasoSheet abierto={Boolean(solicitud)} onCerrar={onCerrar} alumno={solicitud?.alumno || null}
         inicial={solicitud?.inicial || {}} onCreado={creado} />
-      <VistaPreviaArchivo abierta={carta.abierta} titulo="Carta de citación" archivo={carta.archivo}
-        cargando={carta.cargando} error={carta.error} onCerrar={carta.cerrar} />
+      <VistaCarta carta={carta} />
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, List, Printer,
+  CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, FileDown, List, Printer,
 } from 'lucide-react';
 import AttendanceRow from '../components/AttendanceRow.jsx';
 import CitarApoderado from '../components/CitarApoderado.jsx';
@@ -14,8 +14,11 @@ import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
 import Subsecciones from '../components/Subsecciones.jsx';
 import TarjetaKpi from '../components/TarjetaKpi.jsx';
 import { EmptyState } from '../components/Skeleton.jsx';
-import { crearJustificativo, getAlumno, getCasos } from '../api.js';
+import {
+  crearJustificativo, getAlumno, getCasos, getFichaPdf,
+} from '../api.js';
 import { useAvisos } from '../avisos.jsx';
+import { descargar } from '../descargas.js';
 import {
   ESTADOS_CASO, etiquetaMotivo, fechaDeIso, fechaHora, propuestaSegunFaltas,
 } from '../casos.js';
@@ -28,6 +31,21 @@ function prepararAuditoria() {
   memoriaAuditar.filtroAlertas = 'todas';
   memoriaAuditar.tipoAlerta = 'todos';
   memoriaAuditar.prioridadAlerta = 'todas';
+}
+
+// Tramos de los días elegidos para justificar: fechas seguidas de la selección, cortadas donde hay
+// una falta del mismo tipo que NO se eligió (así se justifica solo lo elegido, no lo de entre medio).
+// elegidas y todas: fechas 'YYYY-MM-DD' ordenadas → [{ desde, hasta }]
+function tramosDe(elegidas, todas) {
+  const elegidasSet = new Set(elegidas);
+  const tramos = [];
+  for (const fecha of elegidas) {
+    const ultimo = tramos.at(-1);
+    const corta = !ultimo || todas.some((f) => f > ultimo.hasta && f < fecha && !elegidasSet.has(f));
+    if (corta) tramos.push({ desde: fecha, hasta: fecha });
+    else ultimo.hasta = fecha;
+  }
+  return tramos;
 }
 
 const VISTAS = ['inasistencias', 'atrasos'];
@@ -160,8 +178,20 @@ export default function StudentDetail() {
   const [casos, setCasos] = useState([]);
   const [recargaCasos, setRecargaCasos] = useState(0);
   const [solicitudCita, setSolicitudCita] = useState(null);
-  // Vista previa de impresión de la ficha (botón "Imprimir")
+  // Vista previa de impresión de la ficha (botón "Imprimir"), con "PDF" para descargarla
   const [vistaImpresion, setVistaImpresion] = useState(false);
+  const [descargandoPdf, setDescargandoPdf] = useState(false);
+  const descargarPdf = async () => {
+    setDescargandoPdf(true);
+    try {
+      const { blob, nombre } = await getFichaPdf(decodeURIComponent(rut));
+      descargar(blob, alumno ? `Ficha ${alumno.apellidos} ${alumno.nombres}.pdf` : nombre);
+    } catch (e) {
+      avisar({ tipo: 'error', texto: e.message || 'No se pudo descargar la ficha en PDF.' });
+    } finally {
+      setDescargandoPdf(false);
+    }
+  };
   const cambiarModo = (m) => {
     setModo(m);
     try { localStorage.setItem(MODO_STORAGE_KEY, m); } catch { /* sin almacenamiento: solo no se recuerda */ }
@@ -270,13 +300,15 @@ export default function StudentDetail() {
   const filasSeleccion = vista === 'atrasos'
     ? atrasos.filter((t) => seleccion.includes(t.id_atraso))
     : inasistencias.filter((d) => seleccion.includes(d.fecha));
-  const fechasSeleccion = filasSeleccion.map((f) => f.fecha).sort();
+  const fechasSeleccion = [...new Set(filasSeleccion.map((f) => f.fecha))].sort();
+  // Los atrasos se justifican por fecha: si un día tiene dos y se elige uno, quedan ambos justificados
+  const tramos = tramosDe(fechasSeleccion, [...new Set(registros.map((r) => r.fecha))].sort());
   // Si todo lo seleccionado ya está justificado, la acción es cambiar o quitar la justificación
   const todoJustificado = filasSeleccion.length > 0 && filasSeleccion.every((f) => f.justificado);
 
-  const guardar = ({ tipo, desde, hasta, duracionMs, aplicaA }) => {
+  const guardar = ({ tipo, rangos, duracionMs, aplicaA }) => {
     setError('');
-    return crearJustificativo(decodeURIComponent(rut), { tipo, desde, hasta, duracionMs, aplicaA })
+    return crearJustificativo(decodeURIComponent(rut), { tipo, rangos, duracionMs, aplicaA })
       .then((respuesta) => cargar().then(() => respuesta))
       .then((respuesta) => {
         const n = respuesta?.fechasSinRegistro?.length || 0;
@@ -455,7 +487,7 @@ export default function StudentDetail() {
       <JustifySheet abierto={abierto} onCerrar={() => setAbierto(false)}
         aplicaA={APLICA_A[vista]} quitar={todoJustificado}
         resumen={`${seleccion.length} ${nombreSeleccion} seleccionad${vista === 'atrasos' ? 'o' : 'a'}${seleccion.length === 1 ? '' : 's'}`}
-        desde={fechasSeleccion[0]} hasta={fechasSeleccion[fechasSeleccion.length - 1]}
+        tramos={tramos}
         onGuardar={guardar} />
 
       <CitarApoderado solicitud={solicitudCita} onCerrar={() => setSolicitudCita(null)}
@@ -466,9 +498,14 @@ export default function StudentDetail() {
         subtitulo={alumno ? `Ficha de ${alumno.nombres} ${alumno.apellidos}` : undefined}
         onCerrar={() => setVistaImpresion(false)}
         acciones={(
-          <button type="button" className="btn" onClick={() => window.print()}>
-            <Printer size={16} aria-hidden="true" /> Imprimir
-          </button>
+          <>
+            <button type="button" className="btn ghost" onClick={descargarPdf} disabled={descargandoPdf} title="Descargar la ficha en PDF">
+              <FileDown size={16} aria-hidden="true" /> {descargandoPdf ? 'Descargando…' : 'PDF'}
+            </button>
+            <button type="button" className="btn" onClick={() => window.print()}>
+              <Printer size={16} aria-hidden="true" /> Imprimir
+            </button>
+          </>
         )}>
         <div className="ficha-papel">
           <ContenidoFicha alumno={alumno} resumen={resumen} inasistencias={inasistencias} atrasos={atrasos} />

@@ -261,6 +261,12 @@ function createWindow() {
   mainWindow.webContents.on('will-navigate', (event, url) => {
     try {
       const destino = new URL(url);
+      // "Correo → Otra app de correo" de la carta de citación: se abre la app de correo del sistema
+      if (destino.protocol === 'mailto:') {
+        event.preventDefault();
+        shell.openExternal(url);
+        return;
+      }
       const permitido = destino.protocol === 'http:' &&
         destino.hostname === '127.0.0.1' &&
         destino.port === String(PORT);

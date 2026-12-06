@@ -17,9 +17,16 @@ export default function SelectorHora({ id, hora, disponibles, onChange }) {
   );
 }
 
-// Nota bajo la fecha y la hora: fin de semana (no se cita), cuántos horarios están ocupados ese
-// día, o que no queda ninguno
-export function NotaHorarios({ fecha, disponibles, ocupadas }) {
+// Nota bajo la fecha y la hora: fin de semana o feriado (no se cita), cuántos horarios están
+// ocupados ese día, o que no queda ninguno. feriados: Map de useFeriados (feriados.js).
+export function NotaHorarios({ fecha, disponibles, ocupadas, feriados = new Map() }) {
+  if (feriados.has(fecha)) {
+    return (
+      <p className="msg error" role="alert">
+        Ese día es feriado ({feriados.get(fecha)}): elige otro día.
+      </p>
+    );
+  }
   if (esFinDeSemana(fecha)) {
     return (
       <p className="msg error" role="alert">

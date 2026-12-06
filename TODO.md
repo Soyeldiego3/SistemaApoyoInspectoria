@@ -2,17 +2,34 @@
 
 ## Pendiente
 
-- Poder mandar a imprimir los detalles del alumno directamente, ademas poder exportar como pdf.
+- Alerta temprana de asistencia: avisar cuando un alumno baja (o está por bajar) del 85 % de asistencia, mínimo para la promoción, antes de que sea tarde.
 
-- Mejorar la UI de Jusitificar. 
+- Bitácora del alumno: registrar en la ficha observaciones y entrevistas (fecha, quién, qué se conversó), además de los casos y citaciones.
 
+- Evidencia del justificativo (OCR): adjuntar al justificativo una foto o PDF de la licencia médica o del documento presentado.
 
+- Informe mensual: resumen del mes en PDF para la dirección (asistencia, atrasos, casos y citaciones).
 
+- Vista previa de PDF en "Exportar" no se ve (la de la carta de citación sí).
+
+- revisar que los alumnos citados existan en la base de datos
+
+- sincronizar año completo (metricas completas)
+
+- Quitar código sin uso: KpiCard.jsx y clases CSS antiguas (.inicio-*, .kpis.ficha, .alumnos-exportar).
+
+- Reemplazar o agregar la alterativa para el host local de smartphone, usar cloudflare para hacer un tunel temporal de los datos necesarios en la nube y asi tener acceso remoto desde otra red en caso de que la red institucional tenga restricciones en los usos de puertos, y que se apague automaticamente a las 18:00. 
+
+- imprimir ficha de citacion
 ## En progreso
 
 
 
 ## Completado
+
+- Poder mandar a imprimir los detalles del alumno directamente, ademas poder exportar como pdf.
+
+- Mejorar la UI de Jusitificar. 
 
 - Pantalla de carga antes de abrir la app. como demora un poco en cargar agregar una pantalla de carga similar a discord antes de inciar el sitema real ?
 
@@ -96,6 +113,6 @@
 
 - modificar los campos de fecha personalizada para que muestren solo los meses disponibles? 
 
-- Reemplazar o agregar la alterativa para el host local de smartphone, usar vercel o railway para hostear temporalmente los datos necesarios en la nube y asi tener acceso remoto desde otra red en caso de que la red institucional tenga restricciones en los usos de puertos. 
+
 
 - Al no tener usuario creado en la bd. mostar crear usuario primero al abrir el programa.
