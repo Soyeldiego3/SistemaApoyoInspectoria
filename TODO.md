@@ -18,14 +18,17 @@
 
 - Quitar código sin uso: KpiCard.jsx y clases CSS antiguas (.inicio-*, .kpis.ficha, .alumnos-exportar).
 
-- Reemplazar o agregar la alterativa para el host local de smartphone, usar cloudflare para hacer un tunel temporal de los datos necesarios en la nube y asi tener acceso remoto desde otra red en caso de que la red institucional tenga restricciones en los usos de puertos, y que se apague automaticamente a las 18:00. 
-
 - imprimir ficha de citacion
+
+- Sincronizacion Asyncrona de datos con playwright.
+
 ## En progreso
 
 
 
 ## Completado
+
+- Acceso desde el teléfono por Cloudflare Tunnel (por defecto) con Red local como plan B, elegibles en Ajustes → Red y equipo. Login solo por QR de un solo uso; se apaga solo al cumplir el temporizador (4 h por defecto), a la hora de cierre (18:00 por defecto) o al cerrar la app, y siempre parte apagado.
 
 - Poder mandar a imprimir los detalles del alumno directamente, ademas poder exportar como pdf.
 

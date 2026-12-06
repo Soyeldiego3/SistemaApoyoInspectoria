@@ -1,5 +1,4 @@
 const os = require('os');
-const { leer, guardar } = require('./configuracion');
 
 const PUERTO = Number(process.env.PORT || 3005);
 const PUERTO_HTTPS = Number(process.env.HTTPS_PORT || 3443); // acceso en red (teléfono)
@@ -29,6 +28,24 @@ function esRedPermitida(ip) {
   return esLoopback(ip) || esPrivada(ip);
 }
 
+// ¿La petición viene del propio PC? Lo que entra por el túnel de Cloudflare también llega
+// desde 127.0.0.1 (lo reenvía cloudflared), pero viene de internet: req.viaTunel lo distingue.
+function esDelPc(req) {
+  return !req.viaTunel && esLoopback(req.socket.remoteAddress);
+}
+
+// IP real del cliente para bloqueos y límites de intentos. Por el túnel todo llega desde
+// 127.0.0.1, así que se usa la que informa Cloudflare. Solo se confía en ese header en el
+// listener del túnel (127.0.0.1:3006), que no es accesible desde la red.
+function ipCliente(req) {
+  if (req.viaTunel) {
+    const ip = String(req.headers['cf-connecting-ip'] || '').trim();
+    if (ip) return ip;
+    return 'tunel-desconocida';
+  }
+  return normalizarIp(req.socket.remoteAddress);
+}
+
 function origenPermitido(origen) {
   if (!origen || origen === 'null') return true;
   try {
@@ -56,26 +73,11 @@ function interfacesPrivadas() {
   return candidatas;
 }
 
-function obtenerInfo() {
-  const configuracion = leer();
+// Direcciones del modo "Red local" (HTTPS autofirmado en la red del PC)
+function infoLan() {
   const interfaces = interfacesPrivadas();
   const urls = interfaces.map(({ address }) => `https://${address}:${PUERTO_HTTPS}`);
-  return {
-    habilitada: Boolean(configuracion.redHabilitada),
-    puerto: PUERTO_HTTPS,
-    urls,
-    principal: urls[0] || null,
-    interfaces,
-  };
-}
-
-function redHabilitada() {
-  return Boolean(leer().redHabilitada);
-}
-
-function cambiarRed(habilitada) {
-  guardar({ redHabilitada: Boolean(habilitada) });
-  return obtenerInfo();
+  return { puerto: PUERTO_HTTPS, urls, principal: urls[0] || null, interfaces };
 }
 
 module.exports = {
@@ -86,8 +88,8 @@ module.exports = {
   esLoopback,
   esPrivada,
   esRedPermitida,
+  esDelPc,
+  ipCliente,
   origenPermitido,
-  obtenerInfo,
-  redHabilitada,
-  cambiarRed,
+  infoLan,
 };

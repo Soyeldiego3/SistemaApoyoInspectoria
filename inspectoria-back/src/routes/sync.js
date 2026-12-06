@@ -11,7 +11,7 @@ const { parsearAsistenciaClase, guardarAsistenciaClase } = require('../services/
 const credencialesPortal = require('../services/credenciales_portal');
 const configuracion = require('../services/configuracion');
 const tareas = require('../services/tareas_sync');
-const { esLoopback } = require('../services/red');
+const { esDelPc } = require('../services/red');
 const auditoriaSistema = require('../services/auditoria_sistema');
 const { conReintentos } = require('../services/reintentos');
 
@@ -20,7 +20,7 @@ const URL_PORTAL_CONFIGURADA = process.env.PORTAL_URL;
 
 // Desde el teléfono solo se usan las credenciales guardadas en el PC
 router.use((req, res, next) => {
-  if (req.body && !esLoopback(req.socket.remoteAddress)) {
+  if (req.body && !esDelPc(req)) {
     for (const clave of ['usuario', 'pass', 'urlPortal', 'recordar', 'enMemoria']) delete req.body[clave];
   }
   next();
@@ -202,7 +202,7 @@ function parametrosPublicos(body, claves) {
 async function correrTarea(req, res, { tipo, parametros }, fn) {
   if (tareas.ocupado()) return enCurso(res);
   const segundoPlano = req.body?.segundoPlano === true;
-  const origen = esLoopback(req.socket.remoteAddress) ? 'pc' : 'telefono';
+  const origen = esDelPc(req) ? 'pc' : 'telefono';
   const { tarea, terminado } = tareas.ejecutar({ tipo, parametros, origen }, fn);
   // En segundo plano, si faltan credenciales se responde el error al tiro (no toca el portal)
   if (segundoPlano && !resolverCredenciales(req.body).error) return res.status(202).json({ ok: true, tarea });

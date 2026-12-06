@@ -11,4 +11,4 @@ Esto generara nuevas carpetas, en la llamada "release" se guardan los datos y el
 
 2.1. npm run dist
 
-El comando anterior genera una version totalmente portable del sistema pero demora mas en abrir.
+El comando anterior genera un instalador del sistema.

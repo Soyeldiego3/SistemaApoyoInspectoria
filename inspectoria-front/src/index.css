@@ -180,9 +180,15 @@ a { color: inherit; text-decoration: none; }
 .cal.pendiente span { color: var(--bad); }
 .check { width: 20px; height: 20px; border-radius: 7px; border: 2px solid var(--muted); }
 .check.on { background: var(--accent); border-color: var(--accent); }
-.seg { display: flex; background: var(--card); border: 1px solid var(--borde); border-radius: var(--r-sm); padding: 3px; gap: 3px; }
-.seg button { flex: 1; border: 0; background: none; padding: 9px 6px; border-radius: 8px; font-size: .85rem; color: var(--muted); cursor: pointer; }
+.seg { position: relative; display: flex; background: var(--card); border: 1px solid var(--borde); border-radius: var(--r-sm); padding: 3px; gap: 3px; }
+.seg button { position: relative; z-index: 1; flex: 1; border: 0; background: none; padding: 9px 6px; border-radius: 8px; font-size: .85rem; color: var(--muted); cursor: pointer; }
 .seg button.on { background: var(--card-2); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--borde); }
+/* Píldora deslizante (components/Segmented.jsx): cuando existe, dibuja ella el fondo de la opción elegida */
+.seg-indicador { position: absolute; top: 0; left: 0; border-radius: 8px; background: var(--card-2); box-shadow: inset 0 0 0 1px var(--borde); pointer-events: none; }
+.seg:has(> .seg-indicador) button.on { background: none; box-shadow: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .seg-indicador.animado { transition: transform .28s cubic-bezier(.3, .7, .4, 1), width .28s cubic-bezier(.3, .7, .4, 1), height .2s ease; }
+}
 .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }
 /* Teléfono: hoja inferior. Tablet: diálogo centrado. Escritorio: panel lateral. */
 .sheet { width: 100%; max-width: 480px; min-height: 70dvh; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; align-content: start; background: var(--card); border-radius: 26px 26px 0 0; padding: 12px 20px calc(20px + env(safe-area-inset-bottom)); display: grid; gap: 14px; }

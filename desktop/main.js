@@ -12,6 +12,15 @@ const LOG_MAX_BYTES = 1024 * 1024;
 let mainWindow = null;
 let cargaWindow = null;
 let backend = null;
+let tunelPid = null; // cloudflared lanzado por el backend (acceso desde el teléfono, modo Cloudflare)
+
+// En Windows el proceso hijo no muere con el padre: si el backend se cierra o se mata,
+// cloudflared quedaría corriendo y el túnel seguiría abierto
+function cerrarTunel() {
+  if (!tunelPid) return;
+  try { process.kill(tunelPid); } catch { /* ya terminó */ }
+  tunelPid = null;
+}
 let avisarSalidaBackend = null; // lo usa waitForBackend para no esperar a un backend caído
 let logBackend = null;
 
@@ -110,6 +119,10 @@ function startBackend() {
   const browsersDir = path.join(process.resourcesPath, 'browsers');
   if (fs.existsSync(browsersDir)) backendEnv.PLAYWRIGHT_BROWSERS_PATH = browsersDir;
 
+  // cloudflared incluido en el build (scripts/descargar-cloudflared.js)
+  const cloudflared = path.join(process.resourcesPath, 'bin', process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared');
+  if (fs.existsSync(cloudflared)) backendEnv.CLOUDFLARED_PATH = cloudflared;
+
   const proceso = fork(path.join(backendDir, 'src', 'index.js'), [], {
     cwd: backendDir,
     silent: true,
@@ -137,6 +150,7 @@ function startBackend() {
     registrar(`Error del backend: ${error.message}`);
   });
   proceso.on('message', (message) => {
+    if (message?.type === 'tunel:pid') tunelPid = Number.isInteger(message.pid) ? message.pid : null;
     atenderInicioWindows(proceso, message);
     atenderElegirCarpeta(proceso, message);
   });
@@ -144,6 +158,7 @@ function startBackend() {
     console.log('Backend terminó con código', code);
     registrar(`${new Date().toISOString()} Backend terminó (código ${code}${signal ? `, señal ${signal}` : ''})`);
     if (backend === proceso) backend = null;
+    cerrarTunel();
     avisarSalidaBackend?.(code);
   });
 }
@@ -368,6 +383,8 @@ app.on('before-quit', (event) => {
     terminar();
   }
 });
+
+app.on('will-quit', cerrarTunel);
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

@@ -4,7 +4,11 @@ const { DATA_DIR } = require('../db/ruta');
 
 const FILE_PATH = path.join(DATA_DIR, 'app.config.json');
 const DEFAULTS = {
-  redHabilitada: false,
+  // Acceso desde el teléfono (services/acceso_telefono.js). Si está encendido o no, no se guarda:
+  // siempre parte apagado al abrir la app. (La clave antigua redHabilitada ya no se usa.)
+  accesoModo: 'tunel', // 'tunel' (Cloudflare) | 'lan' (Red local)
+  accesoDuracionHoras: 4,
+  accesoHoraCierre: '18:00',
   limpiarAlCerrar: true,
   ultimaSincronizacionExitosa: null,
   // false = se ve la ventana del navegador (útil para debugging)

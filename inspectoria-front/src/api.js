@@ -435,10 +435,11 @@ export function getRedInfo() {
   return request('/red/info');
 }
 
-export function setRedEnabled(habilitada) {
+// Acceso desde el teléfono: { activo?, modo?: 'tunel'|'lan', duracionHoras?, horaCierre?: 'HH:MM' }
+export function setRedConfig(cambios) {
   return request('/red/config', {
     method: 'PUT',
-    body: JSON.stringify({ habilitada }),
+    body: JSON.stringify(cambios),
   });
 }
 

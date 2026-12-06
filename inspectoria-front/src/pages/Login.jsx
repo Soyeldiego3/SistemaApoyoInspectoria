@@ -45,7 +45,9 @@ export default function Login() {
       .then(() => nav('/', { replace: true }))
       .catch((err) => {
         setError(err instanceof TypeError
-          ? 'No se pudo conectar con el PC. Revisa que estés en la misma red.'
+          ? (window.location.hostname.endsWith('.trycloudflare.com')
+            ? 'No se pudo conectar con el PC. Puede que el acceso se haya apagado: escanea el código nuevo del PC.'
+            : 'No se pudo conectar con el PC. Revisa que estés en la misma red.')
           : 'El código QR venció o ya se usó. Escanea el código nuevo del PC.');
         setSearchParams({}, { replace: true }); // el código no queda en la URL ni en el historial
         setCanjeandoQr(false);
