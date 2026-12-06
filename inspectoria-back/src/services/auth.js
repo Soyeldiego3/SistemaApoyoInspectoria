@@ -38,9 +38,14 @@ function verificarCredenciales(nombre, password) {
 const huella = (passwordHash) => crypto.createHash('sha256').update(String(passwordHash)).digest('base64url').slice(0, 16);
 
 // Recibe la fila del usuario (id y password_hash).
-function crearToken(usuario) {
-  const cuerpo = b64(JSON.stringify({ id: usuario.id, h: huella(usuario.password_hash), exp: Date.now() + DURACION_MS }));
-  return `${cuerpo}.${firmar(cuerpo)}`;
+// Opciones para las sesiones del teléfono (QR): `acceso` ata el token a un encendido del acceso
+// desde el teléfono (services/acceso_telefono.js) y `hasta` acorta el vencimiento a su hora de apagado.
+function crearToken(usuario, { acceso = null, hasta = null } = {}) {
+  const exp = Math.min(Date.now() + DURACION_MS, hasta || Infinity);
+  const datos = { id: usuario.id, h: huella(usuario.password_hash), exp };
+  if (acceso) datos.a = acceso;
+  const cuerpo = b64(JSON.stringify(datos));
+  return { token: `${cuerpo}.${firmar(cuerpo)}`, expiraEnMs: exp - Date.now() };
 }
 
 function leerToken(token) {
@@ -50,7 +55,9 @@ function leerToken(token) {
   if (esperada.length !== recibida.length || !crypto.timingSafeEqual(esperada, recibida)) return null;
   try {
     const datos = JSON.parse(Buffer.from(cuerpo, 'base64url').toString());
-    return datos.exp > Date.now() && Number.isInteger(datos.id) ? { id: datos.id, huella: datos.h } : null;
+    return datos.exp > Date.now() && Number.isInteger(datos.id)
+      ? { id: datos.id, huella: datos.h, acceso: typeof datos.a === 'string' ? datos.a : null }
+      : null;
   } catch { return null; }
 }
 

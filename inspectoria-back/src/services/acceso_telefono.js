@@ -8,11 +8,13 @@
 // Para no dejar datos expuestos, el estado vive solo en memoria (al abrir la app parte apagado)
 // y se apaga solo con lo primero que ocurra: el temporizador (accesoDuracionHoras), la hora de
 // cierre (accesoHoraCierre) o el cierre de la app.
+const crypto = require('crypto');
 const configuracion = require('./configuracion');
 const servidor = require('./servidor');
 const tunel = require('./tunel');
 const { infoLan } = require('./red');
 const auditoria = require('./auditoria_sistema');
+const { invalidarTodos: invalidarCodigosQr } = require('./qr_login');
 
 const MODOS = ['tunel', 'lan'];
 const DURACIONES_HORAS = [1, 2, 4, 8];
@@ -21,7 +23,9 @@ const REVISAR_CADA_MS = 30 * 1000;
 // Solo para probar el apagado sin esperar horas
 const DURACION_PRUEBA_MS = Number(process.env.ACCESO_DURACION_MS) || 0;
 
-let estado = { activo: false, modo: null, activadoEn: null, apagaA: null, motivoApagado: null };
+// id: aleatorio por cada encendido. Las sesiones abiertas con el QR lo llevan en su token y
+// dejan de servir cuando cambia (al apagar, o al reiniciar la app, porque no se guarda).
+let estado = { activo: false, id: null, modo: null, activadoEn: null, apagaA: null, motivoApagado: null };
 let revision = null;
 let cambio = Promise.resolve(); // serializa encendidos/apagados para que no se pisen
 
@@ -112,7 +116,14 @@ function activar(modo, usuario) {
     const nuevoModo = MODOS.includes(modo) ? modo : pref.modo;
     if (!estado.activo) {
       const activadoEn = Date.now();
-      estado = { activo: true, modo: nuevoModo, activadoEn, apagaA: calcularApagado(activadoEn, pref).apagaA, motivoApagado: null };
+      estado = {
+        activo: true,
+        id: crypto.randomBytes(16).toString('base64url'),
+        modo: nuevoModo,
+        activadoEn,
+        apagaA: calcularApagado(activadoEn, pref).apagaA,
+        motivoApagado: null,
+      };
       clearInterval(revision);
       revision = setInterval(revisar, REVISAR_CADA_MS);
       revision.unref?.();
@@ -143,8 +154,9 @@ function desactivar(motivo = 'manual', usuario = null) {
   const estabaActivo = estado.activo;
   clearInterval(revision);
   revision = null;
-  estado = { activo: false, modo: null, activadoEn: null, apagaA: null, motivoApagado: estabaActivo ? motivo : estado.motivoApagado };
+  estado = { activo: false, id: null, modo: null, activadoEn: null, apagaA: null, motivoApagado: estabaActivo ? motivo : estado.motivoApagado };
   tunel.detenerTunel();
+  invalidarCodigosQr();
   if (estabaActivo) registrar('red.acceso_apagado', usuario, { motivo });
   return enCola(async () => {
     if (!estado.activo) await cerrarTodo();
@@ -179,8 +191,20 @@ function urlActiva() {
   return t.estado === 'activo' ? t.url : null;
 }
 
+// ¿Sigue encendido el mismo acceso con el que se abrió la sesión del QR? (y dentro de su horario)
+function sesionVigente(idAcceso) {
+  return Boolean(estado.activo && idAcceso && estado.id === idAcceso && Date.now() < estado.apagaA);
+}
+
+// Para el token del QR: a qué encendido pertenece y hasta cuándo dura
+function datosSesionQr() {
+  return estado.activo ? { acceso: estado.id, hasta: estado.apagaA } : null;
+}
+
 module.exports = {
   MODOS,
+  sesionVigente,
+  datosSesionQr,
   DURACIONES_HORAS,
   HORA,
   obtenerEstado,

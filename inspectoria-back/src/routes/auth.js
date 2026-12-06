@@ -4,6 +4,7 @@ const usuarios = require('../db/usuarios');
 const { requerirSesion } = require('../middleware/sesion');
 const { canjearCodigo } = require('../services/qr_login');
 const auditoriaSistema = require('../services/auditoria_sistema');
+const accesoTelefono = require('../services/acceso_telefono');
 const { esDelPc, ipCliente } = require('../services/red');
 
 const router = express.Router();
@@ -30,7 +31,8 @@ router.post('/login', (req, res) => {
     return res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
   }
   auth.limpiarFallos(ip);
-  res.json({ token: auth.crearToken(usuarios.buscar(u.nombre)), usuario: u.nombre, rol: u.rol, expiraEnMs: auth.DURACION_MS });
+  const { token, expiraEnMs } = auth.crearToken(usuarios.buscar(u.nombre));
+  res.json({ token, usuario: u.nombre, rol: u.rol, expiraEnMs });
 });
 
 // Canje del código del QR (teléfono): un solo uso, dura 60 s. Responde igual que /login.
@@ -40,9 +42,11 @@ router.post('/qr', (req, res) => {
     return res.status(429).json({ error: 'Demasiados intentos fallidos. Espera 15 minutos e inténtalo de nuevo.' });
   }
   const canje = canjearCodigo(req.body?.codigo);
+  // La sesión del teléfono queda atada al encendido actual del acceso: termina junto con él
+  const sesionQr = accesoTelefono.datosSesionQr();
   // La cuenta debe seguir activa y con la misma contraseña que cuando se generó el código
   const u = canje && usuarios.buscarPorId(canje.usuarioId);
-  if (!u || !u.activo || auth.huella(u.password_hash) !== canje.huella) {
+  if (!sesionQr || !u || !u.activo || auth.huella(u.password_hash) !== canje.huella) {
     auth.registrarFallo(ip);
     return res.status(401).json({ error: 'El código QR venció o ya se usó.' });
   }
@@ -52,7 +56,8 @@ router.post('/qr', (req, res) => {
   } catch (error) {
     console.error('No se pudo registrar el inicio de sesión por QR:', error.message);
   }
-  res.json({ token: auth.crearToken(u), usuario: u.nombre, rol: u.rol, expiraEnMs: auth.DURACION_MS });
+  const { token, expiraEnMs } = auth.crearToken(u, sesionQr);
+  res.json({ token, usuario: u.nombre, rol: u.rol, expiraEnMs });
 });
 
 // Sirve para que el front compruebe si su sesión sigue vigente.
