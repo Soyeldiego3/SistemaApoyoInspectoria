@@ -23,6 +23,15 @@ main{min-width:0;padding:28px clamp(16px,4vw,48px)}.top{display:flex;align-items
 .muted{color:var(--muted)}.low{color:var(--bad);font-weight:600}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:1px;margin-bottom:16px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden}.stats div{padding:12px 14px;background:#fff}.stats b{display:block;font-size:1.4rem}.stats span{color:var(--muted);font-size:.8rem}
 .result{margin-top:14px;padding:12px;border-radius:6px;background:var(--bg);font-size:.9rem;white-space:pre-wrap}
+.warn{padding:12px;margin-bottom:14px;border-radius:6px;background:var(--warn-soft);color:var(--warn)}
+.tabs{display:flex;gap:4px;margin:0 0 16px;border-bottom:1px solid var(--line)}.tabs button{padding:8px 14px;border:0;border-bottom:3px solid transparent;background:none;color:var(--muted);font-weight:600}.tabs button.on{border-bottom-color:var(--accent);color:var(--accent)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}.seg button{min-width:34px;padding:5px 10px;border:0;border-right:1px solid var(--line);background:#fff;color:var(--muted);font-weight:700}.seg button:last-child{border-right:0}.seg button:disabled{opacity:.6;cursor:wait}
+.seg button.on[data-e=P]{background:var(--ok);color:#fff}.seg button.on[data-e=T]{background:var(--warn);color:#fff}.seg button.on[data-e=A]{background:var(--bad);color:#fff}.seg button.on[data-e=""]{background:var(--muted);color:#fff}
+.time-in{padding:4px 6px;border:1px solid var(--line);border-radius:4px}
+table.grid{min-width:0}table.grid th,table.grid td{padding:5px 6px;text-align:center}table.grid td:first-child,table.grid th:first-child{position:sticky;left:0;z-index:1;background:#fff;text-align:left}table.grid th:first-child{background:#f4f7f9}
+td.cell{min-width:30px;cursor:pointer;user-select:none;font-weight:700;font-size:.8rem;border-left:1px solid #eef1f4;position:relative}td.cell:hover{outline:2px solid var(--accent);outline-offset:-2px}
+.g-P{color:var(--ok);background:var(--ok-soft)}.g-T{color:var(--warn);background:var(--warn-soft)}.g-A{color:var(--bad);background:var(--bad-soft)}.g-N{color:#b8c2ca}.g-F{background:#e9edf1;color:var(--muted);cursor:default!important}.g-fut{opacity:.4;cursor:not-allowed!important}.g-busy{opacity:.5}
+td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--accent)}
 @media(max-width:720px){.layout{grid-template-columns:1fr}aside{padding:16px}.tables{display:flex;overflow:auto}.table-btn{min-width:140px}.top{display:block}.top-actions{margin-top:12px}.modal-grid{grid-template-columns:1fr}}
 </style>
 </head>
@@ -32,6 +41,8 @@ main{min-width:0;padding:28px clamp(16px,4vw,48px)}.top{display:flex;align-items
   <h1>Panel de Inspectoría</h1><p>Lectura de inspectoria.sqlite</p>
   <div class="nav-label">Gestión</div>
   <nav class="tables" id="views" aria-label="Vistas">
+    <button class="table-btn" data-view="lista">Pasar lista</button>
+    <button class="table-btn" data-view="grilla">Grilla mensual</button>
     <button class="table-btn" data-view="registros">Registros por día</button>
     <button class="table-btn" data-view="resumen">Resumen por mes</button>
     <button class="table-btn" data-view="coherencia">Coherencia <span id="cohCount"></span></button>
@@ -83,6 +94,8 @@ main{min-width:0;padding:28px clamp(16px,4vw,48px)}.top{display:flex;align-items
   function saveView() {
     const p = new URLSearchParams({ vista: view });
     if (view === 'registros') Object.entries({ desde: R.desde, hasta: R.hasta, curso: R.curso, alumno: R.alumno, tipo: R.tipo, q: R.q, pagina: R.page }).forEach(([k, v]) => v && p.set(k, v));
+    if (view === 'lista') { p.set('curso', L.curso); p.set('fecha', L.fecha); }
+    if (view === 'grilla') { p.set('curso', G.curso); p.set('mes', G.mes); }
     if (view === 'tabla') { p.set('tabla', T.table); p.set('pagina', T.page); if (T.q) p.set('q', T.q); p.set('orden', T.order); p.set('dir', T.dir); }
     history.replaceState(null, '', `${location.pathname}?${p}`);
   }
@@ -93,7 +106,9 @@ main{min-width:0;padding:28px clamp(16px,4vw,48px)}.top{display:flex;align-items
   async function show(name) {
     view = name; markNav();
     try {
-      if (name === 'registros') await vRegistros();
+      if (name === 'lista') await vLista();
+      else if (name === 'grilla') await vGrilla();
+      else if (name === 'registros') await vRegistros();
       else if (name === 'resumen') await vResumen();
       else if (name === 'coherencia') await vCoherencia();
       saveView();
@@ -267,37 +282,274 @@ main{min-width:0;padding:28px clamp(16px,4vw,48px)}.top{display:flex;align-items
     $('#seeBad').addEventListener('click', () => { Object.assign(R, { desde: META.rango.min, hasta: META.rango.max, curso: '', alumno: '', tipo: 'incoherentes', q: '', page: 1 }); show('registros'); });
   }
 
+  /* ---------- Pasar lista: un curso en un día, guardado al instante ---------- */
+  const L = { curso: '', fecha: '' };
+  const G = { curso: '', mes: '' };
+  const hoyLocal = () => isoLocal(new Date());
+  const patchEstado = body => send('/admin/api/registros/estado', { method: 'PATCH', body: JSON.stringify(body) });
+  const refreshQuiet = () => { loadMeta().then(refreshSide).catch(() => {}); };
+  const avisoFecha = (fecha, lectivo) => [
+    lectivo === false ? '<div class="warn">Este día no es lectivo (fin de semana, feriado o vacaciones): index.html no lo muestra y la revisión de coherencia lo marcará.</div>' : '',
+    fecha > hoyLocal() ? '<div class="warn">Fecha futura: index.html toma como «hoy» la última fecha con datos, así que registrar aquí adelantaría su «hoy».</div>' : ''
+  ].join('');
+
+  async function vLista() {
+    $('#title').textContent = 'Pasar lista';
+    $('#subtitle').textContent = 'Asistencia de un curso en un día. Cada cambio se guarda al instante y queda visible en index.html al recargarla.';
+    if (!L.curso) L.curso = String(META.cursos[0] ? META.cursos[0].id : '');
+    if (!L.fecha) L.fecha = META.rango.max || hoyLocal();
+    $('#content').innerHTML = `<div class="card"><div class="filters">
+      <div class="field"><label for="lCurso">Curso</label><select id="lCurso">${options(META.cursos.map(c => [c.id, c.nombre]), L.curso)}</select></div>
+      <div class="field" style="flex:2"><label for="lFecha">Fecha</label><div style="display:flex;gap:6px"><button class="btn secondary" id="lPrev" title="Día lectivo anterior">◀</button><input id="lFecha" type="date" value="${esc(L.fecha)}" style="flex:1;padding:9px 10px;border:1px solid var(--line);border-radius:5px"><button class="btn secondary" id="lNext" title="Día lectivo siguiente">▶</button></div></div>
+    </div>
+    <div class="filters" style="margin-bottom:12px"><button class="btn" id="lTodos" title="Marca P a quienes no tienen registro o están ausentes; los atrasos se mantienen">Todos presentes</button><button class="btn secondary" id="lGen" title="Reemplaza el día del curso con datos realistas">Generar este día</button><button class="btn secondary" id="lLimpiar">Limpiar día</button><button class="btn secondary" id="lGrilla">Ver mes en grilla</button></div>
+    <div id="lAviso"></div><div id="lStats"></div><div id="lTabla"><div class="empty">Cargando…</div></div></div>`;
+    $('#lCurso').addEventListener('change', e => { L.curso = e.target.value; loadLista(); });
+    $('#lFecha').addEventListener('change', e => { if (e.target.value) { L.fecha = e.target.value; loadLista(); } });
+    $('#lPrev').addEventListener('click', () => { if (lista && lista.anterior) { L.fecha = lista.anterior; $('#lFecha').value = L.fecha; loadLista(); } });
+    $('#lNext').addEventListener('click', () => { if (lista && lista.siguiente) { L.fecha = lista.siguiente; $('#lFecha').value = L.fecha; loadLista(); } });
+    $('#lGrilla').addEventListener('click', () => { G.curso = L.curso; G.mes = L.fecha.slice(0, 7); show('grilla'); });
+    const lote = async (accion, pregunta) => {
+      if (pregunta && !confirm(pregunta)) return;
+      try { await send('/admin/api/registros/lote', { method: 'POST', body: JSON.stringify({ cursoId: L.curso, fecha: L.fecha, accion }) }); await loadLista(); refreshQuiet(); }
+      catch (error) { alert(error.message); }
+    };
+    const curso = () => (META.cursos.find(c => String(c.id) === String(L.curso)) || {}).nombre;
+    $('#lTodos').addEventListener('click', () => lote('presentes'));
+    $('#lGen').addEventListener('click', () => lote('generar', `¿Reemplazar todo el ${fmt(L.fecha)} de ${curso()} con datos generados?`));
+    $('#lLimpiar').addEventListener('click', () => lote('limpiar', `¿Borrar asistencia, atrasos, retiros y reingresos del ${fmt(L.fecha)} de ${curso()}?`));
+    await loadLista();
+  }
+
+  let lista = null, listaReq = 0;
+  async function loadLista() {
+    const req = ++listaReq;
+    const data = await get(`/admin/api/lista?${new URLSearchParams({ curso: L.curso, fecha: L.fecha })}`);
+    if (req !== listaReq) return;
+    lista = data;
+    $('#lPrev').disabled = !data.anterior; $('#lNext').disabled = !data.siguiente;
+    $('#lAviso').innerHTML = avisoFecha(data.fecha, data.lectivo);
+    renderLista();
+    saveView();
+  }
+  function renderLista() {
+    const rows = lista.rows;
+    const n = e => rows.filter(r => (r.estado || '') === e).length;
+    const [P, T, A, N] = ['P', 'T', 'A', ''].map(n);
+    $('#lStats').innerHTML = `<div class="stats"><div><b>${P}</b><span>Presentes</span></div><div><b>${T}</b><span>Atrasos</span></div><div><b>${A}</b><span>Ausentes</span></div><div><b>${N}</b><span>Sin registro</span></div><div><b>${pct(P + T, P + T + A)}</b><span>Asistencia del día</span></div></div>`;
+    const seg = r => `<div class="seg">${[['P', 'P'], ['T', 'T'], ['A', 'A'], ['', '–']].map(([e, txt]) => `<button type="button" data-set="${e}" data-e="${e}" data-al="${r.alumno_id}" class="${(r.estado || '') === e ? 'on' : ''}" title="${ESTADOS[e]}">${txt}</button>`).join('')}</div>`;
+    const atraso = r => r.estado === 'T'
+      ? `<input class="time-in" type="time" data-hora="${r.alumno_id}" value="${esc(r.hora_llegada || '08:15')}"> <label><input type="checkbox" data-just="${r.alumno_id}" ${r.justificado ? 'checked' : ''}> Just.</label>`
+      : '<span class="muted">–</span>';
+    const salidas = r => [r.hora_retiro ? `Retiro ${esc(r.hora_retiro)} · ${esc(r.motivo_retiro)}` : '', r.hora_reingreso ? `Reingreso ${esc(r.hora_reingreso)} · ${esc(r.motivo_reingreso)}` : ''].filter(Boolean).join('<br>') || '<span class="muted">–</span>';
+    $('#lTabla').innerHTML = `<div class="table-wrap"><table><thead><tr><th>#</th><th>Alumno</th><th>RUT</th><th>Asistencia</th><th>Atraso</th><th>Retiro / reingreso</th><th></th></tr></thead><tbody>
+      ${rows.map((r, i) => `<tr><td class="muted">${i + 1}</td><td>${esc(r.apellidos)}, ${esc(r.nombres)}</td><td class="muted">${esc(r.rut)}</td><td>${seg(r)}</td><td>${atraso(r)}</td><td style="white-space:normal;font-size:.88rem">${salidas(r)}</td>
+        <td><div class="row-actions"><button data-det="${r.alumno_id}">Detalle</button></div></td></tr>`).join('') || '<tr><td colspan="7" class="empty">Este curso no tiene alumnos.</td></tr>'}</tbody></table></div>`;
+  }
+  async function cambiarLista(alumnoId, cambios, boton) {
+    const r = lista.rows.find(x => x.alumno_id === alumnoId);
+    if (!r) return;
+    if (boton) boton.closest('.seg').querySelectorAll('button').forEach(b => { b.disabled = true; });
+    try {
+      const nueva = await patchEstado({ alumno_id: alumnoId, fecha: lista.fecha, estado: r.estado || '', ...cambios });
+      Object.assign(r, nueva);
+      renderLista();
+      refreshQuiet();
+    } catch (error) { alert(error.message); renderLista(); }
+  }
+  document.addEventListener('click', event => {
+    if (view !== 'lista' || !lista) return;
+    const set = event.target.closest('#lTabla [data-set]');
+    if (set) {
+      const r = lista.rows.find(x => x.alumno_id === Number(set.dataset.al));
+      if ((r.estado || '') === set.dataset.set) return;
+      if (set.dataset.set === 'A' && (r.hora_retiro || r.hora_reingreso) && !confirm('Marcar ausente borra el retiro y el reingreso de este día. ¿Continuar?')) return;
+      return cambiarLista(r.alumno_id, { estado: set.dataset.set }, set);
+    }
+    const det = event.target.closest('#lTabla [data-det]');
+    if (det) { const r = lista.rows.find(x => x.alumno_id === Number(det.dataset.det)); openDay({ ...r, estado: r.estado || 'P' }); }
+  });
+  document.addEventListener('change', event => {
+    if (view !== 'lista' || !lista) return;
+    const hora = event.target.closest('#lTabla [data-hora]');
+    if (hora && hora.value) return cambiarLista(Number(hora.dataset.hora), { hora_llegada: hora.value });
+    const just = event.target.closest('#lTabla [data-just]');
+    if (just) cambiarLista(Number(just.dataset.just), { justificado: just.checked });
+  });
+
+  /* ---------- Grilla mensual: un clic cambia P → T → A → vacío ---------- */
+  const SIGUIENTE = { P: 'T', T: 'A', A: '', '': 'P' };
+  const DIAS_SEM = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+  const mesMas = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  async function vGrilla() {
+    $('#title').textContent = 'Grilla mensual';
+    $('#subtitle').textContent = 'Un clic en una celda cambia P → T → A → vacío y guarda al instante. Shift + clic abre el detalle del día (retiro, reingreso, hora).';
+    if (!G.curso) G.curso = String(META.cursos[0] ? META.cursos[0].id : '');
+    if (!G.mes) G.mes = (META.rango.max || hoyLocal()).slice(0, 7);
+    $('#content').innerHTML = `<div class="card"><div class="filters">
+      <div class="field"><label for="gCurso">Curso</label><select id="gCurso">${options(META.cursos.map(c => [c.id, c.nombre]), G.curso)}</select></div>
+      <div class="field" style="flex:2"><label for="gMes">Mes</label><div style="display:flex;gap:6px"><button class="btn secondary" id="gPrev">◀</button><input id="gMes" type="month" value="${esc(G.mes)}" style="flex:1;padding:9px 10px;border:1px solid var(--line);border-radius:5px"><button class="btn secondary" id="gNext">▶</button></div></div>
+    </div>
+    <p class="hint" style="margin:-4px 0 12px"><span class="chip c-P">P</span> presente · <span class="chip c-T">T</span> atraso · <span class="chip c-A">A</span> ausente · <b>·</b> sin registro · <b>F</b> feriado o vacaciones · <sup style="color:var(--accent)">●</sup> con retiro o reingreso</p>
+    <div id="gTabla"><div class="empty">Cargando…</div></div></div>`;
+    $('#gCurso').addEventListener('change', e => { G.curso = e.target.value; loadGrilla(); });
+    $('#gMes').addEventListener('change', e => { if (e.target.value) { G.mes = e.target.value; loadGrilla(); } });
+    $('#gPrev').addEventListener('click', () => { G.mes = mesMas(G.mes, -1); $('#gMes').value = G.mes; loadGrilla(); });
+    $('#gNext').addEventListener('click', () => { G.mes = mesMas(G.mes, 1); $('#gMes').value = G.mes; loadGrilla(); });
+    await loadGrilla();
+  }
+  let grilla = null, grillaReq = 0;
+  const pendientes = new Set();
+  async function loadGrilla() {
+    const req = ++grillaReq;
+    const data = await get(`/admin/api/grilla?${new URLSearchParams({ curso: G.curso, mes: G.mes })}`);
+    if (req !== grillaReq) return;
+    grilla = data;
+    renderGrilla();
+    saveView();
+  }
+  function renderGrilla() {
+    const hoy = hoyLocal();
+    const { dias, alumnos } = grilla;
+    const celda = (a, d) => {
+      if (d.feriado) return '<td class="cell g-F" title="Feriado o vacaciones">F</td>';
+      const c = a.celdas[d.fecha] || {};
+      const e = c.e || '';
+      const key = `${a.id}|${d.fecha}`;
+      const clase = `cell g-${e || 'N'}${d.fecha > hoy ? ' g-fut' : ''}${pendientes.has(key) ? ' g-busy' : ''}`;
+      const title = `${fmt(d.fecha)} · ${ESTADOS[e]}${c.h ? ` ${c.h}` : ''}${c.r ? ' · retiro' : ''}${c.i ? ' · reingreso' : ''}`;
+      return `<td class="${clase}" data-c="${key}" title="${esc(title)}">${e || '·'}${c.r || c.i ? '<sup>●</sup>' : ''}</td>`;
+    };
+    const fila = a => {
+      const vals = Object.values(a.celdas).map(c => c.e);
+      const pres = vals.filter(e => e === 'P' || e === 'T').length, aus = vals.filter(e => e === 'A').length;
+      const p = pres + aus ? 100 * pres / (pres + aus) : null;
+      return `<tr><td>${esc(a.apellidos)}, ${esc(a.nombres)}</td>${dias.map(d => celda(a, d)).join('')}<td class="num ${p !== null && p < 85 ? 'low' : ''}">${p === null ? '–' : p.toFixed(1).replace('.', ',') + ' %'}</td></tr>`;
+    };
+    const ausentesDia = d => d.feriado ? '' : alumnos.filter(a => (a.celdas[d.fecha] || {}).e === 'A').length || '';
+    $('#gTabla').innerHTML = `<div class="table-wrap"><table class="grid"><thead><tr><th>Alumno</th>${dias.map(d => `<th title="${fmt(d.fecha)}">${DIAS_SEM[new Date(`${d.fecha}T12:00:00`).getDay()]}<br>${Number(d.fecha.slice(8))}</th>`).join('')}<th class="num">% mes</th></tr></thead>
+      <tbody>${alumnos.map(fila).join('') || `<tr><td colspan="${dias.length + 2}" class="empty">Este curso no tiene alumnos.</td></tr>`}
+      <tr><td class="muted">Ausentes del día</td>${dias.map(d => `<td class="muted">${ausentesDia(d)}</td>`).join('')}<td></td></tr></tbody></table></div>`;
+  }
+  document.addEventListener('click', async event => {
+    if (view !== 'grilla' || !grilla) return;
+    const td = event.target.closest('#gTabla td[data-c]');
+    if (!td) return;
+    const key = td.dataset.c;
+    const [id, fecha] = key.split('|');
+    if (fecha > hoyLocal()) return;
+    const a = grilla.alumnos.find(x => x.id === Number(id));
+    const c = a.celdas[fecha] || {};
+    if (event.shiftKey) {
+      const r = (await get(`/admin/api/lista?${new URLSearchParams({ curso: G.curso, fecha })}`)).rows.find(x => x.alumno_id === a.id);
+      return openDay({ ...r, estado: r.estado || 'P' });
+    }
+    if (pendientes.has(key)) return;
+    const estado = SIGUIENTE[c.e || ''];
+    if (estado === 'A' && (c.r || c.i) && !confirm('Marcar ausente borra el retiro y el reingreso de este día. ¿Continuar?')) return;
+    pendientes.add(key); renderGrilla();
+    try {
+      const r = await patchEstado({ alumno_id: a.id, fecha, estado });
+      if (r.estado) a.celdas[fecha] = { e: r.estado, h: r.hora_llegada || undefined, r: r.hora_retiro ? 1 : undefined, i: r.hora_reingreso ? 1 : undefined };
+      else delete a.celdas[fecha];
+      refreshQuiet();
+    } catch (error) { alert(error.message); }
+    finally { pendientes.delete(key); renderGrilla(); }
+  });
+
   /* ---------- Generar datos ---------- */
+  const reporte = r => {
+    const e = r.estadisticas || {};
+    const lineas = [
+      `Listo: ${r.dias} días lectivos · ${r.alumnos} alumnos.`,
+      e.promedio != null ? `Asistencia promedio ${String(e.promedio).replace('.', ',')} % · mínimo por alumno ${String(e.minimo).replace('.', ',')} % · racha máxima de ausencias: ${e.rachaMax} día(s)` : '',
+      e.tramos ? `Alumnos por tramo: ${Object.entries(e.tramos).map(([k, v]) => `${k}: ${v}`).join(' · ')}` : '',
+      `Generado: asistencia ${r.asistencia} (P ${r.P} · T ${r.T} · A ${r.A}) · atrasos ${r.atrasos} · retiros ${r.retiros} · reingresos ${r.reingresos}`,
+      `Perfiles: ${Object.entries(r.perfiles || {}).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
+      e.huecos != null ? `Días-alumno sin registro en el rango: ${e.huecos}${e.huecos ? ' (usa «Completar» con modo rellenar para llenarlos)' : ''}` : '',
+      r.alumnosNuevos ? `Alumnos creados: ${r.alumnosNuevos}` : '',
+      r.diasVacaciones ? `Días de vacaciones agregados a feriados: ${r.diasVacaciones}` : '',
+      r.borradosAntes ? `Borrado antes de generar: ${Object.entries(r.borradosAntes).map(([k, v]) => `${k} ${v}`).join(' · ')}` : '',
+      r.borrados ? `Registros borrados del rango antes de generar: ${r.borrados}` : '',
+      r.omitidosExistentes ? `Días-alumno que ya tenían datos y se mantuvieron: ${r.omitidosExistentes}` : '',
+      r.respaldo ? `Respaldo previo: data/${r.respaldo}` : '',
+      r.semilla != null ? `Semilla: ${r.semilla}` : ''
+    ];
+    return `<div class="result">${esc(lineas.filter(Boolean).join('\n'))}</div>`;
+  };
   function openGenerate() {
-    const hoy = isoLocal(new Date());
-    const desde = META.rango.max && META.rango.max < hoy ? addDays(META.rango.max, 1) : `${hoy.slice(0, 7)}-01`;
-    const b = modal(`<form class="modal" id="genForm"><h3>Generar datos realistas</h3>
-      <p class="hint" style="margin-bottom:14px">Genera asistencia para todos los días lectivos del rango (sin fines de semana ni feriados), con atrasos, retiros y reingresos coherentes. Cada alumno recibe un perfil: regular, atrasador, inasistente o en riesgo; las ausencias vienen en rachas y hay días con muchos atrasos.</p>
-      <div class="modal-grid">
-        <div class="modal-field"><label>Desde *</label><input name="desde" type="date" value="${desde}" required></div>
-        <div class="modal-field"><label>Hasta *</label><input name="hasta" type="date" value="${hoy}" required></div>
-        <div class="modal-field"><label>Nivel de carga</label><select name="carga">${options([['normal', 'Normal (pocos casos)'], ['alta', 'Alta (muchos atrasos e inasistencias)'], ['muy_alta', 'Muy alta (sistema sobrecargado)']], 'alta')}</select></div>
-        <div class="modal-field"><label>Curso</label><select name="cursoId">${options([['', 'Todos los cursos'], ...META.cursos.map(c => [c.id, c.nombre])], '')}</select></div>
-        <div class="modal-field"><label>Alumnos nuevos</label><input name="nuevosAlumnos" type="number" min="0" max="300" value="0"></div>
-        <div class="modal-field"><label>Semilla (opcional)</label><input name="seed" type="number" placeholder="Para repetir el mismo resultado"></div>
-        <div class="modal-field full"><label><input name="reemplazar" type="checkbox"> Reemplazar datos del rango (borra asistencia, atrasos, retiros y reingresos del rango y los regenera)</label><p class="hint">Sin marcar: solo rellena los días-alumno que no tienen ningún registro.</p></div>
+    const hoy = hoyLocal(), anio = hoy.slice(0, 4);
+    const finAnio = `${anio}-12-18`;
+    const hastaDef = hoy < finAnio ? hoy : finAnio;
+    const desdeCont = META.rango.max ? addDays(META.rango.max, 1) : `${anio}-03-02`;
+    const cargas = options([['normal', 'Normal (≈ 93 % de asistencia)'], ['alta', 'Alta (≈ 89 %, cercano al promedio nacional)'], ['muy_alta', 'Muy alta (≈ 86 %, muchos casos críticos)']], 'alta');
+    const b = modal(`<form class="modal" id="genForm" novalidate><h3>Generar datos realistas</h3>
+      <div class="tabs"><button type="button" data-tab="continuar" class="on">Completar o continuar</button><button type="button" data-tab="regenerar">Regenerar todo desde cero</button></div>
+      <div data-pane="continuar">
+        <p class="hint" style="margin-bottom:14px">Genera asistencia para todos los días lectivos del rango, sin huecos. Cada alumno conserva su perfil (regular, irregular, crónico…) y las ausencias empalman con lo que ya existe: vienen en episodios cortos de 1 a 5 días, más frecuentes en invierno, lunes, viernes y días puente.</p>
+        <div class="modal-grid">
+          <div class="modal-field"><label>Desde *</label><input name="c_desde" type="date" value="${esc(desdeCont)}"></div>
+          <div class="modal-field"><label>Hasta *</label><input name="c_hasta" type="date" value="${esc(hastaDef)}"></div>
+          <div class="modal-field"><label>Nivel de ausencias y atrasos</label><select name="c_carga">${cargas}</select></div>
+          <div class="modal-field"><label>Curso</label><select name="c_curso">${options([['', 'Todos los cursos'], ...META.cursos.map(c => [c.id, c.nombre])], '')}</select></div>
+          <div class="modal-field full"><label>Modo</label>
+            <label><input type="radio" name="c_modo" value="rellenar" checked> Rellenar: solo los días-alumno sin ningún registro (no toca lo existente; arregla alumnos con huecos o sin datos)</label><br>
+            <label><input type="radio" name="c_modo" value="reemplazar"> Reemplazar: borra el rango y lo vuelve a generar</label></div>
+          <div class="modal-field"><label>Semilla (opcional)</label><input name="c_seed" type="number" placeholder="Para repetir el resultado"></div>
+        </div>
+      </div>
+      <div data-pane="regenerar" hidden>
+        <div class="warn">Borra <b>todos</b> los alumnos y toda la asistencia, atrasos, retiros y reingresos, y crea cursos completos con un año escolar nuevo. Cursos, meses y feriados se mantienen. Antes se guarda un respaldo automático en data/backups/.</div>
+        <div class="modal-grid">
+          <div class="modal-field"><label>Alumnos por curso (aprox.)</label><input name="r_alumnos" type="number" min="10" max="45" value="32"><p class="hint">Cada curso varía ±3 para que no sean todos iguales.</p></div>
+          <div class="modal-field"><label>Nivel de ausencias y atrasos</label><select name="r_carga">${cargas}</select></div>
+          <div class="modal-field"><label>Inicio de clases *</label><input name="r_desde" type="date" value="${anio}-03-02"></div>
+          <div class="modal-field"><label>Generar hasta *</label><input name="r_hasta" type="date" value="${esc(hastaDef)}"><p class="hint">index.html toma como «hoy» la última fecha con datos.</p></div>
+          <div class="modal-field full"><label><input name="r_vac" type="checkbox" checked> Vacaciones de invierno (se agregan como días no lectivos en feriados)</label></div>
+          <div class="modal-field"><label>Vacaciones desde</label><input name="r_vdesde" type="date" value="${anio}-06-22"></div>
+          <div class="modal-field"><label>Vacaciones hasta</label><input name="r_vhasta" type="date" value="${anio}-07-03"></div>
+          <div class="modal-field"><label>Semilla (opcional)</label><input name="r_seed" type="number" placeholder="Para repetir el resultado"></div>
+          <div class="modal-field"><label>Escribe REGENERAR para confirmar *</label><input name="r_ok" autocomplete="off"></div>
+        </div>
       </div>
       <div id="genResult"></div>
       <div class="modal-actions"><button type="button" class="btn secondary" data-close>Cerrar</button><button class="btn" id="genBtn">Generar</button></div></form>`);
-    b.querySelector('#genForm').addEventListener('submit', async event => {
+    const f = b.querySelector('#genForm');
+    let tab = 'continuar';
+    b.querySelectorAll('[data-tab]').forEach(t => t.addEventListener('click', () => {
+      tab = t.dataset.tab;
+      b.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === t));
+      b.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== tab; });
+      b.querySelector('#genBtn').textContent = tab === 'regenerar' ? 'Regenerar todo' : 'Generar';
+      b.querySelector('#genBtn').classList.toggle('danger', tab === 'regenerar');
+    }));
+    const sincVac = () => { f.r_vdesde.disabled = f.r_vhasta.disabled = !f.r_vac.checked; };
+    f.r_vac.addEventListener('change', sincVac);
+    f.addEventListener('submit', async event => {
       event.preventDefault();
-      const d = Object.fromEntries(new FormData(event.currentTarget).entries());
-      if (d.reemplazar && !confirm(`Se borrarán los registros existentes entre ${fmt(d.desde)} y ${fmt(d.hasta)}${d.cursoId ? ' del curso elegido' : ''}. ¿Continuar?`)) return;
-      const btn = b.querySelector('#genBtn'); btn.disabled = true; btn.textContent = 'Generando…';
+      const btn = b.querySelector('#genBtn'), texto = btn.textContent;
+      let url, body;
+      if (tab === 'regenerar') {
+        if (!f.r_desde.value || !f.r_hasta.value) return alert('Indica el inicio de clases y la fecha hasta la que generar.');
+        if (f.r_ok.value.trim() !== 'REGENERAR') return alert('Escribe REGENERAR para confirmar.');
+        url = '/admin/api/regenerar-todo';
+        body = { confirmar: 'REGENERAR', seed: f.r_seed.value, options: { desde: f.r_desde.value, hasta: f.r_hasta.value, alumnosPorCurso: f.r_alumnos.value, carga: f.r_carga.value,
+          vacaciones: f.r_vac.checked ? { desde: f.r_vdesde.value, hasta: f.r_vhasta.value } : null } };
+      } else {
+        if (!f.c_desde.value || !f.c_hasta.value) return alert('Indica el rango de fechas.');
+        const modo = f.c_modo.value;
+        if (modo === 'reemplazar' && !confirm(`Se borrarán los registros existentes entre ${fmt(f.c_desde.value)} y ${fmt(f.c_hasta.value)}${f.c_curso.value ? ' del curso elegido' : ''}. ¿Continuar?`)) return;
+        url = '/admin/api/generar-escenario';
+        body = { seed: f.c_seed.value, options: { desde: f.c_desde.value, hasta: f.c_hasta.value, carga: f.c_carga.value, cursoId: f.c_curso.value, modo } };
+      }
+      btn.disabled = true; btn.textContent = 'Generando…';
       try {
-        const r = await send('/admin/api/generar-escenario', { method: 'POST', body: JSON.stringify({ seed: d.seed, options: { desde: d.desde, hasta: d.hasta, carga: d.carga, cursoId: d.cursoId, nuevosAlumnos: d.nuevosAlumnos, reemplazar: Boolean(d.reemplazar) } }) });
-        b.querySelector('#genResult').innerHTML = `<div class="result">Listo: ${r.dias} días lectivos.
-Asistencia: ${r.asistencia} (P ${r.P} · A ${r.A} · T ${r.T}) → ${pct(r.P + r.T, r.asistencia)} de asistencia
-Atrasos: ${r.atrasos} · Retiros: ${r.retiros} · Reingresos: ${r.reingresos}
-Perfiles: ${Object.entries(r.perfiles).map(([k, v]) => `${k} ${v}`).join(' · ')}${r.alumnosNuevos ? `\nAlumnos nuevos: ${r.alumnosNuevos}` : ''}${r.borrados ? `\nRegistros borrados antes de generar: ${r.borrados}` : ''}${r.omitidosExistentes ? `\nDías-alumno omitidos porque ya tenían datos: ${r.omitidosExistentes}` : ''}</div>`;
+        const r = await send(url, { method: 'POST', body: JSON.stringify(body) });
+        b.querySelector('#genResult').innerHTML = reporte(r);
+        if (tab === 'regenerar') { f.r_ok.value = ''; R.alumno = ''; R.desde = ''; R.hasta = ''; L.fecha = ''; G.mes = ''; }
         await refreshAll();
       } catch (error) { alert(error.message); }
-      finally { btn.disabled = false; btn.textContent = 'Generar'; }
+      finally { btn.disabled = false; btn.textContent = texto; }
     });
   }
 
@@ -438,9 +690,11 @@ Perfiles: ${Object.entries(r.perfiles).map(([k, v]) => `${k} ${v}`).join(' · ')
       await loadMeta(); await refreshSide();
       const p = new URLSearchParams(location.search);
       if (p.get('tabla')) return await selectTable(p.get('tabla'), { page: Number(p.get('pagina')) || 1, q: p.get('q') || '', order: p.get('orden') || '', dir: p.get('dir') === 'desc' ? 'desc' : 'asc' });
-      ['desde', 'hasta', 'curso', 'alumno', 'tipo', 'q'].forEach(k => { if (p.get(k)) R[k] = p.get(k); });
+      if (!p.get('vista') || p.get('vista') === 'registros') ['desde', 'hasta', 'curso', 'alumno', 'tipo', 'q'].forEach(k => { if (p.get(k)) R[k] = p.get(k); });
       R.page = Number(p.get('pagina')) || 1;
-      await show(['registros', 'resumen', 'coherencia'].includes(p.get('vista')) ? p.get('vista') : 'registros');
+      if (p.get('vista') === 'lista') { L.curso = p.get('curso') || ''; L.fecha = p.get('fecha') || ''; }
+      if (p.get('vista') === 'grilla') { G.curso = p.get('curso') || ''; G.mes = p.get('mes') || ''; }
+      await show(['lista', 'grilla', 'registros', 'resumen', 'coherencia'].includes(p.get('vista')) ? p.get('vista') : 'lista');
     } catch (error) { notifyError(error); }
   })();
 })();

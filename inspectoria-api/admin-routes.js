@@ -1,4 +1,5 @@
 const express = require('express');
+const { createGenerador, ACT, ISO, bad, checkRange, weekday, sumarDias } = require('./generador');
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -294,237 +295,15 @@ function createAdminRouter(db) {
     return rows;
   };
 
-  const seededRandom = seed => {
-    let value = Number.isFinite(Number(seed)) ? Number(seed) >>> 0 : (Date.now() >>> 0);
-    return () => {
-      value = (value * 1664525 + 1013904223) >>> 0;
-      return value / 4294967296;
-    };
-  };
-
-  const isoDate = date => date.toISOString().slice(0, 10);
-  const datesBetween = (start, end) => {
-    const dates = [];
-    const date = new Date(`${start}T00:00:00`);
-    const last = new Date(`${end}T00:00:00`);
-    while (date <= last) {
-      dates.push(isoDate(date));
-      date.setDate(date.getDate() + 1);
-    }
-    return dates;
-  };
-
-  const randomItem = (items, random) => items[Math.floor(random() * items.length)];
-  const randomTime = random => `${String(7 + Math.floor(random() * 3)).padStart(2, '0')}:${String(Math.floor(random() * 60)).padStart(2, '0')}`;
-  const generationNames = {
-    nombres: ['Sofía', 'Mateo', 'Isidora', 'Benjamín', 'Camila', 'Tomás', 'Emilia', 'Diego', 'Valentina', 'Vicente'],
-    apellidos: ['González', 'Rojas', 'Muñoz', 'Pérez', 'Soto', 'Contreras', 'Silva', 'Sepúlveda', 'Araya', 'Torres']
-  };
-
-  const generatedRows = (table, body, random) => {
-    const count = Math.max(1, Math.min(10000, Number.parseInt(body.count, 10) || 0));
-    if (!count) {
-      const error = new Error('La cantidad debe ser mayor que cero.');
-      error.statusCode = 400;
-      throw error;
-    }
-    const { columns } = getSchema(table);
-    const options = body.options || {};
-    if (table === 'asistencia') {
-      const alumnos = Array.isArray(options.alumnoIds) ? options.alumnoIds : [];
-      const start = options.desde;
-      const end = options.hasta;
-      if (!alumnos.length || !start || !end) throw Object.assign(new Error('Asistencia requiere alumnos y rango de fechas.'), { statusCode: 400 });
-      const feriados = new Set(db.prepare('SELECT fecha FROM feriados').all().map(row => row.fecha));
-      const candidates = [];
-      for (const alumnoId of alumnos) {
-        for (const date of datesBetween(start, end)) {
-          const weekday = new Date(`${date}T00:00:00`).getDay();
-          if (options.saltarNoLectivos && (weekday === 0 || weekday === 6 || feriados.has(date))) continue;
-          candidates.push({ alumno_id: Number(alumnoId), fecha: date });
-        }
-      }
-      const selected = candidates.sort(() => random() - 0.5).slice(0, count);
-      const distribution = options.distribucion && Object.keys(options.distribucion).length
-        ? options.distribucion
-        : { [options.estado || 'P']: 100 };
-      return selected.map(row => {
-        let point = random() * Object.values(distribution).reduce((sum, value) => sum + Number(value), 0);
-        let estado = Object.keys(distribution)[0];
-        for (const [candidate, weight] of Object.entries(distribution)) {
-          point -= Number(weight);
-          if (point <= 0) { estado = candidate; break; }
-        }
-        return { ...row, estado };
-      });
-    }
-    if (table === 'alumnos') {
-      const cursos = db.prepare('SELECT id FROM cursos').all().map(row => row.id);
-      return Array.from({ length: count }, (_, index) => ({
-        rut: `99.${String(Date.now()).slice(-3)}.${String(index).padStart(3, '0')}-${Math.floor(random() * 9)}`,
-        nombres: randomItem(generationNames.nombres, random),
-        apellidos: `${randomItem(generationNames.apellidos, random)} ${randomItem(generationNames.apellidos, random)}`,
-        curso_id: Number(options.cursoId) || randomItem(cursos, random)
-      }));
-    }
-    if (['atrasos', 'retiros', 'reingresos'].includes(table)) {
-      const alumnos = Array.isArray(options.alumnoIds) && options.alumnoIds.length
-        ? options.alumnoIds : db.prepare('SELECT id FROM alumnos').all().map(row => row.id);
-      if (!options.desde || !options.hasta) throw Object.assign(new Error('Esta tabla requiere un rango de fechas.'), { statusCode: 400 });
-      const dates = datesBetween(options.desde, options.hasta);
-      return Array.from({ length: count }, () => {
-        const row = { alumno_id: Number(randomItem(alumnos, random)), fecha: randomItem(dates, random) };
-        if (table === 'atrasos') return { ...row, hora_llegada: randomTime(random), justificado: random() < 0.2 ? 1 : 0 };
-        if (table === 'reingresos') return { ...row, hora_reingreso: randomTime(random), motivo: 'Actividad generada para pruebas' };
-        return { ...row, hora_retiro: randomTime(random), retira: 'Apoderado', motivo: 'Actividad generada para pruebas' };
-      });
-    }
-    if (!options.valores || typeof options.valores !== 'object') {
-      throw Object.assign(new Error('Para esta tabla se requieren valores por columna.'), { statusCode: 400 });
-    }
-    return Array.from({ length: count }, () => Object.fromEntries(columns.filter(column => options.valores[column.name] !== undefined).map(column => {
-      const value = options.valores[column.name];
-      return [column.name, Array.isArray(value) ? randomItem(value, random) : value];
-    })));
-  };
-
-  const shuffled = (items, random) => items.slice().sort(() => random() - 0.5);
-
-  const integratedGeneration = (body, random) => {
-    const options = body.options || {};
-    const start = options.desde;
-    const end = options.hasta;
-    if (!start || !end || datesBetween(start, end).length === 0) {
-      throw Object.assign(new Error('La generación integrada requiere un rango de fechas válido.'), { statusCode: 400 });
-    }
-
-    const allDates = datesBetween(start, end);
-    const feriados = new Set(db.prepare('SELECT fecha FROM feriados').all().map(row => row.fecha));
-    const dates = allDates.filter(date => {
-      const weekday = new Date(`${date}T00:00:00`).getDay();
-      return !options.saltarNoLectivos || (weekday !== 0 && weekday !== 6 && !feriados.has(date));
-    });
-    if (!dates.length) {
-      throw Object.assign(new Error('El rango no contiene días hábiles para generar datos.'), { statusCode: 400 });
-    }
-
-    const positiveCount = (value, fallback, maximum) => Math.max(0, Math.min(maximum, Number.parseInt(value, 10) || fallback));
-    const newStudents = positiveCount(options.nuevosAlumnos, 0, 500);
-    const attendanceDays = positiveCount(options.asistenciasPorAlumno, Math.min(40, dates.length), dates.length);
-    const lateEvents = positiveCount(options.atrasosPorAlumno, 3, dates.length);
-    const withdrawalEvents = positiveCount(options.retirosPorAlumno, 2, dates.length);
-    const reentryEvents = positiveCount(options.reingresosPorAlumno, 2, dates.length);
-    const courses = db.prepare('SELECT id FROM cursos').all().map(row => row.id);
-    if (!courses.length) {
-      throw Object.assign(new Error('No hay cursos disponibles para asignar alumnos.'), { statusCode: 400 });
-    }
-
-    const report = {
-      alumnos: { generated: newStudents, inserted: 0 },
-      asistencia: { generated: 0, inserted: 0 },
-      atrasos: { generated: 0, inserted: 0 },
-      retiros: { generated: 0, inserted: 0 },
-      reingresos: { generated: 0, inserted: 0 }
-    };
-    const insert = (table, row) => {
-      const names = Object.keys(row);
-      const result = db.prepare(`INSERT OR IGNORE INTO ${quoteIdentifier(table)} (${names.map(quoteIdentifier).join(', ')}) VALUES (${names.map(() => '?').join(', ')})`).run(...names.map(name => row[name]));
-      if (Number(result.changes)) report[table].inserted += 1;
-    };
-
-    const alumnos = db.prepare('SELECT id FROM alumnos').all().map(row => row.id);
-    for (let index = 0; index < newStudents; index += 1) {
-      const rut = `99.${String(Date.now()).slice(-3)}.${String(index).padStart(3, '0')}-${Math.floor(random() * 10)}`;
-      const result = db.prepare('INSERT INTO alumnos (rut, nombres, apellidos, curso_id) VALUES (?, ?, ?, ?)').run(
-        rut,
-        randomItem(generationNames.nombres, random),
-        `${randomItem(generationNames.apellidos, random)} ${randomItem(generationNames.apellidos, random)}`,
-        randomItem(courses, random)
-      );
-      alumnos.push(Number(result.lastInsertRowid));
-    }
-    report.alumnos.inserted = newStudents;
-
-    const weightedState = () => {
-      const point = random();
-      if (point < 0.45) return 'A';
-      if (point < 0.85) return 'P';
-      return 'T';
-    };
-    for (const alumnoId of alumnos) {
-      for (const date of shuffled(dates, random).slice(0, attendanceDays)) {
-        report.asistencia.generated += 1;
-        insert('asistencia', { alumno_id: alumnoId, fecha: date, estado: weightedState() });
-      }
-      for (const date of shuffled(dates, random).slice(0, lateEvents)) {
-        report.atrasos.generated += 1;
-        insert('atrasos', { alumno_id: alumnoId, fecha: date, hora_llegada: randomTime(random), justificado: random() < 0.2 ? 1 : 0 });
-      }
-      for (const date of shuffled(dates, random).slice(0, withdrawalEvents)) {
-        report.retiros.generated += 1;
-        insert('retiros', { alumno_id: alumnoId, fecha: date, hora_retiro: randomTime(random), retira: 'Apoderado', motivo: 'Actividad generada para pruebas' });
-      }
-      for (const date of shuffled(dates, random).slice(0, reentryEvents)) {
-        report.reingresos.generated += 1;
-        insert('reingresos', { alumno_id: alumnoId, fecha: date, hora_reingreso: randomTime(random), motivo: 'Actividad generada para pruebas' });
-      }
-    }
-    return report;
-  };
-
-  router.post('/generar-datos-integrados', (req, res) => {
-    try {
-      const random = seededRandom(req.body && req.body.seed);
-      db.prepare('BEGIN').run();
-      try {
-        const report = integratedGeneration(req.body || {}, random);
-        db.prepare('COMMIT').run();
-        res.json(report);
-      } catch (error) {
-        db.prepare('ROLLBACK').run();
-        throw error;
-      }
-    } catch (error) {
-      sendError(res, sqliteError(error));
-    }
-  });
-
   /* ================================================================
    * Vista unificada por alumno y día + generación realista
    * Tablas de actividad: asistencia, atrasos, retiros, reingresos.
    * Todas tienen PK (alumno_id, fecha) y FK alumno_id -> alumnos.id;
    * ninguna tabla las referencia, así que borrar filas de ellas es seguro.
    * ================================================================ */
-  const ACT = ['asistencia', 'atrasos', 'retiros', 'reingresos'];
-  const bad = message => Object.assign(new Error(message), { statusCode: 400 });
-  const ISO = /^\d{4}-\d{2}-\d{2}$/;
+  const gen = createGenerador(db);
   const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
-  const tx = fn => {
-    db.prepare('BEGIN').run();
-    try { const result = fn(); db.prepare('COMMIT').run(); return result; }
-    catch (error) { db.prepare('ROLLBACK').run(); throw error; }
-  };
-  const checkRange = (desde, hasta) => {
-    if (!ISO.test(desde || '') || !ISO.test(hasta || '') || desde > hasta) throw bad('Rango de fechas no válido.');
-  };
-  const weekday = date => new Date(`${date}T12:00:00Z`).getUTCDay();
-  const schoolDays = (desde, hasta) => {
-    const feriados = new Set(db.prepare('SELECT fecha FROM feriados').all().map(row => row.fecha));
-    const out = [];
-    for (let d = new Date(`${desde}T12:00:00Z`); d <= new Date(`${hasta}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) {
-      const f = d.toISOString().slice(0, 10), w = d.getUTCDay();
-      if (w > 0 && w < 6 && !feriados.has(f)) out.push(f);
-    }
-    return out;
-  };
-  const hhmm = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-  const rutDv = body => {
-    let sum = 0, mul = 2;
-    for (let i = body.length - 1; i >= 0; i -= 1) { sum += Number(body[i]) * mul; mul = mul === 7 ? 2 : mul + 1; }
-    const dv = 11 - (sum % 11);
-    return dv === 11 ? '0' : dv === 10 ? 'K' : String(dv);
-  };
-  const fmtRut = body => `${body.slice(0, 2)}.${body.slice(2, 5)}.${body.slice(5)}-${rutDv(body)}`;
+  const tx = gen.tx;
 
   // Filtro común (rango, curso, alumno) sobre la unión de claves (alumno_id, fecha) de las 4 tablas.
   const filtroDias = query => {
@@ -689,165 +468,136 @@ function createAdminRouter(db) {
     } catch (error) { sendError(res, sqliteError(error)); }
   });
 
-  /* ---------- Generación realista ----------
-   * Cada alumno recibe un perfil (regular, atrasador, inasistente, en riesgo). Cada día lectivo:
-   *  - las ausencias llegan en rachas (enfermedad de 1 a 4 días) y son más probables lunes y viernes;
-   *  - algunos días son "difíciles" (lluvia, paro de transporte) con muchos más atrasos;
-   *  - estado T siempre trae su fila en atrasos; retiros y reingresos solo en días presentes.
-   */
-  const PERFILES = {
-    regular:     { a: 0.020, t: 0.030, ret: 0.010, rei: 0.008 },
-    atrasador:   { a: 0.030, t: 0.220, ret: 0.012, rei: 0.020 },
-    inasistente: { a: 0.110, t: 0.060, ret: 0.025, rei: 0.015 },
-    riesgo:      { a: 0.170, t: 0.150, ret: 0.035, rei: 0.025 }
-  };
-  const CARGAS = {
-    normal:   { regular: 75, atrasador: 12, inasistente: 8,  riesgo: 5 },
-    alta:     { regular: 45, atrasador: 25, inasistente: 18, riesgo: 12 },
-    muy_alta: { regular: 25, atrasador: 30, inasistente: 25, riesgo: 20 }
-  };
-  const MOTIVOS_RETIRO = ['Control médico', 'Control médico', 'Malestar de salud', 'Malestar de salud', 'Trámite familiar', 'Emergencia familiar', 'Hora dental'];
-  const QUIEN_RETIRA = ['Apoderado titular', 'Apoderado titular', 'Apoderado suplente', 'Madre', 'Padre', 'Abuela'];
-  const MOTIVOS_REINGRESO = ['Control médico', 'Retraso de transporte', 'Trámite familiar', 'Examen médico'];
-  const NOMBRES = ['Sofía', 'Mateo', 'Isidora', 'Benjamín', 'Camila', 'Tomás', 'Emilia', 'Agustín', 'Valentina', 'Vicente', 'Florencia', 'Martín',
-    'Antonella', 'Lucas', 'Josefa', 'Maximiliano', 'Trinidad', 'Joaquín', 'Catalina', 'Cristóbal', 'Javiera', 'Gaspar', 'Amanda', 'Felipe'];
-  const APELLIDOS = ['González', 'Muñoz', 'Rojas', 'Díaz', 'Pérez', 'Soto', 'Contreras', 'Silva', 'Martínez', 'Sepúlveda', 'Morales', 'Rodríguez',
-    'López', 'Fuentes', 'Hernández', 'Torres', 'Araya', 'Flores', 'Espinoza', 'Valenzuela', 'Castillo', 'Tapia', 'Reyes', 'Gutiérrez', 'Castro', 'Vargas'];
-
-  router.post('/generar-escenario', (req, res) => {
+  /* ---------- Generación realista (motor en generador.js) ---------- */
+  // Borra alumnos y actividad, crea cursos completos y genera el año. Crea un respaldo antes.
+  router.post('/regenerar-todo', (req, res) => {
     try {
-      const o = (req.body && req.body.options) || {};
-      checkRange(o.desde, o.hasta);
-      const dias = schoolDays(o.desde, o.hasta);
-      if (!dias.length) throw bad('El rango no contiene días lectivos (lunes a viernes sin feriados).');
-      if (dias.length > 400) throw bad('El rango es demasiado largo (máximo 400 días lectivos).');
-      const carga = CARGAS[o.carga] ? o.carga : 'alta';
-      const cursoId = Number(o.cursoId) || null;
-      const nuevos = Math.max(0, Math.min(300, Number.parseInt(o.nuevosAlumnos, 10) || 0));
-      const random = seededRandom(req.body.seed === '' || req.body.seed == null ? undefined : req.body.seed);
-      const pick = list => list[Math.floor(random() * list.length)];
-      const cursos = db.prepare('SELECT id FROM cursos ORDER BY id').all().map(r => r.id);
-      if (!cursos.length) throw bad('No hay cursos.');
-
-      const report = tx(() => {
-        const rep = { dias: dias.length, alumnosNuevos: 0, borrados: 0, asistencia: 0, P: 0, A: 0, T: 0, atrasos: 0, retiros: 0, reingresos: 0, omitidosExistentes: 0, perfiles: {} };
-        // Alumnos nuevos con RUT válido (módulo 11), repartidos en los cursos con menos alumnos.
-        const usados = new Set(db.prepare('SELECT rut FROM alumnos').all().map(r => r.rut));
-        const insAlumno = db.prepare('INSERT INTO alumnos (rut, nombres, apellidos, curso_id) VALUES (?, ?, ?, ?)');
-        const porCurso = new Map(cursos.map(id => [id, 0]));
-        db.prepare('SELECT curso_id, COUNT(*) AS n FROM alumnos GROUP BY curso_id').all().forEach(r => porCurso.set(r.curso_id, r.n));
-        for (let i = 0; i < nuevos; i += 1) {
-          let rut;
-          do rut = fmtRut(String(22000000 + Math.floor(random() * 5000000))); while (usados.has(rut));
-          usados.add(rut);
-          const destino = cursoId || [...porCurso.entries()].sort((x, y) => x[1] - y[1])[0][0];
-          porCurso.set(destino, (porCurso.get(destino) || 0) + 1);
-          const nombres = random() < 0.4 ? `${pick(NOMBRES)} ${pick(NOMBRES)}` : pick(NOMBRES);
-          insAlumno.run(rut, nombres, `${pick(APELLIDOS)} ${pick(APELLIDOS)}`, destino);
-          rep.alumnosNuevos += 1;
-        }
-        const alumnos = db.prepare(`SELECT id FROM alumnos ${cursoId ? 'WHERE curso_id = ?' : ''} ORDER BY id`).all(...(cursoId ? [cursoId] : [])).map(r => r.id);
-
-        if (o.reemplazar) {
-          const cond = `fecha BETWEEN ? AND ?${cursoId ? ' AND alumno_id IN (SELECT id FROM alumnos WHERE curso_id = ?)' : ''}`;
-          const params = cursoId ? [o.desde, o.hasta, cursoId] : [o.desde, o.hasta];
-          ACT.forEach(t => { rep.borrados += Number(db.prepare(`DELETE FROM ${t} WHERE ${cond}`).run(...params).changes); });
-        }
-        // Días con algún registro previo: no se tocan (para no mezclar datos incoherentes).
-        const ocupados = new Set(db.prepare(`SELECT alumno_id || '|' || fecha AS k FROM asistencia WHERE fecha BETWEEN ? AND ?
-          UNION SELECT alumno_id || '|' || fecha FROM atrasos WHERE fecha BETWEEN ? AND ? UNION SELECT alumno_id || '|' || fecha FROM retiros WHERE fecha BETWEEN ? AND ?
-          UNION SELECT alumno_id || '|' || fecha FROM reingresos WHERE fecha BETWEEN ? AND ?`).all(o.desde, o.hasta, o.desde, o.hasta, o.desde, o.hasta, o.desde, o.hasta).map(r => r.k));
-
-        // Días difíciles (lluvia, problemas de transporte): ~10 % de los días, con el triple de atrasos.
-        const dificil = new Map(dias.map(f => [f, random() < 0.10 ? 3 : 1]));
-        const reparto = CARGAS[carga];
-        const totalPeso = Object.values(reparto).reduce((s, v) => s + v, 0);
-        const insS = db.prepare('INSERT INTO asistencia (alumno_id, fecha, estado) VALUES (?, ?, ?)');
-        const insT = db.prepare('INSERT INTO atrasos (alumno_id, fecha, hora_llegada, justificado) VALUES (?, ?, ?, ?)');
-        const insR = db.prepare('INSERT INTO retiros (alumno_id, fecha, hora_retiro, retira, motivo) VALUES (?, ?, ?, ?, ?)');
-        const insI = db.prepare('INSERT INTO reingresos (alumno_id, fecha, hora_reingreso, motivo) VALUES (?, ?, ?, ?)');
-
-        for (const alumnoId of alumnos) {
-          let punto = random() * totalPeso, perfil = 'regular';
-          for (const [nombre, peso] of Object.entries(reparto)) { punto -= peso; if (punto <= 0) { perfil = nombre; break; } }
-          rep.perfiles[perfil] = (rep.perfiles[perfil] || 0) + 1;
-          const p = PERFILES[perfil];
-          let racha = 0;
-          for (const fecha of dias) {
-            if (ocupados.has(`${alumnoId}|${fecha}`)) { rep.omitidosExistentes += 1; racha = 0; continue; }
-            const w = weekday(fecha);
-            let estado = 'P';
-            if (racha > 0) { estado = 'A'; racha -= 1; }
-            else if (random() < p.a * (w === 1 || w === 5 ? 1.4 : 1)) {
-              estado = 'A';
-              // Racha de enfermedad: 40 % de las ausencias duran de 2 a 4 días.
-              if (random() < 0.4) racha = 1 + Math.floor(random() * 3);
-            } else if (random() < Math.min(0.85, p.t * dificil.get(fecha) * (w === 1 ? 1.25 : 1))) estado = 'T';
-            insS.run(alumnoId, fecha, estado); rep.asistencia += 1; rep[estado] += 1;
-            if (estado === 'A') continue;
-            if (estado === 'T') {
-              // La mayoría llega pocos minutos tarde; unos pocos, cerca de las 09:30.
-              const llegada = 8 * 60 + 5 + Math.floor(Math.pow(random(), 2.2) * 85);
-              insT.run(alumnoId, fecha, hhmm(llegada), random() < 0.3 ? 1 : 0); rep.atrasos += 1;
-            }
-            let retiroMin = null;
-            if (random() < p.ret) {
-              retiroMin = 10 * 60 + 15 * Math.floor(random() * 24);
-              insR.run(alumnoId, fecha, hhmm(retiroMin), pick(QUIEN_RETIRA), pick(MOTIVOS_RETIRO)); rep.retiros += 1;
-            }
-            // Reingreso: vuelve tras un retiro corto (control médico) o llega después de un trámite.
-            if (retiroMin !== null && retiroMin <= 13 * 60 && random() < 0.3) {
-              insI.run(alumnoId, fecha, hhmm(retiroMin + 90 + 15 * Math.floor(random() * 6)), 'Control médico'); rep.reingresos += 1;
-            } else if (retiroMin === null && random() < p.rei) {
-              insI.run(alumnoId, fecha, hhmm(9 * 60 + 45 + 15 * Math.floor(random() * 12)), pick(MOTIVOS_REINGRESO)); rep.reingresos += 1;
-            }
-          }
-        }
-        return rep;
-      });
-      res.json(report);
+      const body = req.body || {};
+      if (body.confirmar !== 'REGENERAR') throw bad('Falta la confirmación: escribe REGENERAR.');
+      const o = body.options || {};
+      const vacaciones = o.vacaciones && o.vacaciones.desde && o.vacaciones.hasta ? { desde: o.vacaciones.desde, hasta: o.vacaciones.hasta } : null;
+      res.json(gen.regenerarTodo({ desde: o.desde, hasta: o.hasta, alumnosPorCurso: o.alumnosPorCurso, carga: o.carga, vacaciones, seed: body.seed }));
     } catch (error) { sendError(res, sqliteError(error)); }
   });
 
-  router.post('/tablas/:tabla/masivo', (req, res) => {
+  // Completa (modo rellenar: solo días-alumno sin registros) o regenera (modo reemplazar) un rango.
+  router.post('/generar-escenario', (req, res) => {
     try {
-      const table = getTable(req.params.tabla);
-      const random = seededRandom(req.body && req.body.seed);
-      const rows = generatedRows(table, req.body || {}, random);
-      if (req.body.preview) return res.json({ preview: rows.slice(0, 10), generated: rows.length });
-      const { columns } = getSchema(table);
-      const duplicateMode = req.body.duplicateMode === 'overwrite' ? 'overwrite' : 'ignore';
-      const report = { generated: rows.length, inserted: 0, overwritten: 0, omitted: 0, reasons: {} };
-      db.prepare('BEGIN').run();
-      try {
-        for (const row of rows) {
-          const names = Object.keys(row).filter(name => columns.some(column => column.name === name));
-          try {
-            const placeholders = names.map(() => '?').join(', ');
-            let sql = `INSERT ${duplicateMode === 'ignore' ? 'OR IGNORE ' : ''}INTO ${quoteIdentifier(table)} (${names.map(quoteIdentifier).join(', ')}) VALUES (${placeholders})`;
-            const primaryKey = columns.filter(column => column.pk > 0).map(column => column.name);
-            if (duplicateMode === 'overwrite' && primaryKey.length) {
-              sql += ` ON CONFLICT (${primaryKey.map(quoteIdentifier).join(', ')}) DO UPDATE SET ${names.filter(name => !primaryKey.includes(name)).map(name => `${quoteIdentifier(name)} = excluded.${quoteIdentifier(name)}`).join(', ') || `${quoteIdentifier(primaryKey[0])} = excluded.${quoteIdentifier(primaryKey[0])}`}`;
-            }
-            const result = db.prepare(sql).run(...names.map(name => row[name]));
-            if (Number(result.changes)) report.inserted += 1;
-            else report.omitted += 1;
-            if (duplicateMode === 'overwrite' && Number(result.changes)) report.overwritten += 1;
-          } catch (error) {
-            report.omitted += 1;
-            const reason = String(error.message).replace(/^SQLITE_CONSTRAINT:\s*/i, '');
-            report.reasons[reason] = (report.reasons[reason] || 0) + 1;
-          }
-        }
-        db.prepare('COMMIT').run();
-      } catch (error) {
-        db.prepare('ROLLBACK').run();
-        throw error;
+      const body = req.body || {};
+      const o = body.options || {};
+      res.json(gen.generar({ desde: o.desde, hasta: o.hasta, cursoId: o.cursoId, carga: o.carga, modo: o.modo === 'reemplazar' ? 'reemplazar' : 'rellenar', seed: body.seed }));
+    } catch (error) { sendError(res, sqliteError(error)); }
+  });
+
+  router.get('/estadisticas', (req, res) => {
+    try {
+      checkRange(req.query.desde, req.query.hasta);
+      res.json(gen.estadisticas({ desde: req.query.desde, hasta: req.query.hasta, cursoId: req.query.curso }));
+    } catch (error) { sendError(res, error); }
+  });
+
+  /* ---------- Edición en vivo: pasar lista y grilla mensual ---------- */
+  const ordenAlumnos = (a, b) => a.apellidos.localeCompare(b.apellidos, 'es') || a.nombres.localeCompare(b.nombres, 'es');
+  const checkCurso = value => {
+    const curso = Number(value);
+    if (!curso || !db.prepare('SELECT 1 FROM cursos WHERE id = ?').get(curso)) throw bad('Curso no válido.');
+    return curso;
+  };
+  const SELECT_DIA = `SELECT a.id AS alumno_id, ? AS fecha, a.rut, a.nombres, a.apellidos, c.nombre AS curso, s.estado, t.hora_llegada, t.justificado,
+      r.hora_retiro, r.retira, r.motivo AS motivo_retiro, i.hora_reingreso, i.motivo AS motivo_reingreso
+    FROM alumnos a JOIN cursos c ON c.id = a.curso_id
+    LEFT JOIN asistencia s ON s.alumno_id = a.id AND s.fecha = ?
+    LEFT JOIN atrasos t    ON t.alumno_id = a.id AND t.fecha = ?
+    LEFT JOIN retiros r    ON r.alumno_id = a.id AND r.fecha = ?
+    LEFT JOIN reingresos i ON i.alumno_id = a.id AND i.fecha = ?`;
+  const filaDia = (alumnoId, fecha) => db.prepare(`${SELECT_DIA} WHERE a.id = ?`).get(fecha, fecha, fecha, fecha, fecha, alumnoId);
+
+  router.get('/lista', (req, res) => {
+    try {
+      const curso = checkCurso(req.query.curso);
+      const fecha = req.query.fecha;
+      if (!ISO.test(fecha || '')) throw bad('Fecha no válida.');
+      const cal = gen.calendario();
+      const vecino = paso => { let f = fecha; for (let i = 0; i < 60; i += 1) { f = sumarDias(f, paso); if (cal.lectivo(f)) return f; } return null; };
+      const rows = db.prepare(`${SELECT_DIA} WHERE a.curso_id = ?`).all(fecha, fecha, fecha, fecha, fecha, curso).sort(ordenAlumnos);
+      res.json({ fecha, lectivo: cal.lectivo(fecha), feriado: cal.feriados.has(fecha), anterior: vecino(-1), siguiente: vecino(1), rows });
+    } catch (error) { sendError(res, error); }
+  });
+
+  router.get('/grilla', (req, res) => {
+    try {
+      const curso = checkCurso(req.query.curso);
+      const mes = req.query.mes;
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes || '')) throw bad('Mes no válido (AAAA-MM).');
+      const cal = gen.calendario();
+      const [y, m] = mes.split('-').map(Number);
+      const dias = [];
+      for (let d = 1; d <= new Date(Date.UTC(y, m, 0)).getUTCDate(); d += 1) {
+        const f = `${mes}-${String(d).padStart(2, '0')}`;
+        const w = weekday(f);
+        if (w > 0 && w < 6) dias.push({ fecha: f, feriado: cal.feriados.has(f) });
       }
-      res.json(report);
-    } catch (error) {
-      sendError(res, sqliteError(error));
-    }
+      const alumnos = db.prepare('SELECT id, rut, nombres, apellidos FROM alumnos WHERE curso_id = ?').all(curso).sort(ordenAlumnos)
+        .map(a => ({ ...a, celdas: {} }));
+      const porId = new Map(alumnos.map(a => [a.id, a]));
+      const desde = `${mes}-01`, hasta = `${mes}-31`;
+      db.prepare(`SELECT s.alumno_id, s.fecha, s.estado, t.hora_llegada,
+          EXISTS (SELECT 1 FROM retiros r WHERE r.alumno_id = s.alumno_id AND r.fecha = s.fecha) AS retiro,
+          EXISTS (SELECT 1 FROM reingresos i WHERE i.alumno_id = s.alumno_id AND i.fecha = s.fecha) AS reingreso
+        FROM asistencia s JOIN alumnos a ON a.id = s.alumno_id LEFT JOIN atrasos t ON t.alumno_id = s.alumno_id AND t.fecha = s.fecha
+        WHERE a.curso_id = ? AND s.fecha BETWEEN ? AND ?`).all(curso, desde, hasta)
+        .forEach(r => { porId.get(r.alumno_id).celdas[r.fecha] = { e: r.estado, h: r.hora_llegada || undefined, r: r.retiro || undefined, i: r.reingreso || undefined }; });
+      res.json({ mes, dias, alumnos });
+    } catch (error) { sendError(res, error); }
+  });
+
+  // Cambia solo el estado de un día, manteniendo la coherencia entre las 4 tablas:
+  // T crea o actualiza el atraso; P/T conservan retiro y reingreso; A borra todo lo demás; '' borra el día.
+  router.patch('/registros/estado', (req, res) => {
+    try {
+      const body = req.body || {};
+      const alumnoId = Number(body.alumno_id);
+      if (!alumnoId || !db.prepare('SELECT 1 FROM alumnos WHERE id = ?').get(alumnoId)) throw bad('Alumno no válido.');
+      if (!ISO.test(body.fecha || '')) throw bad('Fecha no válida.');
+      const estado = body.estado || '';
+      if (!['', 'P', 'A', 'T'].includes(estado)) throw bad('Estado no válido.');
+      if (body.hora_llegada != null && !HORA.test(body.hora_llegada)) throw bad('Hora de llegada no válida (HH:MM).');
+      const key = [alumnoId, body.fecha];
+      tx(() => {
+        if (!estado) { ACT.forEach(t => db.prepare(`DELETE FROM ${t} WHERE alumno_id = ? AND fecha = ?`).run(...key)); return; }
+        db.prepare('INSERT INTO asistencia (alumno_id, fecha, estado) VALUES (?, ?, ?) ON CONFLICT (alumno_id, fecha) DO UPDATE SET estado = excluded.estado').run(...key, estado);
+        if (estado === 'T') {
+          const actual = db.prepare('SELECT hora_llegada, justificado FROM atrasos WHERE alumno_id = ? AND fecha = ?').get(...key);
+          const hora = body.hora_llegada || (actual && actual.hora_llegada) || '08:15';
+          const just = body.justificado != null ? (body.justificado ? 1 : 0) : (actual ? actual.justificado : 0);
+          db.prepare('INSERT INTO atrasos (alumno_id, fecha, hora_llegada, justificado) VALUES (?, ?, ?, ?) ON CONFLICT (alumno_id, fecha) DO UPDATE SET hora_llegada = excluded.hora_llegada, justificado = excluded.justificado').run(...key, hora, just);
+        } else db.prepare('DELETE FROM atrasos WHERE alumno_id = ? AND fecha = ?').run(...key);
+        if (estado === 'A') ['retiros', 'reingresos'].forEach(t => db.prepare(`DELETE FROM ${t} WHERE alumno_id = ? AND fecha = ?`).run(...key));
+      });
+      res.json(filaDia(alumnoId, body.fecha));
+    } catch (error) { sendError(res, sqliteError(error)); }
+  });
+
+  // Acciones sobre un curso completo en un día: todos presentes, generar el día o limpiarlo.
+  router.post('/registros/lote', (req, res) => {
+    try {
+      const body = req.body || {};
+      const curso = checkCurso(body.cursoId);
+      const fecha = body.fecha;
+      if (!ISO.test(fecha || '')) throw bad('Fecha no válida.');
+      const cond = 'fecha = ? AND alumno_id IN (SELECT id FROM alumnos WHERE curso_id = ?)';
+      if (body.accion === 'limpiar') {
+        return res.json({ borrados: tx(() => ACT.reduce((n, t) => n + Number(db.prepare(`DELETE FROM ${t} WHERE ${cond}`).run(fecha, curso).changes), 0)) });
+      }
+      if (!gen.calendario().lectivo(fecha)) throw bad('Esa fecha no es día lectivo (fin de semana, feriado o vacaciones).');
+      if (body.accion === 'presentes') {
+        const cambios = tx(() => Number(db.prepare(`INSERT INTO asistencia (alumno_id, fecha, estado) SELECT id, ?, 'P' FROM alumnos WHERE curso_id = ?
+          ON CONFLICT (alumno_id, fecha) DO UPDATE SET estado = 'P' WHERE estado = 'A'`).run(fecha, curso).changes));
+        return res.json({ cambios });
+      }
+      if (body.accion === 'generar') return res.json(gen.generar({ desde: fecha, hasta: fecha, cursoId: curso, carga: body.carga, modo: 'reemplazar' }));
+      throw bad('Acción no válida.');
+    } catch (error) { sendError(res, sqliteError(error)); }
   });
 
   router.post('/tablas/:tabla/importar-csv', (req, res) => {

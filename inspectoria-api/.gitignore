@@ -14,3 +14,5 @@ npm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+# Respaldos automáticos del panel (Regenerar todo)
+data/backups/antes-de-*.sqlite
