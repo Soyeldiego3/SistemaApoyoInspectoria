@@ -14,19 +14,18 @@
 
 - revisar que los alumnos citados existan en la base de datos
 
-- sincronizar año completo (metricas completas)
-
 - Quitar código sin uso: KpiCard.jsx y clases CSS antiguas (.inicio-*, .kpis.ficha, .alumnos-exportar).
 
 - imprimir ficha de citacion
 
-- Sincronizacion Asyncrona de datos con playwright.
 
 ## En progreso
 
 
 
 ## Completado
+
+- Año escolar completo al iniciar: primero la sincronización de siempre (mes anterior y actual, atrasos y asistencia por clase de hoy) y luego, en segundo plano, los meses que faltan desde marzo, con el avance en la barra y la vista actualizada sola al terminar. Con el portal de prueba: fase 1 ≈ 5 s y fase 2 ≈ 8 s. (Se probó descargar con varias pestañas en paralelo y se descartó: con el portal actual era más lento, 11 s con 1 pestaña contra 15 s con 3.)
 
 - Pruebas automáticas (back con node:test, front con Vitest) y CI/CD con GitHub Actions: pruebas en cada push y PR a main; en cada merge a main se publica el instalador de Windows como release vX.Y.Z. `npm run pack/dist` corre las pruebas antes de compilar. La base de datos se crea sola y el instalador ya no lleva ninguna.
 
@@ -118,6 +117,6 @@
 
 - modificar los campos de fecha personalizada para que muestren solo los meses disponibles? 
 
-
-
 - Al no tener usuario creado en la bd. mostar crear usuario primero al abrir el programa.
+
+- Sincronizacion asincrona. luego de probar el tiempo es practicamente el mismo.

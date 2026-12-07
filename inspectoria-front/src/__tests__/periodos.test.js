@@ -1,6 +1,6 @@
 // Períodos de los filtros de fecha (src/periodos.js). El año escolar parte en marzo.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { esPeriodoMes, rangoPeriodo } from '../periodos.js';
+import { esPeriodoMes, rangoPeriodo, rangoRelleno } from '../periodos.js';
 
 describe('rangoPeriodo (hoy = miércoles 13 de mayo de 2026)', () => {
   beforeEach(() => {
@@ -41,5 +41,25 @@ describe('esPeriodoMes', () => {
     expect(esPeriodoMes('mes:2026-13')).toBe(false);
     expect(esPeriodoMes('mes')).toBe(false);
     expect(esPeriodoMes(undefined)).toBe(false);
+  });
+});
+
+describe('rangoRelleno (fase 2 al iniciar: resto del año escolar)', () => {
+  const el = (anio, mes, dia = 15) => new Date(anio, mes, dia, 10, 0);
+
+  it('de enero a abril no hay nada que completar', () => {
+    expect(rangoRelleno(el(2026, 0))).toBeNull();
+    expect(rangoRelleno(el(2026, 2))).toBeNull(); // marzo
+    expect(rangoRelleno(el(2026, 3))).toBeNull(); // abril: marzo ya viene como "mes anterior"
+  });
+
+  it('en mayo completa solo marzo', () => {
+    expect(rangoRelleno(el(2026, 4))).toEqual({ desde: '2026-03-01', hasta: '2026-03-31' });
+  });
+
+  it('en diciembre completa de marzo a octubre (sin desfase UTC en el último día)', () => {
+    expect(rangoRelleno(el(2026, 11, 6))).toEqual({ desde: '2026-03-01', hasta: '2026-10-31' });
+    // Primer día del mes a medianoche: sigue siendo el mismo mes local
+    expect(rangoRelleno(new Date(2026, 6, 1, 0, 0))).toEqual({ desde: '2026-03-01', hasta: '2026-05-31' });
   });
 });

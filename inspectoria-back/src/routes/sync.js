@@ -279,6 +279,14 @@ async function sincronizarCompleta(body) {
     }
 
     const paquetes = [];
+    // Avance para la barra de sincronización (GET /tarea): una descarga por curso y mes, más
+    // los atrasos de cada curso fuera del modo a pedido
+    const totalDescargas = cursos.length * (meses.length + (aPedido ? 0 : 1));
+    let descargas = 0;
+    const avanzar = () => {
+      descargas += 1;
+      tareas.actualizarDetalle(`Descargando del portal: ${descargas} de ${totalDescargas}…`);
+    };
 
     for (const curso of cursos) {
       try {
@@ -292,6 +300,8 @@ async function sincronizarCompleta(body) {
             if (!aPedido && m === mes) throw error;
             advertencias.push(`${curso}: no se pudo descargar ${m}.`);
             console.error(`Sincronización, ${curso} ${m}:`, error.message);
+          } finally {
+            avanzar();
           }
         }
         if (aPedido) {
@@ -300,6 +310,7 @@ async function sincronizarCompleta(body) {
         }
         const data = datosMeses.at(-1);
         const atrasos = parsearAtrasos(await extraerTablaAtrasos(sesion.page, curso));
+        avanzar();
         const fechasAtrasos = atrasos.map((atraso) => atraso.fecha);
         const mm = String(data.mes).padStart(2, '0');
         const ultimoDia = new Date(data.anio, data.mes, 0).getDate();
@@ -481,3 +492,5 @@ router.post('/asistencia-clase', (req, res) => {
 
 module.exports = router;
 module.exports.calcularMeses = calcularMeses;
+// Solo para pruebas (test/sync_simulada.test.js, con el portal simulado)
+module.exports.sincronizarCompleta = sincronizarCompleta;

@@ -2,6 +2,7 @@
 import {
   getCredencialesPortal, getTareaSync, iniciarSync, iniciarTareaSync,
 } from './api.js';
+import { rangoRelleno } from './periodos.js';
 
 // La app de escritorio abre el front en localhost; el teléfono entra por la IP del PC.
 // Solo en el PC se pueden ingresar credenciales y abrir el navegador del portal.
@@ -136,6 +137,23 @@ export async function tareaEnCurso() {
   }
 }
 
+// Corre `fn` (una petición al portal desde el PC). Si el PC ya está sincronizando otra cosa
+// (p. ej. completando el año escolar en segundo plano), espera a que termine y vuelve a intentar
+// en vez de fallar con SINCRONIZACION_EN_CURSO.
+export async function esperarSiOcupado(fn, { signal } = {}) {
+  for (;;) {
+    try {
+      return await fn();
+    } catch (e) {
+      const enCurso = e.code === 'SINCRONIZACION_EN_CURSO' && e.datos?.tarea?.id;
+      if (!enCurso) throw e;
+      await esperarTarea(e.datos.tarea.id, { signal }).catch((error) => {
+        if (error.name === 'AbortError') throw error;
+      });
+    }
+  }
+}
+
 export const tareaSyncCompleta = (cuerpo) => ({
   tipo: 'completa',
   parametros: cuerpo || {},
@@ -169,7 +187,8 @@ export async function intentarSync(enCurso) {
           ? 'Las credenciales guardadas están inválidas. Actualízalas para sincronizar.' : '',
       };
     }
-    await iniciarSync();
+    await esperarSiOcupado(() => iniciarSync());
+    completarAnio();
     return { estado: 'ok', codigo: '', mensaje: 'Datos sincronizados correctamente.' };
   } catch (error) {
     return {
@@ -206,9 +225,11 @@ export async function sincronizarPortal({ navigate, cuerpo, signal, accion, tare
         return null;
       }
     }
-    if (accion) return await accion();
-    const respuesta = await iniciarSync(cuerpo, { signal });
+    if (accion) return await esperarSiOcupado(accion, { signal });
+    const respuesta = await esperarSiOcupado(() => iniciarSync(cuerpo, { signal }), { signal });
     marcarSyncExitosa();
+    // Tras una sincronización completa normal (no un rango puntual), se completa el año
+    if (!cuerpo) completarAnio();
     return respuesta;
   } catch (e) {
     if (e.name === 'AbortError') throw e;
@@ -219,4 +240,49 @@ export async function sincronizarPortal({ navigate, cuerpo, signal, accion, tare
     if (deLogin) irACredenciales(navigate, mensaje);
     throw new Error(mensaje);
   }
+}
+
+// ---- Fase 2: completar el año escolar en segundo plano (solo PC) ----
+// La sincronización completa normal trae el mes anterior y el actual. Después de la primera que
+// termina bien (la automática al abrir o cualquier botón de sincronización completa), se piden
+// al PC los meses que faltan desde marzo (rango + soloFaltantes: no relee atrasos ni lo ya
+// guardado). Corre como tarea en segundo plano y avisa con el evento 'relleno-anio' (la barra de
+// sincronización muestra el avance y refresca la vista al terminar).
+// Una vez por sesión; si falló, se vuelve a intentar con la siguiente sincronización completa.
+// Devuelve una promesa que nunca lanza: { estado: 'ok', datos } | { estado: 'error', mensaje },
+// o null si no corresponde (teléfono, de enero a abril, ya hecho o en curso).
+let relleno = null; // { promesa, terminado, ok }
+
+export const rellenoEnCurso = () => (relleno && !relleno.terminado ? relleno.promesa : null);
+
+// Tras descargar el año escolar completo a mano (Ajustes) ya no hace falta completarlo
+export function marcarAnioCompleto() {
+  if (rellenoEnCurso()) return;
+  const resultado = { estado: 'ok', datos: null };
+  relleno = { terminado: true, ok: true, promesa: Promise.resolve(resultado) };
+}
+
+export function completarAnio() {
+  if (!esPc) return null;
+  if (relleno && (!relleno.terminado || relleno.ok)) return null;
+  const rango = rangoRelleno();
+  if (!rango) return null;
+  const estado = { terminado: false, ok: false };
+  estado.promesa = pedirAlPc(tareaSyncCompleta({ ...rango, soloFaltantes: true }))
+    .then(
+      (datos) => ({ estado: 'ok', datos }),
+      (error) => ({
+        estado: 'error',
+        codigo: error.code || '',
+        mensaje: MENSAJES_PORTAL[error.code] || error.message || 'No se pudo completar el año escolar.',
+      }),
+    )
+    .then((resultado) => {
+      estado.ok = resultado.estado === 'ok';
+      estado.terminado = true;
+      return resultado;
+    });
+  relleno = estado;
+  window.dispatchEvent(new Event('relleno-anio'));
+  return estado.promesa;
 }

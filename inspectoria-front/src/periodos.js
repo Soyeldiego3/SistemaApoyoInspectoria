@@ -16,6 +16,19 @@ export const PERIODOS = [
 // El año escolar parte en marzo (igual que INICIO_ANIO_ESCOLAR en el back, routes/sync.js)
 const MES_INICIO_ANIO_ESCOLAR = 2;
 
+// Fase 2 de la sincronización al iniciar (portal.js → completarAnio): de marzo hasta dos meses
+// atrás, porque el mes anterior y el actual ya los trae la sincronización normal.
+// Devuelve { desde, hasta } en YYYY-MM-DD, o null si no queda nada antes del mes anterior.
+export function rangoRelleno(ahora = new Date()) {
+  const anio = ahora.getFullYear();
+  const ultimoMes = ahora.getMonth() - 2;
+  if (ultimoMes < MES_INICIO_ANIO_ESCOLAR) return null;
+  return {
+    desde: fechaLocal(new Date(anio, MES_INICIO_ANIO_ESCOLAR, 1)),
+    hasta: fechaLocal(new Date(anio, ultimoMes + 1, 0)),
+  };
+}
+
 // Un mes descargado puntual: 'mes:2026-10'
 export const PREFIJO_MES = 'mes:';
 export const esPeriodoMes = (id) => /^mes:\d{4}-(0[1-9]|1[0-2])$/.test(id || '');

@@ -332,7 +332,8 @@ export default function Students() {
                 <p className="muted" style={{ margin: '8px 0 14px' }}>
                   Sincroniza el portal para cargar los cursos y alumnos.
                 </p>
-                <button className="btn" type="button" onClick={sincronizar} disabled={sincronizando}>
+                <button className="btn" type="button" onClick={sincronizar} disabled={sincronizando}
+                  title="Sincronización completa: asistencia del mes anterior y el actual, atrasos y asistencia por clase de hoy, de todos los cursos">
                   <RefreshCw size={16} style={{ verticalAlign: -3, marginRight: 8 }} />
                   {sincronizando ? 'Sincronizando…' : 'Sincronizar ahora'}
                 </button>

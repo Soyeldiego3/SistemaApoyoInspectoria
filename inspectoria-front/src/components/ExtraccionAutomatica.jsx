@@ -14,7 +14,8 @@ import { fechaCorta } from '../fechas.js';
 import GridLoader from './GridLoader.jsx';
 import CredencialesSheet from './CredencialesSheet.jsx';
 import {
-  MENSAJES_PORTAL, MENSAJES_TELEFONO, esPc, esperarTarea, marcarSyncExitosa, pedirAlPc, tareaEnCurso, tareaSyncCompleta,
+  MENSAJES_PORTAL, MENSAJES_TELEFONO, completarAnio, esPc, esperarSiOcupado, esperarTarea, marcarAnioCompleto,
+  marcarSyncExitosa, pedirAlPc, tareaEnCurso, tareaSyncCompleta,
 } from '../portal.js';
 
 // RF-01: obtener asistencia por extracción automática (Playwright). Tarjeta de Ajustes.
@@ -144,7 +145,7 @@ export default function ExtraccionAutomatica({ onSincronizado }) {
       const cuerpo = anual ? { ...(datos || {}), periodo: 'anio' } : datos;
       const { signal } = controllerRef.current;
       // En el teléfono se le pide al PC como tarea (usa las credenciales guardadas allí)
-      const data = esPc ? await iniciarSync(cuerpo, { signal })
+      const data = esPc ? await esperarSiOcupado(() => iniciarSync(cuerpo, { signal }), { signal })
         : enCurso ? await esperarTarea(enCurso.id, { signal })
           : await pedirAlPc(tareaSyncCompleta(cuerpo), { signal });
       const errores = data.errores?.length || 0;
@@ -158,7 +159,12 @@ export default function ExtraccionAutomatica({ onSincronizado }) {
       setMensaje(`Asistencia actualizada: ${data.cursosProcesados} de ${data.totalCursos} cursos, ${data.totalAlumnos} alumnos, ${data.filasAsistencia} registros y ${data.filasAtrasos} atrasos.${detalleMeses}${detalleAvisos}${detalleErrores}${detalleDuracion}`);
       setEstado(errores ? 'error' : 'ok');
       // Inicio deja de mostrar "Reintentar" si la sincronización automática había fallado
-      if (!errores) marcarSyncExitosa();
+      if (!errores) {
+        marcarSyncExitosa();
+        // Con el año escolar recién descargado no hay nada que completar; si no, se completa
+        if (anual) marcarAnioCompleto();
+        else completarAnio();
+      }
       setVersionDatos((v) => v + 1);
       setMostrarCredenciales(false);
       if (datos?.recordar) setGuardadas(true);
@@ -348,7 +354,10 @@ export default function ExtraccionAutomatica({ onSincronizado }) {
     <>
       <section className="card sync-card" ref={tarjetaRef}>
         <h2>Extracción automática</h2>
-        <p className="muted" style={{ margin: '4px 0 14px' }}>Descarga la asistencia de todos los cursos del mes anterior y el actual.</p>
+        <p className="muted" style={{ margin: '4px 0 14px' }}>
+          Descarga de todos los cursos la asistencia del mes anterior y el actual, los atrasos y la asistencia
+          por clase de hoy. Al abrir la app se hace sola y después se completan los meses desde marzo.
+        </p>
 
         <button className={sincronizandoFuera ? 'btn sincronizando' : 'btn'} onClick={() => extraer('mes')} disabled={estado === 'cargando'}>
           {sincronizandoFuera
@@ -360,7 +369,7 @@ export default function ExtraccionAutomatica({ onSincronizado }) {
           <p className="muted" role="status" style={{ marginTop: 10 }}>
             {detalleSync && <><b>{detalleSync}</b><br /></>}
             {periodoRef.current === 'anio'
-              ? 'Descargando el año escolar de todos los cursos (un archivo por mes); puede tardar varios minutos.'
+              ? 'Descargando el año escolar de todos los cursos (un archivo por mes); puede tardar un poco.'
               : 'Descargando todos los cursos desde el portal, puede tardar unos segundos.'}
             {!esPc && ' La descarga la hace el PC; puedes bloquear el teléfono y volver.'}
           </p>
@@ -374,7 +383,7 @@ export default function ExtraccionAutomatica({ onSincronizado }) {
           {faltanMeses && ' Faltan meses del año escolar.'}
         </p>
         <button type="button" className="linkbtn" disabled={estado === 'cargando'} onClick={() => {
-          if (window.confirm('Se descargará la asistencia de marzo a hoy de todos los cursos. Puede tardar varios minutos. ¿Continuar?')) {
+          if (window.confirm('Se volverá a descargar la asistencia de marzo a hoy de todos los cursos (también los meses que ya están cargados). Puede tardar un poco. ¿Continuar?')) {
             extraer('anio');
           }
         }}>

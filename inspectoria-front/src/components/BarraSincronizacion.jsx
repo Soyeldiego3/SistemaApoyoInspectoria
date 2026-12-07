@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { getAuditoriaEstado } from '../api.js';
@@ -6,7 +6,7 @@ import { useAvisos } from '../avisos.jsx';
 import { useDetalleSync } from '../detalleSync.js';
 import { haceCuanto } from '../fechas.js';
 import {
-  esPc, intentarSync, registrarSync, sincronizarPortal, tareaEnCurso, ultimaSync,
+  esPc, intentarSync, registrarSync, rellenoEnCurso, sincronizarPortal, tareaEnCurso, ultimaSync,
 } from '../portal.js';
 
 // Sub-barra de toda la app: última sincronización con el portal y botón "Sincronizar".
@@ -16,6 +16,18 @@ import {
 //   credenciales, lleva a Ajustes.
 // Al terminar bien avisa con onSincronizado (el layout vuelve a montar la página abierta para que
 // recargue sus datos), muestra un aviso flotante y el menú recalcula las alertas pendientes.
+// - Después de la primera sincronización completa buena (en el PC, desde cualquier botón), portal.js
+//   completa en segundo plano el resto del año escolar (completarAnio → evento 'relleno-anio').
+//   La barra muestra el avance y, al terminar, vuelve a montar la página sola; si hay un formulario
+//   abierto o se está escribiendo, espera a que se cierre para no perder lo escrito.
+// ¿Hay algo a medio hacer en la pantalla? (hoja/diálogo abierto, o un campo con texto enfocado)
+function hayEdicionEnCurso() {
+  if (document.querySelector('.overlay')) return true;
+  const activo = document.activeElement;
+  return Boolean(activo?.matches?.('textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=button])')
+    && activo.value);
+}
+
 export default function BarraSincronizacion({ onSincronizado }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -24,8 +36,64 @@ export default function BarraSincronizacion({ onSincronizado }) {
   const [sincronizando, setSincronizando] = useState(false);
   const [error, setError] = useState('');
   const [requiere, setRequiere] = useState(false); // faltan credenciales del portal (PC)
+  const [completando, setCompletando] = useState(false); // fase 2: resto del año escolar
   const [, setReloj] = useState(0); // solo para refrescar el "hace X min"
-  const detalle = useDetalleSync(sincronizando);
+  const montado = useRef(true);
+  const siguiendo = useRef(null); // promesa de completarAnio que ya se está mostrando
+  const esperaRefresco = useRef(null);
+  const onSincronizadoRef = useRef(onSincronizado);
+  onSincronizadoRef.current = onSincronizado;
+  const detalle = useDetalleSync(sincronizando || completando);
+
+  useEffect(() => () => {
+    montado.current = false;
+    clearInterval(esperaRefresco.current);
+  }, []);
+
+  // Vuelve a montar la página abierta para que muestre los datos nuevos. Si hay un formulario
+  // abierto (hoja o diálogo) o un campo con texto en edición, espera a que se cierre.
+  const refrescarVista = () => {
+    clearInterval(esperaRefresco.current);
+    const intentar = () => {
+      if (!montado.current) return true;
+      if (hayEdicionEnCurso()) return false;
+      onSincronizadoRef.current?.();
+      return true;
+    };
+    if (intentar()) return true;
+    esperaRefresco.current = setInterval(() => {
+      if (intentar()) clearInterval(esperaRefresco.current);
+    }, 1000);
+    return false;
+  };
+
+  // Fase 2: espera la promesa de completarAnio (nunca lanza) y avisa cómo terminó
+  const seguirRelleno = async (promesa) => {
+    if (!promesa || siguiendo.current === promesa) return;
+    siguiendo.current = promesa;
+    setCompletando(true);
+    const resultado = await promesa;
+    if (!montado.current) return;
+    setCompletando(false);
+    if (resultado.estado === 'ok') {
+      await cargarEstado();
+      window.dispatchEvent(new Event('alertas-actualizadas'));
+      const alTiro = refrescarVista();
+      avisar({
+        tipo: 'ok',
+        texto: alTiro
+          ? 'Año escolar completo: ya están todos los meses desde marzo.'
+          : 'Año escolar completo. La vista se actualizará al cerrar el formulario abierto.',
+        duracion: 6000,
+      });
+    } else {
+      avisar({
+        tipo: 'error',
+        texto: `No se pudo completar el año escolar (${resultado.mensaje}). Puedes descargarlo desde Ajustes.`,
+        duracion: 10000,
+      });
+    }
+  };
 
   const cargarEstado = () => getAuditoriaEstado()
     .then((estado) => setUltima(estado?.ultimaSincronizacionExitosa || null))
@@ -39,6 +107,15 @@ export default function BarraSincronizacion({ onSincronizado }) {
     avisar({ tipo: 'ok', texto: 'Datos sincronizados con el portal.' });
     onSincronizado?.();
   };
+
+  // portal.js avisa cuando empieza a completar el año (tras cualquier sincronización completa)
+  const seguirRellenoRef = useRef(seguirRelleno);
+  seguirRellenoRef.current = seguirRelleno;
+  useEffect(() => {
+    const alIniciar = () => seguirRellenoRef.current(rellenoEnCurso());
+    window.addEventListener('relleno-anio', alIniciar);
+    return () => window.removeEventListener('relleno-anio', alIniciar);
+  }, []);
 
   // Al navegar (otra página pudo sincronizar), al volver a la ventana y tras cambios de datos
   useEffect(() => { cargarEstado(); }, [pathname]);
@@ -68,6 +145,8 @@ export default function BarraSincronizacion({ onSincronizado }) {
     };
     if (esPc) {
       if (!ultimaSync()) aplicar(registrarSync(intentarSync()));
+      // Si la barra se volvió a montar mientras se completaba el año, se reengancha
+      else seguirRelleno(rellenoEnCurso());
     } else if (!ultimaSync()) {
       // El teléfono no sincroniza solo: muestra la que esté haciendo el PC (p. ej. al abrir la app)
       tareaEnCurso().then((tarea) => {
@@ -95,9 +174,11 @@ export default function BarraSincronizacion({ onSincronizado }) {
   const hace = haceCuanto(ultima);
   const texto = sincronizando
     ? (detalle || (esPc ? 'Sincronizando con el portal…' : 'El PC está sincronizando…'))
+    : completando ? `Completando el año escolar${detalle ? ` · ${detalle}` : '…'}`
     : requiere ? (error || 'Sin credenciales del portal')
       : error || (hace ? `Última sincronización: ${hace}` : 'Sin sincronizar todavía');
-  const punto = error || requiere ? 'error' : sincronizando ? 'activo' : hace ? 'ok' : '';
+  const punto = error || requiere ? 'error' : sincronizando || completando ? 'activo' : hace ? 'ok' : '';
+  const ocupado = sincronizando || completando;
 
   return (
     <div className={`barra-sync${error || requiere ? ' error' : ''}`}>
@@ -110,10 +191,11 @@ export default function BarraSincronizacion({ onSincronizado }) {
           Configurar credenciales
         </Link>
       ) : (
-        <button type="button" className="btn ghost" onClick={sincronizar} disabled={sincronizando}
-          title={esPc ? 'Descargar los datos del portal' : 'La descarga del portal la hace el PC'}>
-          <RefreshCw size={14} className={sincronizando ? 'audit-spin' : undefined} aria-hidden="true" />
-          {sincronizando ? 'Sincronizando…' : 'Sincronizar'}
+        <button type="button" className="btn ghost" onClick={sincronizar} disabled={ocupado}
+          title={completando ? 'Se están descargando los meses anteriores del año escolar'
+            : esPc ? 'Sincronización completa: asistencia del mes anterior y el actual, atrasos y asistencia por clase de hoy, de todos los cursos' : 'La descarga del portal la hace el PC'}>
+          <RefreshCw size={14} className={ocupado ? 'audit-spin' : undefined} aria-hidden="true" />
+          {sincronizando ? 'Sincronizando…' : completando ? 'Completando año…' : 'Sincronizar'}
         </button>
       )}
     </div>
