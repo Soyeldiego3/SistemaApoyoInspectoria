@@ -4,6 +4,8 @@ const { transaccion } = require('./asistencia');
 // que alimenta el KPI TSE y el gráfico "Sincronización diaria".
 // alerta_gestion tampoco se borra: guarda qué se hizo con cada alerta de patrones
 // (revisada, citado, descartada) para no repetir alertas ya atendidas.
+// Las evidencias (documentos adjuntos) tampoco se borran, ni el alumno que tenga alguna:
+// se eliminan a mano desde la ficha.
 function borrarDatosSincronizados(db) {
   db.exec(`
     DELETE FROM atraso;
@@ -18,7 +20,8 @@ function borrarDatosSincronizados(db) {
       SELECT 1 FROM justificativo j
       WHERE j.rut_alumno = alumno.rut
         AND j.estado_documento = 'APROBADO'
-    );
+    )
+      AND NOT EXISTS (SELECT 1 FROM evidencia e WHERE e.rut_alumno = alumno.rut);
   `);
 }
 

@@ -1,11 +1,12 @@
-import { Check } from 'lucide-react';
+import { Check, Paperclip } from 'lucide-react';
 import { diaSemana, fechaCorta, partesFecha } from '../fechas.js';
 
 // Fila de la ficha del alumno: calendario (día + mes), día de la semana y fecha,
 // y a la derecha la hora (atrasos), el estado de justificación y el check de selección.
 // Si está justificada con un motivo, la etiqueta verde muestra el motivo (ej. "✓ Licencia médica").
+// adjunto: el día tiene un documento adjunto (evidencia) → clip.
 export default function AttendanceRow({
-  fecha, motivo, hora, justificado, textoJustificado = 'Justificado',
+  fecha, motivo, hora, justificado, textoJustificado = 'Justificado', adjunto = false,
   seleccionable, seleccionado, onClick,
 }) {
   const { dia, mesCorto } = partesFecha(fecha);
@@ -24,6 +25,11 @@ export default function AttendanceRow({
       </div>
       <div className="tags">
         {hora && <span className="tag">{hora}</span>}
+        {adjunto && (
+          <span className="fila-adjunto" role="img" aria-label="Con documento adjunto" title="Con documento adjunto">
+            <Paperclip size={15} aria-hidden="true" />
+          </span>
+        )}
         {justificado && motivo
           ? (
             <span className="tag ok tag-motivo" title={motivo}>

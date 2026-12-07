@@ -172,6 +172,50 @@ export function crearJustificativo(rut, datos) {
   });
 }
 
+// ---------- Documentos adjuntos al justificativo (evidencia) ----------
+// archivo: Blob (imagen ya reducida por imagenes.js, o PDF). Se manda crudo, con el nombre en una cabecera.
+const cabecerasArchivo = (nombre) => ({
+  'Content-Type': 'application/octet-stream',
+  ...(nombre ? { 'X-Nombre-Archivo': encodeURIComponent(nombre) } : {}),
+});
+
+// OCR local en el PC (no guarda nada) → { mime, datos: { tipo, rutAlumnoCoincide, medicoNombre,
+// medicoRut, desde, hasta, diasReposo, hayTexto } }
+export function leerEvidencia(archivo, rut) {
+  const query = rut ? `?rut=${encodeURIComponent(rut)}` : '';
+  return request(`/evidencias/leer${query}`, { method: 'POST', headers: cabecerasArchivo(), body: archivo });
+}
+
+// meta: { desde, hasta, tipo, aplicaA?, medicoNombre?, medicoRut? } → { evidencia, repetido? }
+export function subirEvidencia(rut, archivo, nombre, meta) {
+  const query = new URLSearchParams(Object.entries(meta).filter(([, v]) => v !== '' && v != null));
+  return request(`/evidencias/alumno/${encodeURIComponent(rut)}?${query}`, {
+    method: 'POST', headers: cabecerasArchivo(nombre), body: archivo,
+  });
+}
+
+export function getEvidencias(rut) {
+  return request(`/evidencias/alumno/${encodeURIComponent(rut)}`);
+}
+
+// El documento descifrado → { blob, nombre } (queda registrado en sistema.log quién lo vio)
+export async function getArchivoEvidencia(id) {
+  const token = getToken();
+  const response = await fetch(`${API_URL}${API_BASE}/evidencias/${encodeURIComponent(id)}/archivo`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || data.mensaje || `Error de API (${response.status})`);
+  }
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(response.headers.get('content-disposition') || '');
+  return { blob: await response.blob(), nombre: utf8 ? decodeURIComponent(utf8[1]) : 'Documento' };
+}
+
+export function eliminarEvidencia(id) {
+  return request(`/evidencias/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 // ---------- Exportar / importar (ventana "Exportar / Importar") ----------
 export function getRangoDatos() {
   return request('/registro/rango');

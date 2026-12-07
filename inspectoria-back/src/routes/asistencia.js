@@ -20,8 +20,8 @@ const APLICA_A = ['inasistencia', 'atraso'];
 
 // Pendientes por alumno. Con ?desde=YYYY-MM-DD&hasta=YYYY-MM-DD (opcionales) `atrasos` y
 // `pendientes` cuentan solo ese rango; sin ellos, todo lo descargado.
-// `atrasosTotal` y `pendientesTotal` siempre cuentan todo lo descargado del año: "Al día"
-// significa que no le queda nada sin justificar, no solo en el período elegido.
+// `atrasosTotal` y `pendientesTotal` siempre cuentan todo lo descargado del año (los muestra la
+// búsqueda rápida, Ctrl K). "Al día" en Alumnos usa los del período.
 const sqlAtrasosSinJustificar = (conRango) => `(SELECT COUNT(*) FROM atraso t
   WHERE t.id_matricula = m.id_matricula
     AND t.justificado_portal = 0
@@ -57,6 +57,11 @@ router.get('/alumnos', (req, res) => {
   }
 });
 
+// 1 si el día tiene un documento adjunto (evidencia) que lo cubre. `fecha` y `tipo` son constantes del código.
+const sqlAdjunto = (fecha, tipo) => `EXISTS (SELECT 1 FROM evidencia e
+      WHERE e.rut_alumno = @rut AND ${fecha} BETWEEN e.fecha_inicio AND e.fecha_fin
+        AND (e.aplica_a IS NULL OR e.aplica_a = '${tipo}'))`;
+
 // Ficha del alumno: { alumno, resumen, inasistencias, atrasos, fechasRegistradas }, o null si no
 // existe. La usan la ficha (GET /alumnos/:rut) y su PDF (GET /alumnos/:rut/ficha.pdf).
 function datosFicha(rutUrl) {
@@ -77,7 +82,8 @@ function datosFicha(rutUrl) {
   const inasistencias = db.prepare(`
     SELECT s.fecha, s.estado,
       ${sqlJustificado('@rut', 's.fecha', 'inasistencia')} AS justificado,
-      ${sqlUltimoTipo('@rut', 's.fecha', 'inasistencia')} AS motivo
+      ${sqlUltimoTipo('@rut', 's.fecha', 'inasistencia')} AS motivo,
+      ${sqlAdjunto('s.fecha', 'inasistencia')} AS adjunto
     FROM asistencia s
     WHERE s.id_matricula = @id_matricula AND s.estado IN ('A', 'F')
     ORDER BY s.fecha DESC
@@ -85,12 +91,13 @@ function datosFicha(rutUrl) {
 
   // Cada atraso por separado (puede haber más de uno el mismo día)
   const atrasos = db.prepare(`
-    SELECT id_atraso, fecha, hora_llegada, justificado_portal, justificado_doc, motivo,
+    SELECT id_atraso, fecha, hora_llegada, justificado_portal, justificado_doc, motivo, adjunto,
       CASE WHEN justificado_portal = 1 OR justificado_doc = 1 THEN 1 ELSE 0 END AS justificado
     FROM (
       SELECT t.id_atraso, t.fecha, t.hora_llegada, t.justificado_portal,
         ${sqlJustificado('@rut', 't.fecha', 'atraso')} AS justificado_doc,
-        ${sqlUltimoTipo('@rut', 't.fecha', 'atraso')} AS motivo
+        ${sqlUltimoTipo('@rut', 't.fecha', 'atraso')} AS motivo,
+        ${sqlAdjunto('t.fecha', 'atraso')} AS adjunto
       FROM atraso t
       WHERE t.id_matricula = @id_matricula
     )

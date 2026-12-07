@@ -6,8 +6,6 @@
 
 - Bitácora del alumno: registrar en la ficha observaciones y entrevistas (fecha, quién, qué se conversó), además de los casos y citaciones.
 
-- Evidencia del justificativo (OCR): adjuntar al justificativo una foto o PDF de la licencia médica o del documento presentado.
-
 - Informe mensual: resumen del mes en PDF para la dirección (asistencia, atrasos, casos y citaciones).
 
 - Vista previa de PDF en "Exportar" no se ve (la de la carta de citación sí).
@@ -18,12 +16,26 @@
 
 - imprimir ficha de citacion
 
+- Eliminación automática anual de los documentos adjuntos (opcional): por ahora se borran a mano desde la ficha. Evaluar si conviene borrarlos al cerrar el año escolar o dejarlos hasta que el colegio decida.
+
+- KPI de +3 inasistencias no esta funcionando correctamente. 
+
 
 ## En progreso
 
-
-
 ## Completado
+
+- Alumnos: "Al día" respeta el período elegido. Con "Este mes" aparece quien no tiene nada sin justificar este mes, aunque le queden pendientes de meses anteriores; con "Año escolar", solo quien no tiene nada pendiente en todo el año.
+
+- El aviso "Justificativo guardado · Siguiente alumno" ya no tapa el botón "Justificar": mientras ese botón está a la vista, los avisos suben justo encima de él.
+
+- Alumnos: botón de flechas para ordenar por cantidad (mayor primero → menor primero → por curso). En "Todos" ordena por el total de pendientes; con un chip, solo por esa cantidad; se combina con el filtro de curso. Se mantiene al volver desde la ficha, y anterior/siguiente en la ficha sigue ese orden.
+
+- Ficha del alumno: al entrar, solo quedan desplegados el mes actual y el anterior; los meses más antiguos aparecen cerrados (aunque tengan pendientes) para no llenar la pantalla con información vieja.
+
+- Alumnos → "Este mes" no mostraba una falta sin justificar: el filtro estaba bien, pero el portal de prueba publica días que todavía no ocurren (hasta el 15-12) y la falta era del 11-12. Ahora no se guardan registros de días futuros (como con los feriados) y los que ya estaban se quitan al abrir la app; se descargan cuando llega el día.
+
+- Evidencia del justificativo (OCR): al justificar se puede adjuntar una foto, PDF o captura (en el PC, un archivo o Ctrl+V; en el teléfono, tomar la foto o elegirla). El OCR corre en el PC, sin internet, y completa el tipo, las fechas (reposo de N días, rangos, fechas en palabras) y el médico, sin pisar lo que se cambió a mano, y avisa si el RUT del documento no es el del alumno. El documento se guarda cifrado; nunca se guarda el texto leído ni el diagnóstico. Las fotos se reducen y pierden la ubicación GPS. Botón "Buscar médico" que abre el buscador de la Superintendencia de Salud. En la ficha: clip en los días con documento y sección "Documentos adjuntos" (ver, eliminar, adjuntar a días ya justificados). Los documentos no van en los respaldos y no se borran al cerrar la app.
 
 - Año escolar completo al iniciar: primero la sincronización de siempre (mes anterior y actual, atrasos y asistencia por clase de hoy) y luego, en segundo plano, los meses que faltan desde marzo, con el avance en la barra y la vista actualizada sola al terminar. Con el portal de prueba: fase 1 ≈ 5 s y fase 2 ≈ 8 s. (Se probó descargar con varias pestañas en paralelo y se descartó: con el portal actual era más lento, 11 s con 1 pestaña contra 15 s con 3.)
 

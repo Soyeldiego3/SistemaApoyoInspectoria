@@ -22,6 +22,11 @@ const motivoCorto = (tipo) => {
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
 
+// Columna "Documento" (documento adjunto como evidencia): solo si alguna fila lo tiene.
+// Igual que en FichaImpresion.jsx. Nunca se incluye el documento mismo.
+const ANCHO_DOC = 62;
+const conDocumento = (filas) => filas.some((r) => r.adjunto);
+
 const pad = (n) => String(n).padStart(2, '0');
 const fechaCorta = (iso) => iso.split('-').reverse().join('-');
 const diaSemana = (iso) => {
@@ -129,20 +134,31 @@ function generarFichaPdf({ alumno, resumen, inasistencias = [], atrasos = [] }) 
 
   titulo(doc, 'Inasistencias');
   if (inasistencias.length) {
+    const conDoc = conDocumento(inasistencias);
     tabla(doc, [
-      { titulo: 'Fecha', ancho: 80 }, { titulo: 'Día', ancho: 90 }, { titulo: 'Estado', ancho: 110 }, { titulo: 'Motivo', ancho: ancho - 280 },
-    ], inasistencias.map((r) => [fechaCorta(r.fecha), diaSemana(r.fecha), estado(r, 'Justificada'), r.justificado ? motivoCorto(r.motivo) : '']));
+      { titulo: 'Fecha', ancho: 80 }, { titulo: 'Día', ancho: 90 }, { titulo: 'Estado', ancho: 110 },
+      { titulo: 'Motivo', ancho: ancho - 280 - (conDoc ? ANCHO_DOC : 0) },
+      ...(conDoc ? [{ titulo: 'Documento', ancho: ANCHO_DOC }] : []),
+    ], inasistencias.map((r) => [fechaCorta(r.fecha), diaSemana(r.fecha), estado(r, 'Justificada'),
+      r.justificado ? motivoCorto(r.motivo) : '', ...(conDoc ? [r.adjunto ? 'Adjunto' : ''] : [])]));
   } else {
     doc.font('Helvetica').fontSize(10).text('Sin inasistencias registradas.');
   }
 
   titulo(doc, 'Atrasos');
   if (atrasos.length) {
+    const conDoc = conDocumento(atrasos);
+    // Con la columna "Documento" se angostan Día y Estado para que el motivo siga cabiendo
+    const anchoDia = conDoc ? 75 : 90;
+    const anchoEstado = conDoc ? 115 : 130;
     tabla(doc, [
-      { titulo: 'Fecha', ancho: 80 }, { titulo: 'Día', ancho: 90 }, { titulo: 'Hora', ancho: 55 },
-      { titulo: 'Estado', ancho: 130 }, { titulo: 'Motivo', ancho: ancho - 355 },
+      { titulo: 'Fecha', ancho: 80 }, { titulo: 'Día', ancho: anchoDia }, { titulo: 'Hora', ancho: 55 },
+      { titulo: 'Estado', ancho: anchoEstado },
+      { titulo: 'Motivo', ancho: ancho - 135 - anchoDia - anchoEstado - (conDoc ? ANCHO_DOC : 0) },
+      ...(conDoc ? [{ titulo: 'Documento', ancho: ANCHO_DOC }] : []),
     ], atrasos.map((r) => [fechaCorta(r.fecha), diaSemana(r.fecha), r.hora_llegada,
-      estado(r, r.justificado_portal ? 'Justificado (portal)' : 'Justificado'), r.justificado ? motivoCorto(r.motivo) : '']));
+      estado(r, r.justificado_portal ? 'Justificado (portal)' : 'Justificado'), r.justificado ? motivoCorto(r.motivo) : '',
+      ...(conDoc ? [r.adjunto ? 'Adjunto' : ''] : [])]));
   } else {
     doc.font('Helvetica').fontSize(10).text('Sin atrasos registrados.');
   }

@@ -4,7 +4,8 @@ import HojasExcel from './HojasExcel.jsx';
 import { descargar } from '../descargas.js';
 
 // Vista previa (solo lectura) antes de descargar o imprimir (Fase 4). Muestra una de tres cosas:
-//  - archivo: { blob, nombre } → un PDF dentro de la página (carta de citación, exportar en PDF).
+//  - archivo: { blob, nombre } → un PDF dentro de la página (carta de citación, exportar en PDF),
+//    o una imagen si el blob es image/* (documento adjunto de un justificativo).
 //    "Descargar" guarda ese mismo archivo (no se vuelve a generar).
 //  - tabla: { hojas, totalHojas, archivos?, archivo?, onElegirArchivo? } → un Excel o ZIP como
 //    tabla (components/HojasExcel.jsx).
@@ -18,11 +19,14 @@ import { descargar } from '../descargas.js';
 // no al panel que pueda haber debajo.
 export default function VistaPreviaArchivo({
   abierta, titulo = 'Vista previa', subtitulo, archivo, tabla, avisos = [], cargando = false, error = '',
+  textoCargando = 'Generando el archivo…',
   onCerrar, onDescargar, descargando = false, acciones, children,
 }) {
   const [url, setUrl] = useState('');
   // navigator.pdfViewerEnabled es false donde el navegador no muestra PDFs en la página
   const muestraPdf = typeof navigator === 'undefined' || navigator.pdfViewerEnabled !== false;
+  // Una imagen (documento adjunto) se muestra como imagen, no en el visor de PDF
+  const esImagen = Boolean(archivo?.blob?.type?.startsWith('image/'));
 
   useEffect(() => {
     if (!archivo?.blob) { setUrl(''); return undefined; }
@@ -73,12 +77,13 @@ export default function VistaPreviaArchivo({
         </div>
         {avisos.map((aviso) => <p key={aviso} className="msg aviso" role="status">{aviso}</p>)}
         <div className={`vista-previa-cuerpo ${claseCuerpo}`.trim()}>
-          {cargando && <p className="muted vista-previa-centro">Generando el archivo…</p>}
+          {cargando && <p className="muted vista-previa-centro">{textoCargando}</p>}
           {error && <p className="msg error" role="alert">{error}</p>}
           {!cargando && children}
           {!cargando && tabla && <HojasExcel {...tabla} />}
-          {url && muestraPdf && <iframe src={url} title={titulo} className="vista-previa-pdf" />}
-          {url && !muestraPdf && (
+          {url && esImagen && <img src={url} alt={textoSubtitulo || titulo} className="vista-previa-imagen" />}
+          {url && !esImagen && muestraPdf && <iframe src={url} title={titulo} className="vista-previa-pdf" />}
+          {url && !esImagen && !muestraPdf && (
             <div className="vista-previa-centro">
               <FileText size={40} aria-hidden="true" />
               <p className="muted">Este dispositivo no muestra la vista previa del PDF. Descárgalo para abrirlo.</p>

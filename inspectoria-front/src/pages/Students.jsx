@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowDownUp, CalendarX, Clock, RefreshCw, Search, X } from 'lucide-react';
+import {
+  ArrowDownUp, ArrowDownWideNarrow, ArrowUpDown, ArrowUpNarrowWide, CalendarX, Clock, RefreshCw, Search, X,
+} from 'lucide-react';
 import Chips from '../components/Chips.jsx';
 import Desplegable from '../components/Desplegable.jsx';
 import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
@@ -10,6 +12,9 @@ import { EmptyState } from '../components/Skeleton.jsx';
 import { getAlumnos } from '../api.js';
 import { fechaCorta } from '../fechas.js';
 import { PERIODOS, rangoPeriodo } from '../periodos.js';
+import {
+  esSentido, estaAlDia, ordenarAlumnos, siguienteSentido, textoOrden,
+} from '../ordenAlumnos.js';
 import { sincronizarPortal } from '../portal.js';
 import { coincide, formatearRut, plural } from '../texto.js';
 
@@ -17,8 +22,9 @@ import { coincide, formatearRut, plural } from '../texto.js';
 // { rut, nombres, apellidos, curso, atrasos, pendientes, atrasosTotal, pendientesTotal }
 //   atrasos    = atrasos sin justificar del período elegido
 //   pendientes = inasistencias sin justificar del período elegido
-//   atrasosTotal / pendientesTotal = lo mismo, pero de todo el año descargado
-// "Al día" = no le queda nada sin justificar en todo el año (no solo en el período).
+//   atrasosTotal / pendientesTotal = lo mismo, pero de todo el año descargado (los usa la búsqueda rápida)
+// "Al día" = nada sin justificar en el período elegido (estaAlDia, ordenAlumnos.js); con
+// "Año escolar", nada pendiente en todo el año.
 // Período: por defecto "Este mes" (igual que "Reincidencias" en Inicio); así los números no
 // suman todo el año. "Todos" muestra solo a quienes tienen algo pendiente en el período.
 // En la URL: ?periodo=mes o ?periodo=personalizado&desde=&hasta=
@@ -50,9 +56,7 @@ const FILTRO_STORAGE_KEY = 'inspectoria.alumnos.filtro';
 const BUSQUEDA_STORAGE_KEY = 'inspectoria.alumnos.busqueda';
 const RANGO_STORAGE_KEY = 'inspectoria.alumnos.rango';
 const PERIODO_STORAGE_KEY = 'inspectoria.alumnos.periodo';
-
-// Sin inasistencias ni atrasos sin justificar en todo el año descargado
-const alDia = (a) => (a.pendientesTotal ?? a.pendientes) === 0 && (a.atrasosTotal ?? a.atrasos) === 0;
+const ORDEN_STORAGE_KEY = 'inspectoria.alumnos.orden';
 
 const PERIODOS_ALUMNOS = PERIODOS.filter((o) => ['mes', 'mesAnterior', '30dias', 'anio', 'personalizado'].includes(o.id));
 const PERIODO_INICIAL = 'mes';
@@ -83,7 +87,7 @@ function rangoGuardado() {
 // (con búsqueda o curso, el mensaje general y el botón para limpiar)
 const SIN_RESULTADOS = {
   todos: ['Nadie tiene pendientes', 'No hay inasistencias ni atrasos sin justificar en este período.'],
-  ok: ['Nadie está al día', 'Todos los alumnos tienen al menos una inasistencia o un atraso sin justificar en el año.'],
+  ok: ['Nadie está al día', 'Todos los alumnos tienen al menos una inasistencia o un atraso sin justificar en este período.'],
   inasist: ['Nadie tiene inasistencias pendientes', 'No hay inasistencias sin justificar en este período.'],
   atrasos: ['Nadie tiene atrasos pendientes', 'No hay atrasos sin justificar en este período.'],
 };
@@ -153,6 +157,23 @@ export default function Students() {
     setPeriodoEstado(nuevo);
   };
   const fechas = useMemo(() => rangoPeriodo(periodo, desdeP, hastaP), [periodo, desdeP, hastaP]);
+  // Botón de orden (ordenAlumnos.js): '' por curso → 'desc' más primero → 'asc' menos primero
+  const [orden, setOrden] = useState(() => {
+    const leido = urlConFiltros ? parametros.get('orden') : sessionStorage.getItem(ORDEN_STORAGE_KEY);
+    return esSentido(leido) ? leido : '';
+  });
+  // Cuenta los clics en el botón: re-monta la lista para la animación de reordenar
+  const [reordenes, setReordenes] = useState(0);
+  const cambiarOrden = () => {
+    setOrden(siguienteSentido);
+    setReordenes((n) => n + 1);
+  };
+  useEffect(() => {
+    try {
+      if (orden) sessionStorage.setItem(ORDEN_STORAGE_KEY, orden);
+      else sessionStorage.removeItem(ORDEN_STORAGE_KEY);
+    } catch { /* sin almacenamiento */ }
+  }, [orden]);
   useEffect(() => {
     try {
       sessionStorage.setItem(PERIODO_STORAGE_KEY, JSON.stringify({ periodo, desde: desdeP, hasta: hastaP }));
@@ -235,6 +256,7 @@ export default function Students() {
     if (filtro !== 'todos') retorno.set('filtro', filtro);
     if (conRango && rango.desde > 1) retorno.set('min', rango.desde);
     if (conRango && rango.hasta != null) retorno.set('max', rango.hasta);
+    if (orden) retorno.set('orden', orden);
     // Siempre lleva el período, para volver al mismo desde la ficha
     retorno.set('periodo', periodo);
     if (periodo === 'personalizado') {
@@ -242,19 +264,19 @@ export default function Students() {
       if (hastaP) retorno.set('hasta', hastaP);
     }
     return `/alumnos?${retorno}`;
-  }, [curso, filtro, conRango, rango, periodo, desdeP, hastaP]);
+  }, [curso, filtro, conRango, rango, periodo, desdeP, hastaP, orden]);
 
   // Se recalcula en cada tecla; no necesita ir al back
   const lista = useMemo(() => {
     const enRango = (n) => n >= desde && n <= hasta;
-    return alumnos.filter((a) =>
+    return ordenarAlumnos(alumnos.filter((a) =>
       coincide(q, a.rut, a.nombres, a.apellidos, a.curso) &&
       (!curso || a.curso === curso) &&
       ((base === 'todos' && (a.pendientes > 0 || a.atrasos > 0)) ||
         (base === 'inasist' && enRango(a.pendientes)) ||
         (base === 'atrasos' && enRango(a.atrasos)) ||
-        (base === 'ok' && alDia(a))));
-  }, [alumnos, q, base, desde, hasta, curso]);
+        (base === 'ok' && estaAlDia(a)))), orden, base);
+  }, [alumnos, q, base, desde, hasta, curso, orden]);
   // Cola de la ficha: los alumnos de esta lista, en el mismo orden ("3 de 15 ‹ ›" en la ficha)
   const cola = useMemo(() => lista.map((a) => a.rut), [lista]);
 
@@ -312,14 +334,25 @@ export default function Students() {
           unidad={`${base === 'inasist' ? 'inasistencia' : 'atraso'}${hasta === 1 ? '' : 's'}`} />
       )}
 
-      <div className="row muted">
+      <div className="row muted alumnos-conteo">
         <span>
           {plural(lista.length, 'alumno')}
-          {base === 'ok'
-            ? ' · sin nada pendiente en todo el año'
-            : fechas.desde && fechas.hasta && ` · pendientes del ${fechaCorta(fechas.desde)} al ${fechaCorta(fechas.hasta)}`}
+          {fechas.desde && fechas.hasta
+            && ` · ${base === 'ok' ? 'sin nada pendiente' : 'pendientes'} del ${fechaCorta(fechas.desde)} al ${fechaCorta(fechas.hasta)}`}
         </span>
-        {hayFiltros &&<button className="linkbtn" onClick={limpiarTodo}><X size={14} /> Limpiar filtros</button>}
+        <div className="alumnos-orden">
+          {hayFiltros && <button className="linkbtn" onClick={limpiarTodo}><X size={14} /> Limpiar filtros</button>}
+          {/* "Al día" no tiene cantidades que ordenar */}
+          {base !== 'ok' && (
+            <button type="button" className={`orden-boton${orden ? ' activo' : ''}`} onClick={cambiarOrden}
+              title={textoOrden(orden, base)} aria-label={textoOrden(orden, base)}>
+              <span key={orden || 'curso'} className="orden-icono" aria-hidden="true">
+                {orden === 'desc' ? <ArrowDownWideNarrow size={18} />
+                  : orden === 'asc' ? <ArrowUpNarrowWide size={18} /> : <ArrowUpDown size={18} />}
+              </span>
+            </button>
+          )}
+        </div>
       </div>
 
       {lista.length === 0
@@ -342,7 +375,7 @@ export default function Students() {
             : error
               ? <EmptyState texto={error} filas={3} />
               : <SinResultados base={base} buscando={Boolean(q || curso || rangoCambiado)} onLimpiar={limpiarTodo} />
-        : <div className="list cols">{lista.map((a) => (
+        : <div key={reordenes} className={`list cols${reordenes ? ' reordenada' : ''}`}>{lista.map((a) => (
             <Link key={a.rut}
               to={`/alumnos/${encodeURIComponent(a.rut)}${VISTA_POR_FILTRO[base] ? `?vista=${VISTA_POR_FILTRO[base]}` : ''}`}
               state={{ returnTo: rutaRetorno, cola }}
@@ -359,7 +392,7 @@ export default function Students() {
                     <Clock size={13} aria-hidden />{plural(a.atrasos, 'atraso')}{a.atrasos >= 3 ? ' · reincidente' : ''}
                   </span>
                 )}
-                {alDia(a) && <span className="tag ok">Al día</span>}
+                {estaAlDia(a) && <span className="tag ok">Al día</span>}
               </div>
             </Link>))}</div>}
     </>

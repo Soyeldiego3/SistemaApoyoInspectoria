@@ -19,6 +19,7 @@ const exportarRouter = require('./routes/exportar');
 const respaldoRouter = require('./routes/respaldo');
 const casosRouter = require('./routes/casos');
 const feriadosRouter = require('./routes/feriados');
+const evidenciasRouter = require('./routes/evidencias');
 const { requerirSesion } = require('./middleware/sesion');
 const { requerirRedLocal } = require('./middleware/red_local');
 const { requerirRol } = require('./middleware/roles');
@@ -42,7 +43,8 @@ app.use(helmet({
     directives: {
       defaultSrc: ["'self'"],
       connectSrc: ["'self'", 'http://127.0.0.1:3005'],
-      imgSrc: ["'self'", 'data:'],
+      // blob: para mostrar los documentos adjuntos (se descargan con fetch, que lleva el token)
+      imgSrc: ["'self'", 'data:', 'blob:'],
       fontSrc: ["'self'"],
       scriptSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
@@ -91,6 +93,7 @@ app.use('/api/exportar', requerirSesion, exportarRouter);
 app.use('/api/respaldo', requerirSesion, respaldoRouter);
 app.use('/api/casos', requerirSesion, casosRouter);
 app.use('/api/feriados', requerirSesion, feriadosRouter);
+app.use('/api/evidencias', requerirSesion, evidenciasRouter);
 app.use('/api/ajustes', requerirSesion, requerirLoopback, ajustesRouter);
 app.get('/api/cursos', requerirSesion, (req, res) => {
   try {

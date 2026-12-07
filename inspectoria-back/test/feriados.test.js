@@ -3,7 +3,10 @@
 require('./entorno');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { esFeriado, feriadosEntre } = require('../src/services/feriados');
+const {
+  esFeriado, feriadosEntre, esFutura, diaNoCuenta, quitarRegistrosFuturos,
+} = require('../src/services/feriados');
+const { abrirDb, guardar } = require('../src/services/asistencia');
 
 test('feriados fijos', () => {
   for (const fecha of ['2026-01-01', '2026-05-01', '2026-05-21', '2026-09-18', '2026-09-19', '2026-12-25']) {
@@ -33,4 +36,38 @@ test('feriadosEntre lista en orden y dentro del rango', () => {
   assert.ok(lista.length >= 2);
   assert.deepEqual(lista.map((f) => f.fecha), [...lista.map((f) => f.fecha)].sort());
   assert.ok(lista.every((f) => f.fecha >= '2026-09-01' && f.fecha <= '2026-09-30'));
+});
+
+// Días que todavía no ocurren: un portal real no los tiene (el de prueba publica el mes completo).
+// No se guardan, y los ya guardados se quitan al abrir la BD.
+test('días futuros no cuentan', () => {
+  assert.equal(esFutura('2026-12-07', '2026-12-06'), true);
+  assert.equal(esFutura('2026-12-06', '2026-12-06'), false);
+  assert.equal(esFutura('2026-12-05', '2026-12-06'), false);
+  const proximoAnio = `${new Date().getFullYear() + 1}-03-10`;
+  assert.ok(diaNoCuenta(proximoAnio), 'futuro');
+  assert.ok(diaNoCuenta('2026-12-25'), 'feriado');
+  assert.ok(!diaNoCuenta('2026-03-10'), 'día hábil pasado');
+});
+
+test('guardar omite los días futuros y quitarRegistrosFuturos borra los ya guardados', () => {
+  const db = abrirDb();
+  const proximoAnio = `${new Date().getFullYear() + 1}-03-10`;
+  const alumno = { rut: '11111111-1', nombres: 'Ana', apellidos: 'Prueba' }; // ficticio
+  guardar(db, {
+    curso: '7°A', anio: 2026, mes: 3,
+    alumnos: [{ ...alumno, registros: [{ fecha: '2026-03-10', estado: 'A' }, { fecha: proximoAnio, estado: 'A' }] }],
+  });
+  const fechas = () => db.prepare('SELECT fecha FROM asistencia ORDER BY fecha').pluck().all();
+  assert.deepEqual(fechas(), ['2026-03-10']);
+
+  // Registros futuros de antes de este control (asistencia, atrasos y bloques)
+  const idMat = db.prepare('SELECT id_matricula FROM matricula').pluck().get();
+  db.prepare("INSERT INTO asistencia (id_matricula, fecha, estado) VALUES (?, '2026-12-11', 'A')").run(idMat);
+  db.prepare("INSERT INTO atraso (id_matricula, fecha, hora_llegada, justificado_portal) VALUES (?, '2026-12-11', '08:15', 0)").run(idMat);
+  db.prepare("INSERT INTO asistencia_clase (id_matricula, fecha, hora_inicio, hora_fin, estado) VALUES (?, '2026-12-11', '08:00', '08:45', 'A')").run(idMat);
+  assert.equal(quitarRegistrosFuturos(db, '2026-12-06'), 3);
+  assert.deepEqual(fechas(), ['2026-03-10']);
+  assert.equal(quitarRegistrosFuturos(db, '2026-12-06'), 0);
+  db.close();
 });

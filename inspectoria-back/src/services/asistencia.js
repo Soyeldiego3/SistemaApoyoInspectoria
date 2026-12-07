@@ -2,7 +2,7 @@ const xlsx = require('xlsx');
 const Database = require('better-sqlite3');
 const { DB_PATH } = require('../db/ruta');
 const { SIN_JUSTIFICAR, sqlJustificado, normalizarJustificativos } = require('./justificativos');
-const { esFeriado, quitarRegistrosEnFeriados } = require('./feriados');
+const { diaNoCuenta, quitarRegistrosEnFeriados, quitarRegistrosFuturos } = require('./feriados');
 
 const MESES = { enero:1, febrero:2, marzo:3, abril:4, mayo:5, junio:6, julio:7,
   agosto:8, septiembre:9, setiembre:9, octubre:10, noviembre:11, diciembre:12 };
@@ -242,6 +242,31 @@ function abrirDb(ruta = DB_PATH) {
     CREATE INDEX IF NOT EXISTS idx_citacion_fecha ON citacion(fecha);
     CREATE INDEX IF NOT EXISTS idx_citacion_caso ON citacion(id_caso);
 
+    -- Documento adjunto a un justificativo (foto o PDF del certificado, correo, etc.).
+    -- Va ligado al alumno y a su propio rango de fechas, no a la fila del justificativo:
+    -- recortarSuperpuestos parte o borra justificativos y el documento debe seguir.
+    -- El archivo está cifrado en DATA_DIR/evidencias/<archivo>; nunca se guarda el texto del OCR.
+    -- Sobrevive a la limpieza al cerrar (y su alumno también) y no va en los respaldos.
+    CREATE TABLE IF NOT EXISTS evidencia (
+      id_evidencia   INTEGER PRIMARY KEY,
+      rut_alumno     TEXT NOT NULL REFERENCES alumno(rut),
+      fecha_inicio   TEXT NOT NULL,               -- YYYY-MM-DD
+      fecha_fin      TEXT NOT NULL,
+      aplica_a       TEXT,                        -- 'inasistencia' | 'atraso' | NULL (ambos)
+      tipo_documento TEXT NOT NULL,
+      nombre_archivo TEXT NOT NULL,
+      mime           TEXT NOT NULL,
+      tamano         INTEGER NOT NULL,
+      sha256         TEXT NOT NULL,
+      archivo        TEXT NOT NULL UNIQUE,        -- nombre del .bin cifrado
+      medico_nombre  TEXT,
+      medico_rut     TEXT,
+      creado_en      TEXT NOT NULL,
+      creado_por     TEXT,
+      CHECK (fecha_fin >= fecha_inicio)
+    );
+    CREATE INDEX IF NOT EXISTS idx_evidencia_rut ON evidencia(rut_alumno);
+
     -- Cada atraso con: estado de asistencia ese día, justificado según el portal
     -- y justificado según TUS justificativos aprobados (para detectar desacuerdos)
     CREATE VIEW IF NOT EXISTS v_atraso AS
@@ -259,6 +284,8 @@ function abrirDb(ruta = DB_PATH) {
   transaccion(db, () => normalizarJustificativos(db));
   // Un feriado no cuenta en la asistencia: se quitan los registros guardados en feriados (services/feriados.js)
   quitarRegistrosEnFeriados(db);
+  // Ni días que todavía no ocurren (el portal de prueba publica el mes completo)
+  quitarRegistrosFuturos(db);
   return db;
 }
 
@@ -306,7 +333,7 @@ function guardar(db, data, { transaccionar = true } = {}) {
     for (const al of data.alumnos) {
       const id_matricula = ids.matricula(al, idCurso, data.anio);
       for (const r of al.registros) {
-        if (esFeriado(r.fecha)) continue; // un feriado no cuenta en la asistencia
+        if (diaNoCuenta(r.fecha)) continue; // un feriado o un día futuro no cuenta en la asistencia
         upAsis.run(id_matricula, r.fecha, r.estado);
         n++;
       }

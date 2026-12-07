@@ -23,6 +23,10 @@ export function ContenidoFicha({ alumno, resumen, inasistencias = [], atrasos = 
   const pct = resumen?.porcentajeAsistencia;
   const reincidente = (resumen?.atrasosSinJustificar ?? 0) >= 3;
   const estado = (r, justificadoTexto) => (r.justificado ? justificadoTexto : <b>Sin justificar</b>);
+  // Columna "Documento" (documento adjunto como evidencia): solo si alguna fila lo tiene.
+  // Igual que en ficha_pdf.js (back). Nunca se incluye el documento mismo.
+  const docInasistencias = inasistencias.some((r) => r.adjunto);
+  const docAtrasos = atrasos.some((r) => r.adjunto);
 
   return (
     <div className="hoja-ficha">
@@ -57,7 +61,7 @@ export function ContenidoFicha({ alumno, resumen, inasistencias = [], atrasos = 
         <h3>Inasistencias</h3>
         {inasistencias.length ? (
           <table>
-            <thead><tr><th>Fecha</th><th>Día</th><th>Estado</th><th>Motivo</th></tr></thead>
+            <thead><tr><th>Fecha</th><th>Día</th><th>Estado</th><th>Motivo</th>{docInasistencias && <th>Documento</th>}</tr></thead>
             <tbody>
               {inasistencias.map((r) => (
                 <tr key={r.fecha}>
@@ -65,6 +69,7 @@ export function ContenidoFicha({ alumno, resumen, inasistencias = [], atrasos = 
                   <td>{diaSemana(r.fecha)}</td>
                   <td>{estado(r, 'Justificada')}</td>
                   <td>{r.justificado ? motivoCorto(r.motivo) : ''}</td>
+                  {docInasistencias && <td>{r.adjunto ? 'Adjunto' : ''}</td>}
                 </tr>
               ))}
             </tbody>
@@ -76,7 +81,7 @@ export function ContenidoFicha({ alumno, resumen, inasistencias = [], atrasos = 
         <h3>Atrasos</h3>
         {atrasos.length ? (
           <table>
-            <thead><tr><th>Fecha</th><th>Día</th><th>Hora</th><th>Estado</th><th>Motivo</th></tr></thead>
+            <thead><tr><th>Fecha</th><th>Día</th><th>Hora</th><th>Estado</th><th>Motivo</th>{docAtrasos && <th>Documento</th>}</tr></thead>
             <tbody>
               {atrasos.map((r) => (
                 <tr key={r.id_atraso}>
@@ -85,6 +90,7 @@ export function ContenidoFicha({ alumno, resumen, inasistencias = [], atrasos = 
                   <td>{r.hora_llegada}</td>
                   <td>{estado(r, r.justificado_portal ? 'Justificado (portal)' : 'Justificado')}</td>
                   <td>{r.justificado ? motivoCorto(r.motivo) : ''}</td>
+                  {docAtrasos && <td>{r.adjunto ? 'Adjunto' : ''}</td>}
                 </tr>
               ))}
             </tbody>

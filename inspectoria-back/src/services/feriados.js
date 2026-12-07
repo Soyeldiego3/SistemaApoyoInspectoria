@@ -1,5 +1,6 @@
 // Feriados nacionales de Chile, calculados en la app (sin internet). Se usan para:
 //  - no guardar asistencia, atrasos ni asistencia por bloque en feriados (no afectan el % de asistencia);
+//    tampoco de días que todavía no ocurren (diaNoCuenta, quitarRegistrosFuturos);
 //  - marcar los feriados en los calendarios (GET /api/feriados);
 //  - no agendar citaciones en feriados.
 // Verificado contra las listas publicadas de 2026 (16 feriados) y 2027 (17). Lo que no se puede
@@ -147,4 +148,26 @@ function quitarRegistrosEnFeriados(db) {
   return borradas;
 }
 
-module.exports = { feriadosDelAnio, esFeriado, feriadosEntre, quitarRegistrosEnFeriados };
+// Un día que todavía no ocurre tampoco se guarda: un portal real no tiene asistencia futura (el de
+// prueba sí publica el mes completo). Si se guardara, contaría en los totales, el % de asistencia,
+// la prioridad y las alertas, pero no en los filtros por período (que llegan hasta hoy).
+// Cuando llegue ese día, la siguiente sincronización lo descarga.
+const hoyLocal = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+const esFutura = (fecha, hoy = hoyLocal()) => fecha > hoy;
+
+// Días cuyos registros no se guardan: feriados y días que todavía no ocurren
+const diaNoCuenta = (fecha) => esFeriado(fecha) || esFutura(fecha);
+
+// Quita los registros guardados de días futuros (de antes de este control). Al abrir la BD.
+function quitarRegistrosFuturos(db, hoy = hoyLocal()) {
+  // Las tablas son una lista fija (nunca del usuario); la fecha va como parámetro
+  return ['asistencia', 'atraso', 'asistencia_clase']
+    .reduce((total, tabla) => total + db.prepare(`DELETE FROM ${tabla} WHERE fecha > ?`).run(hoy).changes, 0);
+}
+
+module.exports = {
+  feriadosDelAnio, esFeriado, feriadosEntre, quitarRegistrosEnFeriados, esFutura, diaNoCuenta, quitarRegistrosFuturos,
+};

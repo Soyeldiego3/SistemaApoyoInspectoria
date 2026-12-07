@@ -1,5 +1,5 @@
 const { normalizarRut, normalizarCurso, separarNombre, transaccion, preparadorMatricula } = require('./asistencia');
-const { esFeriado } = require('./feriados');
+const { diaNoCuenta } = require('./feriados');
 
 // "Presente" / "ALUMNO" -> "presente" / "alumno" (sin tildes ni mayúsculas)
 const norm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -91,8 +91,8 @@ function guardarAsistenciaClase(db, data, { transaccionar = true } = {}) {
 
   const ejecutar = () => {
     borrar.run(data.fecha, data.hora_inicio, data.curso, anio);
-    // En feriados no se guarda la asistencia por bloque (un feriado no cuenta en la asistencia)
-    if (esFeriado(data.fecha)) return 0;
+    // En feriados o días futuros no se guarda la asistencia por bloque (no cuentan en la asistencia)
+    if (diaNoCuenta(data.fecha)) return 0;
     const idCurso = ids.curso(data.curso);
     for (const al of data.alumnos) {
       const id_matricula = ids.matricula(al, idCurso, anio);

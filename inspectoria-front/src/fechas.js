@@ -28,6 +28,17 @@ export const tituloMes = (fecha) => {
   return `${MESES[m - 1]} ${anio}`;
 };
 
+// Meses abiertos por defecto en la ficha del alumno: el actual y el anterior (lo viejo queda cerrado
+// aunque tenga pendientes, para no llenar la pantalla). Si ninguno de los meses con registros es
+// reciente, se abre el más reciente para que la lista no quede toda cerrada.
+// claves: meses 'YYYY-MM' de la lista, del más reciente al más antiguo → Set de los abiertos
+export function mesesAbiertosPorDefecto(claves, hoy = new Date(), cantidad = 2) {
+  const inicio = new Date(hoy.getFullYear(), hoy.getMonth() - (cantidad - 1), 1);
+  const desde = `${inicio.getFullYear()}-${String(inicio.getMonth() + 1).padStart(2, '0')}`;
+  const recientes = claves.filter((clave) => clave >= desde);
+  return new Set(recientes.length ? recientes : claves.slice(0, 1));
+}
+
 // Date local → '2026-11-25' (sin pasar por UTC, que en Chile puede cambiar el día)
 export const fechaLocal = (fecha) => {
   const m = String(fecha.getMonth() + 1).padStart(2, '0');

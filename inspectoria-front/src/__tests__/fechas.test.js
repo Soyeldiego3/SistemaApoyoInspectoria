@@ -1,7 +1,7 @@
 // Fechas 'YYYY-MM-DD' sin desfase de zona horaria (src/fechas.js)
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  diaSemana, fechaCorta, fechaLocal, haceCuanto, partesFecha, tituloMes,
+  diaSemana, fechaCorta, fechaLocal, haceCuanto, mesesAbiertosPorDefecto, partesFecha, tituloMes,
 } from '../fechas.js';
 
 describe('fechas', () => {
@@ -35,5 +35,28 @@ describe('fechas', () => {
     expect(haceCuanto(new Date(2026, 4, 12, 11, 57).toISOString())).toBe('hace 3 minutos');
     expect(haceCuanto(new Date(2026, 4, 12, 11, 0).toISOString())).toBe('hace 1 hora');
     expect(haceCuanto(new Date(2026, 4, 10, 12, 0).toISOString())).toBe('hace 2 días');
+  });
+});
+
+describe('mesesAbiertosPorDefecto (ficha del alumno)', () => {
+  const hoy = new Date(2026, 11, 6); // 6 de diciembre de 2026
+
+  it('abre el mes actual y el anterior; lo viejo queda cerrado', () => {
+    const abiertos = mesesAbiertosPorDefecto(['2026-12', '2026-11', '2026-10', '2026-09'], hoy);
+    expect([...abiertos]).toEqual(['2026-12', '2026-11']);
+  });
+
+  it('si falta el mes anterior, abre solo el actual', () => {
+    expect([...mesesAbiertosPorDefecto(['2026-12', '2026-10', '2026-09'], hoy)]).toEqual(['2026-12']);
+  });
+
+  it('cruza el cambio de año (enero abre diciembre)', () => {
+    expect([...mesesAbiertosPorDefecto(['2027-01', '2026-12', '2026-11'], new Date(2027, 0, 10))])
+      .toEqual(['2027-01', '2026-12']);
+  });
+
+  it('sin meses recientes abre el más reciente, para que la lista no quede toda cerrada', () => {
+    expect([...mesesAbiertosPorDefecto(['2026-09', '2026-05'], hoy)]).toEqual(['2026-09']);
+    expect([...mesesAbiertosPorDefecto([], hoy)]).toEqual([]);
   });
 });

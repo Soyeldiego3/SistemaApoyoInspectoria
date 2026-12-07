@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import AttendanceRow from '../components/AttendanceRow.jsx';
 import CitarApoderado from '../components/CitarApoderado.jsx';
+import DocumentosAlumno from '../components/DocumentosAlumno.jsx';
 import FichaImpresion, { ContenidoFicha } from '../components/FichaImpresion.jsx';
 import VistaPreviaArchivo from '../components/VistaPreviaArchivo.jsx';
 import CalendarioAlumno from '../components/CalendarioAlumno.jsx';
@@ -15,14 +16,16 @@ import Subsecciones from '../components/Subsecciones.jsx';
 import TarjetaKpi from '../components/TarjetaKpi.jsx';
 import { EmptyState } from '../components/Skeleton.jsx';
 import {
-  crearJustificativo, getAlumno, getCasos, getFichaPdf,
+  crearJustificativo, eliminarEvidencia, getAlumno, getArchivoEvidencia, getCasos, getEvidencias, getFichaPdf,
+  subirEvidencia,
 } from '../api.js';
+import { rangoDocumento } from '../evidencia.js';
 import { useAvisos } from '../avisos.jsx';
 import { descargar } from '../descargas.js';
 import {
   ESTADOS_CASO, etiquetaMotivo, fechaDeIso, fechaHora, propuestaSegunFaltas,
 } from '../casos.js';
-import { tituloMes } from '../fechas.js';
+import { mesesAbiertosPorDefecto, tituloMes } from '../fechas.js';
 import { formatearRut } from '../texto.js';
 import { memoriaAuditar } from '../filtrosAuditar.js';
 
@@ -192,6 +195,48 @@ export default function StudentDetail() {
       setDescargandoPdf(false);
     }
   };
+  // Documentos adjuntos (evidencia): lista, panel "Adjuntar documento" y vista previa de uno
+  const [evidencias, setEvidencias] = useState([]);
+  const [adjuntando, setAdjuntando] = useState(false);
+  const [vistaDoc, setVistaDoc] = useState(null); // { titulo, archivo?, error? }
+  const [abriendoDoc, setAbriendoDoc] = useState(null);
+  const cargarEvidencias = () => getEvidencias(decodeURIComponent(rut))
+    .then((r) => setEvidencias(r.evidencias || []))
+    .catch(() => setEvidencias([]));
+  // Sube el documento con el rango que cubre (del primer al último día justificado)
+  const subirDocumento = ({ documento, rangos, tipo, aplicaA, medicoNombre, medicoRut }) => subirEvidencia(
+    decodeURIComponent(rut), documento.blob, documento.nombre,
+    { ...rangoDocumento(rangos), tipo, aplicaA, medicoNombre, medicoRut },
+  );
+  const verDocumento = async (e) => {
+    setAbriendoDoc(e.id);
+    setVistaDoc({ titulo: e.nombre });
+    try {
+      setVistaDoc({ titulo: e.nombre, archivo: await getArchivoEvidencia(e.id) });
+    } catch (err) {
+      setVistaDoc({ titulo: e.nombre, error: err.message || 'No se pudo abrir el documento.' });
+    } finally {
+      setAbriendoDoc(null);
+    }
+  };
+  const eliminarDocumento = async (e) => {
+    if (!window.confirm(`¿Eliminar el documento "${e.nombre}"? Se borra del equipo y no se puede recuperar. La justificación no cambia.`)) return;
+    try {
+      await eliminarEvidencia(e.id);
+      avisar({ tipo: 'ok', texto: 'Documento eliminado.' });
+    } catch (err) {
+      avisar({ tipo: 'error', texto: err.message || 'No se pudo eliminar el documento.' });
+    }
+    await Promise.all([cargar(), cargarEvidencias()]);
+  };
+  const guardarDocumento = (datos) => subirDocumento(datos)
+    .then((r) => {
+      avisar({ tipo: 'ok', texto: r?.repetido ? 'Ese documento ya estaba adjunto.' : 'Documento guardado.' });
+      setAdjuntando(false);
+      return Promise.all([cargar(), cargarEvidencias()]);
+    })
+    .catch((e) => avisar({ tipo: 'error', texto: e instanceof TypeError ? 'No hay conexión con el servidor local.' : e.message }));
+
   const cambiarModo = (m) => {
     setModo(m);
     try { localStorage.setItem(MODO_STORAGE_KEY, m); } catch { /* sin almacenamiento: solo no se recuerda */ }
@@ -212,7 +257,11 @@ export default function StudentDetail() {
       .finally(() => setCargando(false));
   };
 
-  useEffect(() => { setSel(SIN_SELECCION); setMensaje(''); setMesesManual({}); setMesCal(null); cargar(); }, [rut]);
+  useEffect(() => {
+    setSel(SIN_SELECCION); setMensaje(''); setMesesManual({}); setMesCal(null); setEvidencias([]);
+    cargar();
+    cargarEvidencias();
+  }, [rut]);
 
   // Casos del alumno (todos los estados). Si falla, la tarjeta simplemente no aparece.
   useEffect(() => {
@@ -275,13 +324,14 @@ export default function StudentDetail() {
     t.total += 1;
     if (!r.justificado) t.pendientes += 1;
   }
-  // Abiertos por defecto: el mes más reciente y los que tienen pendientes
-  const mesAbierto = (clave, i) => {
+  // Abiertos por defecto: el mes actual y el anterior (fechas.js); lo que se abre o cierra a mano manda
+  const abiertosPorDefecto = mesesAbiertosPorDefecto(meses.map((m) => m.clave));
+  const mesAbierto = (clave) => {
     const k = `${vista}:${clave}`;
     if (k in mesesManual) return mesesManual[k];
-    return i === 0 || (totalesMes[clave]?.pendientes ?? 0) > 0;
+    return abiertosPorDefecto.has(clave);
   };
-  const alternarMes = (clave, i) => setMesesManual((m) => ({ ...m, [`${vista}:${clave}`]: !mesAbierto(clave, i) }));
+  const alternarMes = (clave) => setMesesManual((m) => ({ ...m, [`${vista}:${clave}`]: !mesAbierto(clave) }));
 
   const alternar = (clave) => setSel((s) => ({
     ...s,
@@ -306,10 +356,25 @@ export default function StudentDetail() {
   // Si todo lo seleccionado ya está justificado, la acción es cambiar o quitar la justificación
   const todoJustificado = filasSeleccion.length > 0 && filasSeleccion.every((f) => f.justificado);
 
-  const guardar = ({ tipo, rangos, duracionMs, aplicaA }) => {
+  const guardar = ({
+    tipo, rangos, duracionMs, aplicaA, documento, medicoNombre, medicoRut,
+  }) => {
     setError('');
+    let documentoFallo = false;
     return crearJustificativo(decodeURIComponent(rut), { tipo, rangos, duracionMs, aplicaA })
-      .then((respuesta) => cargar().then(() => respuesta))
+      .then(async (respuesta) => {
+        // El documento va después: si falla, el justificativo queda guardado igual
+        if (documento && tipo !== SIN_JUSTIFICAR) {
+          try {
+            await subirDocumento({ documento, rangos, tipo, aplicaA, medicoNombre, medicoRut });
+          } catch {
+            documentoFallo = true;
+          }
+          cargarEvidencias();
+        }
+        await cargar();
+        return respuesta;
+      })
       .then((respuesta) => {
         const n = respuesta?.fechasSinRegistro?.length || 0;
         const falta = vista === 'atrasos' ? 'atraso' : 'inasistencia';
@@ -323,6 +388,9 @@ export default function StudentDetail() {
           }
             : { tipo: 'ok', texto: 'Justificativo guardado correctamente.' };
         const haySiguiente = posCola >= 0 && posCola < cola.length - 1;
+        if (documentoFallo) {
+          avisar({ tipo: 'error', duracion: 10000, texto: 'Justificativo guardado, pero no se pudo guardar el documento. Puedes adjuntarlo desde "Documentos adjuntos".' });
+        }
         avisar({ ...aviso, accion: haySiguiente ? { label: 'Siguiente alumno ›', onClick: () => irACola(posCola + 1) } : null });
         setAbierto(false);
         setSel((s) => ({ ...s, [vista]: [] }));
@@ -344,7 +412,7 @@ export default function StudentDetail() {
   const fila = (r) => (vista === 'atrasos'
     ? (
       <AttendanceRow key={r.id_atraso} fecha={r.fecha} hora={r.hora_llegada}
-        justificado={Boolean(r.justificado)} motivo={motivoCorto(r.motivo)}
+        justificado={Boolean(r.justificado)} motivo={motivoCorto(r.motivo)} adjunto={Boolean(r.adjunto)}
         textoJustificado={r.justificado_portal ? 'Justificado (portal)' : 'Justificado'}
         seleccionable={!r.justificado_portal /* lo justificado en el portal no se cambia aquí */}
         seleccionado={seleccion.includes(r.id_atraso)}
@@ -352,7 +420,7 @@ export default function StudentDetail() {
     )
     : (
       <AttendanceRow key={r.fecha} fecha={r.fecha}
-        justificado={Boolean(r.justificado)} motivo={motivoCorto(r.motivo)}
+        justificado={Boolean(r.justificado)} motivo={motivoCorto(r.motivo)} adjunto={Boolean(r.adjunto)}
         seleccionable
         seleccionado={seleccion.includes(r.fecha)}
         onClick={() => alternar(r.fecha)} />
@@ -427,6 +495,11 @@ export default function StudentDetail() {
 
       <CasosAlumno casos={casos} retorno={`${location.pathname}${location.search}`} />
 
+      {alumno && (
+        <DocumentosAlumno evidencias={evidencias} abriendo={abriendoDoc} onVer={verDocumento}
+          onEliminar={eliminarDocumento} onAdjuntar={() => setAdjuntando(true)} />
+      )}
+
       <Subsecciones opciones={opciones} valor={vista} onChange={cambiarVista} etiqueta="Registros del alumno" />
 
       {(registros.length > 0 || fechasRegistradas.length > 0) && (
@@ -445,9 +518,9 @@ export default function StudentDetail() {
           mes={mesCal} onCambiarMes={setMesCal} seleccion={seleccion} onElegir={elegirVarios} />
       ) : vacio || (
         <div className="meses" role="tabpanel">
-          {meses.map(({ clave, filas }, i) => {
+          {meses.map(({ clave, filas }) => {
             const { total = 0, pendientes = 0 } = totalesMes[clave] || {};
-            const abiertoMes = mesAbierto(clave, i);
+            const abiertoMes = mesAbierto(clave);
             const nombre = vista === 'atrasos'
               ? (total === 1 ? 'atraso' : 'atrasos')
               : (total === 1 ? 'inasistencia' : 'inasistencias');
@@ -456,7 +529,7 @@ export default function StudentDetail() {
               <section key={clave} className="mes">
                 <h3>
                   <button type="button" className="mes-titulo" aria-expanded={abiertoMes}
-                    aria-controls={`mes-${clave}`} onClick={() => alternarMes(clave, i)}>
+                    aria-controls={`mes-${clave}`} onClick={() => alternarMes(clave)}>
                     <ChevronRight size={16} className="mes-chevron" aria-hidden />
                     {tituloMes(clave)}
                     <span className="muted">
@@ -487,8 +560,19 @@ export default function StudentDetail() {
       <JustifySheet abierto={abierto} onCerrar={() => setAbierto(false)}
         aplicaA={APLICA_A[vista]} quitar={todoJustificado}
         resumen={`${seleccion.length} ${nombreSeleccion} seleccionad${vista === 'atrasos' ? 'o' : 'a'}${seleccion.length === 1 ? '' : 's'}`}
-        tramos={tramos}
+        tramos={tramos} rut={alumno?.rut || decodeURIComponent(rut)}
         onGuardar={guardar} />
+
+      {/* Adjuntar un documento a días ya justificados: con días elegidos, propone ese rango */}
+      <JustifySheet abierto={adjuntando} onCerrar={() => setAdjuntando(false)} soloDocumento
+        aplicaA={APLICA_A[vista]} rut={alumno?.rut || decodeURIComponent(rut)}
+        resumen="El documento queda guardado como respaldo de esos días; la justificación no cambia."
+        tramos={tramos.length ? [rangoDocumento(tramos)] : []}
+        onGuardar={guardarDocumento} />
+
+      <VistaPreviaArchivo abierta={Boolean(vistaDoc)} titulo="Documento adjunto" subtitulo={vistaDoc?.titulo}
+        archivo={vistaDoc?.archivo} cargando={Boolean(vistaDoc) && !vistaDoc.archivo && !vistaDoc.error} textoCargando="Abriendo el documento…"
+        error={vistaDoc?.error} onCerrar={() => setVistaDoc(null)} />
 
       <CitarApoderado solicitud={solicitudCita} onCerrar={() => setSolicitudCita(null)}
         onCreado={() => setRecargaCasos((n) => n + 1)} />
