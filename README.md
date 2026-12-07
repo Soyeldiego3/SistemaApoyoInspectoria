@@ -1,14 +1,34 @@
 # SistemaApoyoInspectoria
-Sistema de Apoyo para la auditoria y registro de justificaciones para la asistencia de los alumnos
 
-## instrucciones para crear el ejecutable portable windows.
+[![CI](https://github.com/Soyeldiego3/SistemaApoyoInspectoria/actions/workflows/ci.yml/badge.svg)](https://github.com/Soyeldiego3/SistemaApoyoInspectoria/actions/workflows/ci.yml)
+[![Release](https://github.com/Soyeldiego3/SistemaApoyoInspectoria/actions/workflows/release.yml/badge.svg)](https://github.com/Soyeldiego3/SistemaApoyoInspectoria/actions/workflows/release.yml)
+[![Última versión](https://img.shields.io/github/v/release/Soyeldiego3/SistemaApoyoInspectoria)](https://github.com/Soyeldiego3/SistemaApoyoInspectoria/releases/latest)
 
-1. cd desktop
+Sistema de Apoyo para la auditoría y registro de justificaciones para la asistencia de los alumnos.
 
-2. npm install
+| Carpeta | Contenido |
+|---|---|
+| `inspectoria-back/` | API (Node, Express, SQLite, Playwright) |
+| `inspectoria-front/` | Interfaz (React + Vite) |
+| `desktop/` | App de escritorio (Electron) donde empaqueta las dos anteriores |
 
-3. npm run dist
+## Descargar
 
-Esto generara nuevas carpetas, .\SistemaApoyoInspectoria\desktop\release\Apoyo Inspectoria Setup 1.X.X.exe
+El instalador de Windows de cada versión está en [Releases](https://github.com/Soyeldiego3/SistemaApoyoInspectoria/releases/latest).
 
-Aqui se guardan los datos y el instalador del sistema. 
+### Pruebas
+```bash
+cd inspectoria-back && npm test
+cd inspectoria-front && npm test
+cd desktop && npm test 
+```
+
+## Crear el instalador
+
+```bash
+cd desktop
+npm install
+npm run dist
+```
+
+Primero corren las pruebas; si alguna falla, no se compila. El instalador queda en `desktop/release/Apoyo Inspectoria Setup X.Y.Z.exe`.

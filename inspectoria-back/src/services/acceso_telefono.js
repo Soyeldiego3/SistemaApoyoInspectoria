@@ -203,6 +203,9 @@ function datosSesionQr() {
 
 module.exports = {
   MODOS,
+  // Solo para las pruebas (test/acceso_telefono.test.js)
+  calcularApagado,
+  proximaHoraCierre,
   sesionVigente,
   datosSesionQr,
   DURACIONES_HORAS,

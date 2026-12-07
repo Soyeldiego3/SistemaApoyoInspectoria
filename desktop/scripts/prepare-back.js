@@ -6,24 +6,35 @@ const root = path.join(__dirname, '..');
 const src = path.join(root, '..', 'inspectoria-back');
 const dest = path.join(root, 'back-build');
 
-// 1. Copiar el backend sin node_modules, .env ni data
+// 1. Copiar el backend sin node_modules, .env, data ni las pruebas
 fs.rmSync(dest, { recursive: true, force: true });
 fs.cpSync(src, dest, {
   recursive: true,
   filter: (p) => {
     const top = path.relative(src, p).split(path.sep)[0];
-    return !['node_modules', '.env', 'data'].includes(top);
+    return !['node_modules', '.env', 'data', 'test'].includes(top);
   },
 });
 
-// La DB existente se usa como semilla y se copia a userData en el primer arranque.
-const seed = path.join(src, 'data', 'inspectoria.db');
-const seedDest = path.join(dest, 'data', 'inspectoria.db');
-if (!fs.existsSync(seed)) {
-  throw new Error(`No se encontró la semilla de la base de datos: ${seed}`);
+// Ningún dato local entra al instalador: la base de datos se crea sola en el primer arranque
+// (src/db/conexion.js). Si algo así quedara en la copia, el build se detiene.
+const PROHIBIDOS = /\.(db|db-wal|db-shm|inspbak|pem|log)$|^(secret\.key|portal\.cred\.json|app\.config\.json|respaldo\.clave\.json|\.env(?!\.example$).*)$/i;
+function buscarProhibidos(dir) {
+  const encontrados = [];
+  for (const entrada of fs.readdirSync(dir, { withFileTypes: true })) {
+    const ruta = path.join(dir, entrada.name);
+    if (entrada.isDirectory()) {
+      if (entrada.name !== 'node_modules') encontrados.push(...buscarProhibidos(ruta));
+    } else if (PROHIBIDOS.test(entrada.name)) {
+      encontrados.push(path.relative(dest, ruta));
+    }
+  }
+  return encontrados;
 }
-fs.mkdirSync(path.dirname(seedDest), { recursive: true });
-fs.copyFileSync(seed, seedDest);
+const prohibidos = buscarProhibidos(dest);
+if (prohibidos.length) {
+  throw new Error(`El build no puede incluir datos locales. Archivos encontrados en back-build:\n  ${prohibidos.join('\n  ')}`);
+}
 
 // 2. Instalar solo dependencias de producción
 execSync('npm install --omit=dev', {

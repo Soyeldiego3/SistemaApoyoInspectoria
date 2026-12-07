@@ -28,6 +28,8 @@
 
 ## Completado
 
+- Pruebas automáticas (back con node:test, front con Vitest) y CI/CD con GitHub Actions: pruebas en cada push y PR a main; en cada merge a main se publica el instalador de Windows como release vX.Y.Z. `npm run pack/dist` corre las pruebas antes de compilar. La base de datos se crea sola y el instalador ya no lleva ninguna.
+
 - Acceso desde el teléfono por Cloudflare Tunnel (por defecto) con Red local como plan B, elegibles en Ajustes → Red y equipo. Login solo por QR de un solo uso; se apaga solo al cumplir el temporizador (4 h por defecto), a la hora de cierre (18:00 por defecto) o al cerrar la app, y siempre parte apagado.
 
 - Poder mandar a imprimir los detalles del alumno directamente, ademas poder exportar como pdf.

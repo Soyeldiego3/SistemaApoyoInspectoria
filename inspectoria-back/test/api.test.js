@@ -1,0 +1,136 @@
+// Prueba de integración de la API, sobre una carpeta de datos vacía (la base de datos se crea
+// sola). Simula el túnel de Cloudflare con un segundo listener que marca req.viaTunel, igual que
+// services/tunel.js, para comprobar que desde internet no se llega a nada exclusivo del PC.
+const { DATA_DIR } = require('./entorno');
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const app = require('../src/app');
+const acceso = require('../src/services/acceso_telefono');
+const usuarios = require('../src/db/usuarios');
+const { generarCodigo } = require('../src/services/qr_login');
+
+const ADMIN = { usuario: 'admin', password: 'ClavePrueba123' };
+let pc;    // http://127.0.0.1:<puerto> (como el PC)
+let tunel; // listener que marca req.viaTunel (como lo que entra por cloudflared)
+const servidores = [];
+
+function escuchar(handler) {
+  return new Promise((resolve) => {
+    const srv = http.createServer(handler).listen(0, '127.0.0.1', () => {
+      servidores.push(srv);
+      resolve(`http://127.0.0.1:${srv.address().port}`);
+    });
+  });
+}
+
+async function api(base, ruta, { method = 'GET', token, body, headers = {} } = {}) {
+  const res = await fetch(`${base}/api${ruta}`, {
+    method,
+    headers: {
+      ...(body ? { 'content-type': 'application/json' } : {}),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...headers,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, datos: await res.json().catch(() => null) };
+}
+
+test.before(async () => {
+  pc = await escuchar(app);
+  tunel = await escuchar((req, res) => { req.viaTunel = true; app(req, res); });
+});
+
+test.after(async () => {
+  await acceso.desactivar('manual');
+  for (const srv of servidores) {
+    srv.closeAllConnections();
+    srv.close();
+  }
+});
+
+let tokenPc;
+
+test('la base de datos se crea sola en una carpeta vacía', async () => {
+  const { status } = await api(pc, '/salud');
+  assert.equal(status, 200);
+  assert.ok(fs.existsSync(path.join(DATA_DIR, 'inspectoria.db')));
+});
+
+test('primer arranque: crear el administrador y entrar desde el PC', async () => {
+  assert.equal((await api(pc, '/setup/estado')).status, 200);
+  const creado = await api(pc, '/setup/admin', { method: 'POST', body: { ...ADMIN, confirmar: ADMIN.password } });
+  assert.equal(creado.status, 201, JSON.stringify(creado.datos));
+  // Solo se puede crear el primero
+  const repetido = await api(pc, '/setup/admin', { method: 'POST', body: { ...ADMIN, usuario: 'otro', confirmar: ADMIN.password } });
+  assert.notEqual(repetido.status, 200);
+
+  const login = await api(pc, '/auth/login', { method: 'POST', body: ADMIN });
+  assert.equal(login.status, 200);
+  tokenPc = login.datos.token;
+  assert.equal((await api(pc, '/auth/yo', { token: tokenPc })).datos.rol, 'admin');
+  assert.equal((await api(pc, '/ajustes', { token: tokenPc })).status, 200);
+});
+
+test('contraseña incorrecta → 401', async () => {
+  const r = await api(pc, '/auth/login', { method: 'POST', body: { ...ADMIN, password: 'mala' } });
+  assert.equal(r.status, 401);
+});
+
+test('sin token no hay datos', async () => {
+  assert.equal((await api(pc, '/dashboard')).status, 401);
+  assert.equal((await api(pc, '/dashboard', { token: 'token.falso' })).status, 401);
+});
+
+test('por el túnel no se puede entrar con contraseña', async () => {
+  const r = await api(tunel, '/auth/login', { method: 'POST', body: ADMIN });
+  assert.equal(r.status, 403);
+  assert.equal(r.datos.token, undefined);
+});
+
+test('por el túnel, lo exclusivo del PC responde 403 aunque haya sesión', async () => {
+  for (const ruta of ['/ajustes', '/portal/credenciales', '/red/info', '/respaldo/automaticos']) {
+    const r = await api(tunel, ruta, { token: tokenPc });
+    assert.equal(r.status, 403, ruta);
+    assert.equal(r.datos.codigo, 'SOLO_PC', ruta);
+  }
+  assert.equal((await api(tunel, '/setup/estado')).status, 403);
+  assert.equal((await api(tunel, '/red/qr-login', { method: 'POST', token: tokenPc })).status, 403);
+});
+
+test('fallar el QR por el túnel no bloquea el login del PC', async () => {
+  const falso = 'A'.repeat(43);
+  for (let i = 0; i < 6; i += 1) {
+    await api(tunel, '/auth/qr', { method: 'POST', body: { codigo: falso }, headers: { 'cf-connecting-ip': '190.5.5.5' } });
+  }
+  const login = await api(pc, '/auth/login', { method: 'POST', body: ADMIN });
+  assert.equal(login.status, 200);
+});
+
+test('sesión del QR: funciona con el acceso encendido y termina al apagarlo', async () => {
+  const admin = usuarios.buscar(ADMIN.usuario);
+  // Con el acceso apagado, un código QR no sirve
+  const sinAcceso = await api(tunel, '/auth/qr', { method: 'POST', body: { codigo: generarCodigo(admin).codigo } });
+  assert.equal(sinAcceso.status, 401);
+
+  await acceso.activar('lan');
+  const canje = await api(tunel, '/auth/qr', { method: 'POST', body: { codigo: generarCodigo(admin).codigo }, headers: { 'cf-connecting-ip': '190.7.7.7' } });
+  assert.equal(canje.status, 200, JSON.stringify(canje.datos));
+  const tokenTelefono = canje.datos.token;
+  assert.ok(canje.datos.expiraEnMs <= 4 * 60 * 60 * 1000, 'dura como máximo hasta el apagado del acceso');
+  assert.equal((await api(tunel, '/dashboard', { token: tokenTelefono })).status, 200);
+
+  await acceso.desactivar('manual');
+  assert.equal((await api(tunel, '/dashboard', { token: tokenTelefono })).status, 401);
+  // El PC sigue con su sesión normal
+  assert.equal((await api(pc, '/dashboard', { token: tokenPc })).status, 200);
+
+  // Volver a encender no revive el token anterior
+  await acceso.activar('lan');
+  assert.equal((await api(tunel, '/dashboard', { token: tokenTelefono })).status, 401);
+  await acceso.desactivar('manual');
+});

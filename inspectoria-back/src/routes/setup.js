@@ -10,7 +10,7 @@ const NOMBRE_OK = /^[a-z0-9._-]{3,30}$/i;
 const setupLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
-  standardHeaders: 'legacy',
+  standardHeaders: 'draft-7', // 'legacy' ya no existe en express-rate-limit 8 (lo detectó test/api.test.js)
   legacyHeaders: false,
 });
 
