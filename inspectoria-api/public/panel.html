@@ -59,8 +59,10 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
 (() => {
   const $ = selector => document.querySelector(selector);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-  const get = async url => { const response = await fetch(url); if (!response.ok) throw new Error((await response.json()).error || `HTTP ${response.status}`); return response.json(); };
-  const send = async (url, options) => { const response = await fetch(url, { headers: {'Content-Type':'application/json'}, ...options }); if (!response.ok) throw new Error((await response.json()).error || `HTTP ${response.status}`); return response.json(); };
+  // Sesión vencida: vuelve al login y, al ingresar, de vuelta al panel.
+  const sinSesion = () => { location.href = '/#panel'; return new Promise(() => {}); };
+  const get = async url => { const response = await fetch(url); if (response.status === 401) return sinSesion(); if (!response.ok) throw new Error((await response.json()).error || `HTTP ${response.status}`); return response.json(); };
+  const send = async (url, options) => { const response = await fetch(url, { headers: {'Content-Type':'application/json'}, ...options }); if (response.status === 401) return sinSesion(); if (!response.ok) throw new Error((await response.json()).error || `HTTP ${response.status}`); return response.json(); };
   const notifyError = error => { $('#content').innerHTML = `<div class="error">${esc(error.message)}</div>`; };
   const fmt = f => f ? f.split('-').reverse().join('/') : '';
   const isoLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

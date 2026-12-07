@@ -82,6 +82,8 @@ button.chip{background:none;cursor:pointer}
 .side-foot small{display:block;color:var(--side-mut)}
 .side-foot button{padding:7px 12px;background:none;border:1px solid rgba(255,255,255,.2);border-radius:6px;color:inherit;text-align:left;cursor:pointer}
 .side-foot button:hover{background:var(--side-act)}
+.side-foot a{padding:7px 12px;border:1px solid rgba(255,255,255,.2);border-radius:6px;color:inherit;text-decoration:none}
+.side-foot a:hover{background:var(--side-act)}
 .main{display:flex;flex-direction:column;min-height:0;min-width:0}
 .top{display:flex;align-items:center;gap:12px;min-height:52px;padding-inline:clamp(16px,3vw,32px);background:var(--top);color:var(--top-ink)}
 .menu-btn{display:grid;place-items:center;flex:none;width:36px;height:36px;background:none;color:inherit;border:1px solid rgba(11,22,38,.4);border-radius:6px;cursor:pointer}
@@ -161,7 +163,7 @@ tfoot td{border-top:1px solid var(--line);font-weight:600}
     </div>
     <p id="err" class="err" role="alert" hidden></p>
     <button class="btn" type="submit">Ingresar</button>
-    <p class="hint">Acceso de prueba: usuario <code>inspector</code>, contraseña <code>inspectoria</code>. Esta pantalla es una maqueta y no se conecta a ningún servidor.</p>
+    <p class="hint">Ingresa con el usuario y la contraseña del portal. La sesión dura hasta 8 horas o 30 minutos sin uso.</p>
   </form>
 </div>
 
@@ -172,6 +174,7 @@ tfoot td{border-top:1px solid var(--line);font-weight:600}
     <nav id="nav" aria-label="Principal"></nav>
     <div class="side-foot">
       <div>Inspector<small>Sesión de prueba</small></div>
+      <a href="/panel.html">Panel de datos</a>
       <button id="logout" type="button">Cerrar sesión</button>
     </div>
   </aside>
@@ -220,7 +223,7 @@ const reingreso=(a,f)=>REI.get(clave(a.rut,f))||null;
 
 // Pide los datos a la API (que lee SQLite) y deja listas las estructuras que usan las vistas.
 async function cargar(){
-  const get=async u=>{const r=await fetch(u);if(!r.ok)throw new Error(u+' '+r.status);return r.json()};
+  const get=async u=>{const r=await fetch(u);if(!r.ok){const e=new Error(u+' '+r.status);e.expiro=r.status===401;throw e}return r.json()};
   const [base,asis,atr,ret,rei]=await Promise.all(['base','asistencia','atrasos','retiros','reingresos'].map(n=>get('/api/'+n)));
   // "Hoy" = última fecha con cualquier registro (asistencia, atrasos, retiros o reingresos).
   TODAY=[base.hoy,...atr.map(x=>x.fecha),...ret.map(x=>x.fecha),...rei.map(x=>x.fecha)].filter(Boolean).reduce((a,b)=>b>a?b:a,'');
@@ -437,6 +440,7 @@ function setDrawer(v){
 function go(id){
   const n=BYID[id];
   if(!n||n.children)return;
+  if(!$('#app').hidden)vigilarSesion();
   cur=id;redraw=null;if(id==='mensual')M.det=null;
   path(id).forEach(p=>{if(p.children)abiertos.add(p.id)});
   drawNav();drawCrumbs();
@@ -636,27 +640,50 @@ $('#togglePass').addEventListener('click',e=>{
   e.currentTarget.textContent=ver?'Ocultar':'Mostrar';
   e.currentTarget.setAttribute('aria-pressed',String(ver));
 });
-$('#loginForm').addEventListener('submit',e=>{
-  e.preventDefault();
-  const u=$('#user').value.trim(),p=$('#pass').value;
-  if(!u||!p)return error('Ingresa tu usuario y tu contraseña.');
-  if(u.toLowerCase()!=='inspector'||p!=='inspectoria'){error('Usuario o contraseña incorrectos. Revisa los datos de acceso de prueba.');return $('#pass').select()}
-  err.hidden=true;
-  const btn=e.target.querySelector('button[type=submit]');btn.disabled=true;
-  cargar().then(()=>{
-    $('#pass').value='';
+const EXPIRO='Tu sesión expiró. Ingresa de nuevo.';
+// Vuelve a la pantalla de login (opcionalmente con un mensaje en #err).
+function salir(msg){
+  setDrawer(false);
+  $('#app').hidden=true;$('#login').hidden=false;
+  if(msg)error(msg);else err.hidden=true;
+  $('#user').focus();
+}
+// Carga los datos y muestra la app (mismo flujo que el login).
+function entrar(){
+  if(location.hash==='#panel'){location.replace('/panel.html');return Promise.resolve()}
+  return cargar().then(()=>{
+    $('#pass').value='';err.hidden=true;
     $('#login').hidden=true;$('#app').hidden=false;
     let inicio='inicio';
     try{const k=location.hash.slice(1);if(BYID[k]&&!BYID[k].children)inicio=k}catch(x){}
     go(inicio);
-  }).catch(()=>error('No se pudieron cargar los datos. Abre la página desde el servidor (npm start) y revisa que esté encendido.'))
+  }).catch(x=>x&&x.expiro?salir(EXPIRO):error('No se pudieron cargar los datos. Abre la página desde el servidor (npm start) y revisa que esté encendido.'));
+}
+// Comprueba en segundo plano que la sesión sigue viva; si no, vuelve al login.
+function vigilarSesion(){
+  fetch('/api/sesion').then(r=>{if(r.status===401&&!$('#app').hidden)salir(EXPIRO)}).catch(()=>{});
+}
+$('#loginForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const u=$('#user').value.trim(),p=$('#pass').value;
+  if(!u||!p)return error('Ingresa tu usuario y tu contraseña.');
+  err.hidden=true;
+  const btn=e.target.querySelector('button[type=submit]');btn.disabled=true;
+  fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usuario:u,clave:p})})
+    .then(r=>{
+      if(r.ok)return entrar();
+      if(r.status===429)return error('Demasiados intentos. Espera un minuto e inténtalo de nuevo.');
+      if(r.status===401){error('Usuario o contraseña incorrectos.');return $('#pass').select()}
+      error('El servidor respondió con un error ('+r.status+'). Inténtalo de nuevo.');
+    })
+    .catch(()=>error('No se pudo conectar con el servidor. Abre la página desde el servidor (npm start) y revisa que esté encendido.'))
     .finally(()=>{btn.disabled=false});
 });
 $('#logout').addEventListener('click',()=>{
-  setDrawer(false);
-  $('#app').hidden=true;$('#login').hidden=false;
-  $('#user').focus();
+  fetch('/api/logout',{method:'POST'}).catch(()=>{}).finally(()=>salir());
 });
+// Si ya hay una sesión válida (por ejemplo, al recargar), entra directo sin pedir login.
+fetch('/api/sesion').then(r=>{if(r.status===204&&$('#app').hidden)entrar()}).catch(()=>{});
 })();
 </script>
 </body>

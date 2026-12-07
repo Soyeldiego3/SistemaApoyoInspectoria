@@ -1,5 +1,6 @@
 // Servidor mínimo: sirve la página (carpeta public/) y entrega los datos de SQLite como JSON.
 const path = require('path');
+const crypto = require('crypto');
 const express = require('express');
 const { DatabaseSync } = require('node:sqlite');
 const { createAdminRouter } = require('./admin-routes');
@@ -14,6 +15,74 @@ const todas = sql => db.prepare(sql).all();
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
+
+/* ---------- Sesión ---------- */
+const USUARIO = (process.env.PORTAL_USUARIO || 'inspector').trim().toLowerCase();
+const CLAVE = process.env.PORTAL_CLAVE || 'inspectoria';
+const MAX_SESION = 8 * 60 * 60 * 1000;   // 8 h como máximo
+const MAX_INACTIVA = 30 * 60 * 1000;     // 30 min sin uso
+const VENTANA = 60 * 1000, MAX_FALLOS = 5;
+
+// Compara en tiempo constante: los hashes siempre miden 32 bytes.
+const sha = s => crypto.createHash('sha256').update(String(s)).digest();
+const igual = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
+
+const sesiones = new Map();   // id → { creada, ultimoUso }
+const intentos = new Map();   // ip → { desde, n } (solo intentos fallidos)
+const vigente = (s, ahora) => ahora - s.creada < MAX_SESION && ahora - s.ultimoUso < MAX_INACTIVA;
+
+function leerCookie(req) {
+  for (const parte of (req.headers.cookie || '').split(';')) {
+    const i = parte.indexOf('=');
+    if (i > 0 && parte.slice(0, i).trim() === 'sesion') return parte.slice(i + 1).trim();
+  }
+  return null;
+}
+const cookie = (valor, maxAge) => `sesion=${valor}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
+
+// Devuelve la sesión válida de la petición (y renueva su uso) o null.
+function sesionDe(req) {
+  const id = leerCookie(req), s = id && sesiones.get(id), ahora = Date.now();
+  if (!s) return null;
+  if (!vigente(s, ahora)) { sesiones.delete(id); return null; }
+  s.ultimoUso = ahora;
+  return s;
+}
+function requiereSesion(req, res, next) {
+  if (sesionDe(req)) return next();
+  res.status(401).json({ error: 'Sesión expirada' });
+}
+
+app.post('/api/login', (req, res) => {
+  const ahora = Date.now(), ip = req.ip;
+  let f = intentos.get(ip);
+  if (f && ahora - f.desde >= VENTANA) { intentos.delete(ip); f = null; }
+  if (f && f.n >= MAX_FALLOS) return res.status(429).json({ error: 'Demasiados intentos. Espera un minuto.' });
+  const { usuario, clave } = req.body || {};
+  const okUsuario = igual(String(usuario ?? '').trim().toLowerCase(), USUARIO);
+  const okClave = igual(String(clave ?? ''), CLAVE);
+  if (!okUsuario || !okClave) {
+    if (f) f.n++; else intentos.set(ip, { desde: ahora, n: 1 });
+    return res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
+  }
+  const id = crypto.randomBytes(32).toString('base64url');
+  sesiones.set(id, { creada: ahora, ultimoUso: ahora });
+  res.set('Set-Cookie', cookie(id, MAX_SESION / 1000)).status(204).end();
+});
+app.post('/api/logout', (req, res) => {
+  const id = leerCookie(req);
+  if (id) sesiones.delete(id);
+  res.set('Set-Cookie', cookie('', 0)).status(204).end();
+});
+app.get('/api/sesion', requiereSesion, (req, res) => res.status(204).end());
+app.use('/api', requiereSesion);
+
+// Limpia sesiones vencidas y contadores de intentos viejos.
+setInterval(() => {
+  const ahora = Date.now();
+  for (const [id, s] of sesiones) if (!vigente(s, ahora)) sesiones.delete(id);
+  for (const [ip, f] of intentos) if (ahora - f.desde >= VENTANA) intentos.delete(ip);
+}, 10 * 60 * 1000).unref();
 
 // Cursos, alumnos, feriados, meses y la fecha "de hoy" (último día con asistencia registrada).
 app.get('/api/base', (req, res) => {
@@ -45,7 +114,19 @@ app.get('/api/reingresos', (req, res) => {
                   FROM reingresos t JOIN alumnos a ON a.id = t.alumno_id`));
 });
 
-app.use('/admin/api', createAdminRouter(db));
+/* ---------- Panel de datos (mismo login que la página) ---------- */
+app.use('/admin/api', requiereSesion, createAdminRouter(db));
+// panel.html sin sesión → al login, que después de ingresar vuelve al panel (#panel).
+// Se compara la ruta decodificada y en minúsculas para que /PANEL.html o /panel%2Ehtml no se salten el control.
+const esPanel = req => {
+  let p;
+  try { p = decodeURIComponent(req.path).toLowerCase(); } catch { p = req.path.toLowerCase(); }
+  return /^\/+panel\.html$/.test(p);
+};
+app.use((req, res, next) => (esPanel(req) && !sesionDe(req) ? res.redirect('/#panel') : next()));
 app.use(express.static(path.join(__dirname, 'public')));
 
-app.listen(PORT, HOST, () => console.log(`Inspectoría en http://${HOST}:${PORT}  (base: ${DB_FILE})`));
+app.listen(PORT, HOST, () => {
+  console.log(`Inspectoría en http://${HOST}:${PORT}  (base: ${DB_FILE})`);
+  if (!process.env.PORTAL_CLAVE) console.log('ATENCIÓN: usando la clave de prueba; define PORTAL_CLAVE en el servidor público.');
+});
