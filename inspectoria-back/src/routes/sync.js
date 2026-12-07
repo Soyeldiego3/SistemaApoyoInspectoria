@@ -11,7 +11,7 @@ const { parsearAsistenciaClase, guardarAsistenciaClase } = require('../services/
 const credencialesPortal = require('../services/credenciales_portal');
 const configuracion = require('../services/configuracion');
 const tareas = require('../services/tareas_sync');
-const { esLoopback } = require('../services/red');
+const { esDelPc } = require('../services/red');
 const auditoriaSistema = require('../services/auditoria_sistema');
 const { conReintentos } = require('../services/reintentos');
 
@@ -20,7 +20,7 @@ const URL_PORTAL_CONFIGURADA = process.env.PORTAL_URL;
 
 // Desde el teléfono solo se usan las credenciales guardadas en el PC
 router.use((req, res, next) => {
-  if (req.body && !esLoopback(req.socket.remoteAddress)) {
+  if (req.body && !esDelPc(req)) {
     for (const clave of ['usuario', 'pass', 'urlPortal', 'recordar', 'enMemoria']) delete req.body[clave];
   }
   next();
@@ -43,9 +43,8 @@ function mesesConDatos(db) {
 }
 
 // Decide qué meses descargar (índices 0-based del año en curso).
-// - por defecto: el año escolar (marzo al mes actual). El mes actual y el anterior se
-//   descargan siempre; los anteriores solo si aún no están en la base, así la primera
-//   sincronización trae el año completo y las siguientes siguen siendo rápidas.
+// - por defecto: el mes anterior y el actual (sin pasar de marzo). El resto del año solo se
+//   descarga a pedido (periodo 'anio' en Ajustes, o desde/hasta en Auditoría).
 // - periodo 'anio': de marzo al mes actual, todos (fuerza volver a descargarlos)
 // - desde/hasta: los meses del rango dentro de marzo..mes actual; con soloFaltantes
 //   se omiten los que ya tienen asistencia guardada
@@ -82,10 +81,8 @@ function calcularMeses(db, { periodo, desde, hasta, soloFaltantes }, ahora = new
   }
   // Antes de marzo no hay año escolar: solo el mes actual (como siempre)
   if (actual <= INICIO_ANIO_ESCOLAR) return { modo: 'normal', meses: [actual], advertencias };
-  const conDatos = mesesConDatos(db);
-  const meses = rango(INICIO_ANIO_ESCOLAR, actual).filter((m) => m >= actual - 1
-    || !conDatos.has(`${anio}-${String(m + 1).padStart(2, '0')}`));
-  return { modo: 'normal', meses, advertencias };
+  // Por defecto: el mes anterior y el actual (sin pasar de marzo). El resto del año solo a pedido.
+  return { modo: 'normal', meses: rango(Math.max(INICIO_ANIO_ESCOLAR, actual - 1), actual), advertencias };
 }
 
 // Fecha local del PC en YYYY-MM-DD
@@ -205,7 +202,7 @@ function parametrosPublicos(body, claves) {
 async function correrTarea(req, res, { tipo, parametros }, fn) {
   if (tareas.ocupado()) return enCurso(res);
   const segundoPlano = req.body?.segundoPlano === true;
-  const origen = esLoopback(req.socket.remoteAddress) ? 'pc' : 'telefono';
+  const origen = esDelPc(req) ? 'pc' : 'telefono';
   const { tarea, terminado } = tareas.ejecutar({ tipo, parametros, origen }, fn);
   // En segundo plano, si faltan credenciales se responde el error al tiro (no toca el portal)
   if (segundoPlano && !resolverCredenciales(req.body).error) return res.status(202).json({ ok: true, tarea });

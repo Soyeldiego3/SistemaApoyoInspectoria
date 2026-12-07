@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarRange, FileUp } from 'lucide-react';
-import { exportarDocumento, getCursos, getRangoDatos, importarRegistro } from '../api.js';
+import Desplegable from './Desplegable.jsx';
+import VistaPreviaArchivo from './VistaPreviaArchivo.jsx';
+import {
+  exportarDocumento, getCursos, getRangoDatos, getVistaExportar, importarRegistro,
+} from '../api.js';
 import { descargar } from '../descargas.js';
 import { fechaCorta, fechaLocal } from '../fechas.js';
 
@@ -24,6 +28,10 @@ const PERIODOS = [
   { id: 'personalizado', label: 'Personalizado…' },
 ];
 
+// Vista previa cerrada (ver VistaPreviaArchivo.jsx)
+const SIN_VISTA = {
+  abierta: false, titulo: '', subtitulo: '', cargando: false, error: '', archivo: null, tabla: null, avisos: [], params: null,
+};
 
 function rangoPeriodo(periodo, desde, hasta) {
   const hoy = new Date();
@@ -40,32 +48,36 @@ function rangoPeriodo(periodo, desde, hasta) {
 
 const textoError = (e) => (e instanceof TypeError ? 'No hay conexión con el servidor local.' : e.message);
 
-function ResultadoImportacion({ item }) {
+// Resultado de un archivo. simulado: es la revisión previa (aún no se guardó nada), con "Ver contenido".
+function ResultadoImportacion({ item, simulado = false, onVerContenido }) {
   if (item.error) {
     return (
       <div className="msg error" role="alert">
-        <b>{item.nombre}</b>: {item.error}
+        <b>{item.nombre}</b>: {item.error}{simulado ? ' No se importará.' : ''}
       </div>
     );
   }
   const r = item.resumen;
   const esAsistencia = r.tipo === 'asistencia';
   return (
-    <div className="msg exportar-resultado" role="status">
+    <div className={`msg exportar-resultado${simulado ? ' revision' : ''}`} role="status">
       <p>
+        {simulado && <><b>Al importar:</b>{' '}</>}
         <b>{r.curso}</b>{esAsistencia && r.periodo ? `, asistencia de ${r.periodo}` : ''} ({item.nombre}):{' '}
         {r.registros} {esAsistencia ? 'días' : 'registros'} de {r.alumnos} alumnos.{' '}
         {r.nuevos} nuevos, {r.cambiados} cambiados, {r.sinCambios} sin cambios
-        {r.eliminados > 0 ? `, ${r.eliminados} quitados (ya no figuran en el archivo)` : ''}.
+        {r.eliminados > 0 ? `, ${r.eliminados} ${simulado ? 'se quitarán' : 'quitados'} (ya no figuran en el archivo)` : ''}.
       </p>
       {r.fueraDeDatos > 0 && (
-        <p className="muted">{r.fueraDeDatos} fechas no figuran como inasistencia en los datos sincronizados (se guardaron igual).</p>
+        <p className="muted">
+          {r.fueraDeDatos} fechas no figuran como inasistencia en los datos sincronizados ({simulado ? 'se guardarán' : 'se guardaron'} igual).
+        </p>
       )}
       {r.noEncontrados?.length > 0 && (
         <details>
           <summary>
             {r.noEncontrados.length} alumnos del archivo no se encontraron en el curso
-            {esAsistencia ? ' (se buscan por nombre; no se importaron)' : ''}
+            {esAsistencia ? ` (se buscan por nombre; no ${simulado ? 'se importarán' : 'se importaron'})` : ''}
           </summary>
           <ul>{r.noEncontrados.map((n) => <li key={n}>{n}</li>)}</ul>
         </details>
@@ -76,11 +88,16 @@ function ResultadoImportacion({ item }) {
           <ul>{r.filasInvalidas.map((f) => <li key={f}>{f}</li>)}</ul>
         </details>
       )}
+      {simulado && r.hojas && (
+        <button type="button" className="linkbtn" onClick={onVerContenido}>Ver contenido del archivo</button>
+      )}
     </div>
   );
 }
 
-// Ventana "Exportar / Importar datos" (se abre desde Inicio y desde Alumnos)
+// Ventana "Exportar / Importar datos" (se abre desde Alumnos).
+// Exportar: "Vista previa" (PDF en la app; Excel y ZIP como tabla) o "Descargar" directo.
+// Importar: primero "Revisar" (muestra lo que cambiaría, sin guardar nada) y luego "Importar".
 export default function ExportarImportarSheet({ abierto, onCerrar, onImportado }) {
   const [modo, setModo] = useState('exportar');
   const [documento, setDocumento] = useState('asistencia');
@@ -92,36 +109,43 @@ export default function ExportarImportarSheet({ abierto, onCerrar, onImportado }
   const [cursos, setCursos] = useState([]);
   const [rango, setRango] = useState(null);
   const [ocupado, setOcupado] = useState(false);
+  const [revisando, setRevisando] = useState(false);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
   const [archivos, setArchivos] = useState([]);
+  // Revisión previa de cada archivo: { nombre, archivo, resumen } | { nombre, error }
+  const [revisiones, setRevisiones] = useState([]);
   const [resultados, setResultados] = useState([]);
+  const [vista, setVista] = useState(SIN_VISTA);
+  const pedidoVista = useRef(0);
   const inputRef = useRef(null);
 
   useEffect(() => {
     if (!abierto) return;
-    setError(''); setAviso(''); setResultados([]); setArchivos([]);
+    setError(''); setAviso(''); setResultados([]); setArchivos([]); setRevisiones([]);
+    setVista(SIN_VISTA);
     getCursos()
       .then((r) => setCursos((r.cursos || []).map((c) => (typeof c === 'string' ? c : c.curso)).filter(Boolean)))
       .catch(() => setCursos([]));
     getRangoDatos().then(setRango).catch(() => setRango(null));
   }, [abierto]);
 
-  // Bloquea el scroll del fondo y cierra con Escape
+  // Bloquea el scroll del fondo (solo <html>, para que la página no salte al inicio) y cierra con Escape.
+  // Con la vista previa abierta, Escape la cierra solo a ella.
   useEffect(() => {
     if (!abierto) return undefined;
     const html = document.documentElement;
-    const prev = { html: html.style.overflow, body: document.body.style.overflow };
+    const posicion = window.scrollY;
+    const prev = html.style.overflow;
     html.style.overflow = 'hidden';
-    document.body.style.overflow = 'hidden';
-    const alTeclear = (e) => { if (e.key === 'Escape' && !ocupado) onCerrar(); };
+    const alTeclear = (e) => { if (e.key === 'Escape' && !ocupado && !vista.abierta) onCerrar(); };
     window.addEventListener('keydown', alTeclear);
     return () => {
-      html.style.overflow = prev.html;
-      document.body.style.overflow = prev.body;
+      html.style.overflow = prev;
+      window.scrollTo(0, posicion);
       window.removeEventListener('keydown', alTeclear);
     };
-  }, [abierto, ocupado, onCerrar]);
+  }, [abierto, ocupado, onCerrar, vista.abierta]);
 
   if (!abierto) return null;
 
@@ -131,19 +155,23 @@ export default function ExportarImportarSheet({ abierto, onCerrar, onImportado }
   const fechas = rangoPeriodo(periodo, desde, hasta);
   const fechasMal = periodo === 'personalizado' && (!desde || !hasta || hasta < desde);
   const faltanMeses = rango?.desde && Number(rango.desde.slice(5, 7)) > 3 && new Date().getMonth() > 2;
+  const revisadosOk = revisiones.filter((r) => r.resumen);
 
   const cambiarModo = (nuevo) => { setModo(nuevo); setError(''); setAviso(''); };
   const cambiarDocumento = (nuevo) => {
     setDocumento(nuevo);
     if (nuevo === 'master' || nuevo === 'asistenciaMensual') setFormato('excel');
   };
+  const parametros = () => {
+    const params = { documento, curso, formato };
+    if (!esMaster) Object.assign(params, fechas);
+    return params;
+  };
 
-  const exportar = async () => {
+  const exportar = async (params = parametros()) => {
     setOcupado(true);
     setError(''); setAviso('');
     try {
-      const params = { documento, curso, formato };
-      if (!esMaster) Object.assign(params, fechas);
       const { blob, nombre, advertencias } = await exportarDocumento(params);
       descargar(blob, nombre);
       setAviso([`Se descargó "${nombre}".`, ...advertencias].join(' '));
@@ -154,154 +182,241 @@ export default function ExportarImportarSheet({ abierto, onCerrar, onImportado }
     }
   };
 
+  // ---- Vista previa de la exportación ----
+  // Si se cierra (o se pide otra) antes de que llegue la respuesta, esa respuesta se descarta
+  const cargarVista = async (cambios, pedir) => {
+    pedidoVista.current += 1;
+    const actual = pedidoVista.current;
+    setVista((v) => ({ ...v, ...cambios, abierta: true, cargando: true, error: '' }));
+    try {
+      const datos = await pedir();
+      if (actual === pedidoVista.current) setVista((v) => ({ ...v, ...datos, cargando: false }));
+    } catch (e) {
+      if (actual === pedidoVista.current) setVista((v) => ({ ...v, cargando: false, error: textoError(e) }));
+    }
+  };
+  const cerrarVista = () => { pedidoVista.current += 1; setVista(SIN_VISTA); };
+
+  const previsualizar = () => {
+    const params = parametros();
+    const titulo = `Vista previa · ${DOCUMENTOS.find((d) => d.id === documento)?.label || 'Exportación'}`;
+    if (formato === 'pdf') {
+      // El PDF se pide igual que al descargar; "Descargar" guarda ese mismo archivo
+      cargarVista({ ...SIN_VISTA, titulo, params }, async () => {
+        const { blob, nombre, advertencias } = await exportarDocumento(params);
+        return { archivo: { blob, nombre }, avisos: advertencias };
+      });
+      return;
+    }
+    cargarVista({ ...SIN_VISTA, titulo, params }, async () => {
+      const datos = await getVistaExportar({ ...params, archivo: 0 });
+      return { subtitulo: datos.nombreArchivo, avisos: datos.advertencias || [], tabla: datos };
+    });
+  };
+
+  // ZIP: ver otro de sus Excel
+  const elegirArchivoZip = (indice) => cargarVista({ tabla: null }, async () => {
+    const datos = await getVistaExportar({ ...vista.params, archivo: indice });
+    return { tabla: datos };
+  });
+
+  // ---- Importar: revisar y luego importar ----
   const elegirArchivos = (e) => {
     const lista = [...(e.target.files || [])];
     e.target.value = '';
-    setError(''); setResultados([]);
+    setError(''); setResultados([]); setRevisiones([]);
     const invalidos = lista.filter((a) => !/\.xlsx$/i.test(a.name));
     if (invalidos.length) setError(`Solo se aceptan Excel (.xlsx): ${invalidos.map((a) => a.name).join(', ')}.`);
     setArchivos(lista.filter((a) => /\.xlsx$/i.test(a.name)));
   };
 
+  // Revisión: la misma importación, pero el back deshace todo al final (no se guarda nada)
+  const revisar = async () => {
+    setOcupado(true);
+    setRevisando(true);
+    setError(''); setResultados([]); setRevisiones([]);
+    const lista = [];
+    for (const archivo of archivos) {
+      try {
+        lista.push({ nombre: archivo.name, archivo, resumen: await importarRegistro(archivo, null, { simular: true }) });
+      } catch (e) {
+        lista.push({ nombre: archivo.name, error: textoError(e) });
+      }
+      setRevisiones([...lista]);
+    }
+    setRevisando(false);
+    setOcupado(false);
+  };
+
+  // Importa solo los archivos que se revisaron sin error
   const importar = async () => {
     setOcupado(true);
     setError(''); setResultados([]);
     const lista = [];
-    for (const archivo of archivos) {
+    for (const { nombre, archivo } of revisadosOk) {
       try {
-        lista.push({ nombre: archivo.name, resumen: await importarRegistro(archivo) });
+        lista.push({ nombre, resumen: await importarRegistro(archivo) });
       } catch (e) {
-        lista.push({ nombre: archivo.name, error: textoError(e) });
+        lista.push({ nombre, error: textoError(e) });
       }
       setResultados([...lista]);
     }
     setArchivos([]);
+    setRevisiones([]);
     setOcupado(false);
     if (lista.some((r) => r.resumen)) onImportado?.();
   };
 
-  const puedeAceptar = !ocupado && (modo === 'exportar'
-    ? (cursos.length > 0 && !(!esMaster && fechasMal))
-    : archivos.length > 0);
+  const verContenido = (item) => setVista({
+    ...SIN_VISTA,
+    abierta: true,
+    titulo: 'Contenido del archivo',
+    subtitulo: item.nombre,
+    tabla: { hojas: item.resumen.hojas, totalHojas: item.resumen.totalHojas },
+  });
+
+  const puedeExportar = !ocupado && cursos.length > 0 && !(!esMaster && fechasMal);
 
   return (
-    <div className="overlay" onClick={() => { if (!ocupado) onCerrar(); }}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="exportar-titulo"
-        onClick={(e) => e.stopPropagation()}>
-        <div className="grab" />
-        <div className="row">
-          <h2 id="exportar-titulo">Exportar / Importar datos</h2>
-          <button type="button" className="iconbtn" onClick={onCerrar} disabled={ocupado} aria-label="Cerrar">×</button>
-        </div>
+    <>
+      <div className="overlay" onClick={() => { if (!ocupado) onCerrar(); }}>
+        <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="exportar-titulo"
+          onClick={(e) => e.stopPropagation()}>
+          <div className="grab" />
+          <div className="row">
+            <h2 id="exportar-titulo">Exportar / Importar datos</h2>
+            <button type="button" className="iconbtn" onClick={onCerrar} disabled={ocupado} aria-label="Cerrar">×</button>
+          </div>
 
-        {/* Botones de opción: Exportar (verde) a la izquierda, Importar (rojo) a la derecha */}
-        <div className="exportar-modo" role="radiogroup" aria-label="Acción">
-          {MODOS.map((m) => (
-            <label key={m.id} className={m.id}>
-              <input type="radio" name="exportar-modo" value={m.id} checked={modo === m.id}
-                disabled={ocupado} onChange={() => cambiarModo(m.id)} />
-              {m.label}
-            </label>
-          ))}
-        </div>
+          {/* Botones de opción: Exportar (verde) a la izquierda, Importar (rojo) a la derecha */}
+          <div className="exportar-modo" role="radiogroup" aria-label="Acción">
+            {MODOS.map((m) => (
+              <label key={m.id} className={m.id}>
+                <input type="radio" name="exportar-modo" value={m.id} checked={modo === m.id}
+                  disabled={ocupado} onChange={() => cambiarModo(m.id)} />
+                {m.label}
+              </label>
+            ))}
+          </div>
 
-        {modo === 'exportar' ? (
-          <>
-            <div className="field">
-              <label htmlFor="exp-documento">Documento a exportar</label>
-              <select id="exp-documento" className="input" value={documento} disabled={ocupado}
-                onChange={(e) => cambiarDocumento(e.target.value)}>
-                {DOCUMENTOS.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="exp-curso">Curso</label>
-              <select id="exp-curso" className="input" value={curso} disabled={ocupado || !cursos.length}
-                onChange={(e) => setCurso(e.target.value)}>
-                {cursos.length ? <option value="">Todos los cursos</option> : <option value="">Sin cursos cargados</option>}
-                {cursos.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </div>
-            {!esMaster && (
+          {modo === 'exportar' ? (
+            <>
               <div className="field">
-                <label htmlFor="exp-periodo">Período</label>
-                <select id="exp-periodo" className="input" value={periodo} disabled={ocupado}
-                  onChange={(e) => setPeriodo(e.target.value)}>
-                  {PERIODOS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-                </select>
-                {periodo === 'personalizado' && (
-                  <div className="grid2">
-                    <input className="input" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} aria-label="Fecha desde" />
-                    <input className="input" type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} aria-label="Fecha hasta" />
-                  </div>
+                <label htmlFor="exp-documento">Documento a exportar</label>
+                <Desplegable id="exp-documento" valor={documento} disabled={ocupado} onChange={cambiarDocumento}
+                  etiqueta="Documento a exportar" multilinea
+                  opciones={DOCUMENTOS.map((d) => ({ valor: d.id, label: d.label }))} />
+              </div>
+              <div className="field">
+                <label htmlFor="exp-curso">Curso</label>
+                <Desplegable id="exp-curso" valor={curso} disabled={ocupado || !cursos.length} onChange={setCurso}
+                  etiqueta="Curso"
+                  opciones={[
+                    { valor: '', label: cursos.length ? 'Todos los cursos' : 'Sin cursos cargados' },
+                    ...cursos.map((c) => ({ valor: c, label: c })),
+                  ]} />
+              </div>
+              {!esMaster && (
+                <div className="field">
+                  <label htmlFor="exp-periodo">Período</label>
+                  <Desplegable id="exp-periodo" valor={periodo} disabled={ocupado} onChange={setPeriodo}
+                    etiqueta="Período" opciones={PERIODOS.map((p) => ({ valor: p.id, label: p.label }))} />
+                  {periodo === 'personalizado' && (
+                    <div className="grid2">
+                      <input className="input" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} aria-label="Fecha desde" />
+                      <input className="input" type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} aria-label="Fecha hasta" />
+                    </div>
+                  )}
+                  {periodo === 'personalizado' && desde && hasta && hasta < desde && (
+                    <p className="muted" style={{ color: 'var(--bad)' }}>La fecha final debe ser igual o posterior a la inicial.</p>
+                  )}
+                </div>
+              )}
+              <div className="field">
+                <label htmlFor="exp-formato">Formato</label>
+                <Desplegable id="exp-formato" valor={formato} disabled={ocupado} onChange={setFormato}
+                  etiqueta="Formato"
+                  opciones={[
+                    { valor: 'excel', label: 'Excel (.xlsx)' },
+                    { valor: 'pdf', label: 'PDF', disabled: soloExcel },
+                  ]} />
+                {esMaster && (
+                  <p className="muted exportar-nota">
+                    El Master solo se exporta en Excel, con el formato del establecimiento.
+                    {!curso && ' Con todos los cursos se descarga un ZIP con un Excel por curso.'}
+                  </p>
                 )}
-                {periodo === 'personalizado' && desde && hasta && hasta < desde && (
-                  <p className="muted" style={{ color: 'var(--bad)' }}>La fecha final debe ser igual o posterior a la inicial.</p>
+                {esMensual && (
+                  <p className="muted exportar-nota">
+                    Igual al reporte mensual del portal: un Excel por curso y mes (● presente, x ausente).
+                    Si el período abarca varios meses o cursos, se descarga un ZIP.
+                  </p>
                 )}
               </div>
-            )}
-            <div className="field">
-              <label htmlFor="exp-formato">Formato</label>
-              <select id="exp-formato" className="input" value={formato} disabled={ocupado}
-                onChange={(e) => setFormato(e.target.value)}>
-                <option value="excel">Excel (.xlsx)</option>
-                <option value="pdf" disabled={soloExcel}>PDF</option>
-              </select>
-              {esMaster && (
-                <p className="muted exportar-nota">
-                  El Master solo se exporta en Excel, con el formato del establecimiento.
-                  {!curso && ' Con todos los cursos se descarga un ZIP con un Excel por curso.'}
-                </p>
+              <p className="muted exportar-nota">
+                <CalendarRange size={14} style={{ verticalAlign: -2, marginRight: 6 }} />
+                {rango?.desde
+                  ? `Datos cargados: ${fechaCorta(rango.desde)} a ${fechaCorta(rango.hasta)} (${rango.dias} días).`
+                  : 'Aún no hay asistencia cargada.'}
+                {esMaster && faltanMeses && (
+                  <> Faltan meses del año escolar: <Link to="/ajustes" onClick={onCerrar}>sincronízalo en Ajustes</Link>.</>
+                )}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="muted">
+                Se importan Excel del Master de inasistencias justificadas o de Asistencia mensual (formato
+                del portal). El tipo y el curso se detectan desde el archivo: las justificaciones del Master
+                y la asistencia del mes reemplazan a las de la app en esos mismos días. En la Asistencia
+                mensual los alumnos se buscan por nombre. Antes de importar se revisa qué cambiaría.
+              </p>
+              <button type="button" className="btn ghost" disabled={ocupado} onClick={() => inputRef.current?.click()}>
+                <FileUp size={16} style={{ verticalAlign: -3, marginRight: 8 }} />
+                Elegir archivos (.xlsx)
+              </button>
+              <input ref={inputRef} type="file" accept=".xlsx" multiple onChange={elegirArchivos} hidden />
+              {archivos.length > 0 && !revisiones.length && (
+                <ul className="exportar-archivos">
+                  {archivos.map((a) => <li key={a.name}>{a.name}</li>)}
+                </ul>
               )}
-              {esMensual && (
-                <p className="muted exportar-nota">
-                  Igual al reporte mensual del portal: un Excel por curso y mes (● presente, x ausente).
-                  Si el período abarca varios meses o cursos, se descarga un ZIP.
-                </p>
-              )}
+              {revisiones.map((item) => (
+                <ResultadoImportacion key={item.nombre} item={item} simulado onVerContenido={() => verContenido(item)} />
+              ))}
+              {resultados.map((item) => <ResultadoImportacion key={item.nombre} item={item} />)}
+            </>
+          )}
+
+          {error && <p className="msg error" role="alert">{error}</p>}
+          {aviso && <p className="msg" role="status">{aviso}</p>}
+
+          {modo === 'exportar' ? (
+            <div className="grid2">
+              <button type="button" className="btn" disabled={!puedeExportar} onClick={previsualizar}>Vista previa</button>
+              <button type="button" className="btn ghost" disabled={!puedeExportar} onClick={() => exportar()}>
+                {ocupado ? 'Descargando…' : 'Descargar'}
+              </button>
             </div>
-            <p className="muted exportar-nota">
-              <CalendarRange size={14} style={{ verticalAlign: -2, marginRight: 6 }} />
-              {rango?.desde
-                ? `Datos cargados: ${fechaCorta(rango.desde)} a ${fechaCorta(rango.hasta)} (${rango.dias} días).`
-                : 'Aún no hay asistencia cargada.'}
-              {esMaster && faltanMeses && (
-                <> Faltan meses del año escolar: <Link to="/ajustes" onClick={onCerrar}>sincronízalo en Ajustes</Link>.</>
-              )}
-            </p>
-          </>
-        ) : (
-          <>
-            <p className="muted">
-              Se importan Excel del Master de inasistencias justificadas o de Asistencia mensual (formato
-              del portal). El tipo y el curso se detectan desde el archivo: las justificaciones del Master
-              y la asistencia del mes reemplazan a las de la app en esos mismos días. En la Asistencia
-              mensual los alumnos se buscan por nombre.
-            </p>
-            <button type="button" className="btn ghost" disabled={ocupado} onClick={() => inputRef.current?.click()}>
-              <FileUp size={16} style={{ verticalAlign: -3, marginRight: 8 }} />
-              Elegir archivos (.xlsx)
-            </button>
-            <input ref={inputRef} type="file" accept=".xlsx" multiple onChange={elegirArchivos} hidden />
-            {archivos.length > 0 && (
-              <ul className="exportar-archivos">
-                {archivos.map((a) => <li key={a.name}>{a.name}</li>)}
-              </ul>
-            )}
-            {resultados.map((item) => <ResultadoImportacion key={item.nombre} item={item} />)}
-          </>
-        )}
-
-        {error && <p className="msg error" role="alert">{error}</p>}
-        {aviso && <p className="msg" role="status">{aviso}</p>}
-
-        <div className="grid2">
-          <button type="button" className="btn" disabled={!puedeAceptar} onClick={modo === 'exportar' ? exportar : importar}>
-            {ocupado ? (modo === 'exportar' ? 'Exportando…' : 'Importando…') : 'Aceptar'}
-          </button>
-          <button type="button" className="btn ghost" disabled={ocupado} onClick={onCerrar}>Cancelar</button>
+          ) : (
+            <div className="grid2">
+              <button type="button" className="btn ghost" disabled={ocupado || !archivos.length} onClick={revisar}>
+                {revisando ? 'Revisando…' : 'Revisar'}
+              </button>
+              <button type="button" className="btn" disabled={ocupado || !revisadosOk.length} onClick={importar}
+                title={revisadosOk.length ? undefined : 'Primero revisa los archivos'}>
+                {ocupado && !revisando ? 'Importando…'
+                  : revisadosOk.length > 1 ? `Importar ${revisadosOk.length} archivos` : 'Importar'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
-    </div>
+
+      <VistaPreviaArchivo abierta={vista.abierta} titulo={vista.titulo} subtitulo={vista.subtitulo || undefined}
+        archivo={vista.archivo} avisos={vista.avisos} cargando={vista.cargando} error={vista.error} onCerrar={cerrarVista}
+        tabla={vista.tabla && { ...vista.tabla, onElegirArchivo: elegirArchivoZip }}
+        onDescargar={vista.tabla && vista.params ? () => exportar(vista.params) : undefined} descargando={ocupado} />
+    </>
   );
 }

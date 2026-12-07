@@ -41,4 +41,9 @@ function canjearCodigo(codigo) {
   return { usuarioId: datos.usuarioId, huella: datos.huella };
 }
 
-module.exports = { generarCodigo, canjearCodigo, DURACION_QR_MS, RENOVAR_QR_MS };
+// Al apagar el acceso desde el teléfono, los códigos ya mostrados dejan de servir
+function invalidarTodos() {
+  codigos.clear();
+}
+
+module.exports = { generarCodigo, canjearCodigo, invalidarTodos, DURACION_QR_MS, RENOVAR_QR_MS };

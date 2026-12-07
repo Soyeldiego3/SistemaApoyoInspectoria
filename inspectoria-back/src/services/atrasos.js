@@ -1,4 +1,5 @@
 const { normalizarRut, normalizarCurso, separarNombre, transaccion, preparadorMatricula } = require('./asistencia');
+const { esFeriado } = require('./feriados');
 
 // "HORA DE LLEGADA" / "Sí" -> "hora de llegada" / "si" (sin tildes ni mayúsculas)
 const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -45,8 +46,9 @@ function parsearAtrasos({ headers, filas, totalDeclarado = null }) {
  */
 function guardarAtrasos(db, atrasos, { desde, hasta, curso = null, transaccionar = true }) {
   const cursoN = curso ? normalizarCurso(curso) : null;
+  // Los atrasos en feriados no se guardan (un feriado no cuenta en la asistencia)
   const enAlcance = atrasos.filter(a =>
-    a.fecha >= desde && a.fecha <= hasta && (!cursoN || a.curso === cursoN));
+    a.fecha >= desde && a.fecha <= hasta && (!cursoN || a.curso === cursoN) && !esFeriado(a.fecha));
 
   const borrar = cursoN
     ? db.prepare(`DELETE FROM atraso WHERE fecha BETWEEN ? AND ? AND id_matricula IN (

@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { HashRouter } from 'react-router-dom';
 import App from './App.jsx';
 import { AuthProvider } from './auth.jsx';
+import { AvisosProvider } from './avisos.jsx';
 import { TemaProvider, aplicarTema, leerPreferencia } from './tema.jsx';
 import './index.css';
 
@@ -43,7 +44,10 @@ createRoot(document.getElementById('root')).render(
     <TemaProvider>
       <AuthProvider>
         <ErrorBoundary>
-          <App />
+          {/* Avisos flotantes (src/avisos.jsx): disponibles en toda la app con useAvisos() */}
+          <AvisosProvider>
+            <App />
+          </AvisosProvider>
         </ErrorBoundary>
       </AuthProvider>
     </TemaProvider>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { ShieldCheck, User, Lock, Eye, EyeOff, Check } from 'lucide-react';
+import { User, Lock, Eye, EyeOff, Check } from 'lucide-react';
+import LogoApp from '../components/LogoApp.jsx';
 import { getToken, getSetupEstado, crearAdministrador } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { esPc } from '../portal.js';
@@ -44,7 +45,9 @@ export default function Login() {
       .then(() => nav('/', { replace: true }))
       .catch((err) => {
         setError(err instanceof TypeError
-          ? 'No se pudo conectar con el PC. Revisa que estés en la misma red.'
+          ? (window.location.hostname.endsWith('.trycloudflare.com')
+            ? 'No se pudo conectar con el PC. Puede que el acceso se haya apagado: escanea el código nuevo del PC.'
+            : 'No se pudo conectar con el PC. Revisa que estés en la misma red.')
           : 'El código QR venció o ya se usó. Escanea el código nuevo del PC.');
         setSearchParams({}, { replace: true }); // el código no queda en la URL ni en el historial
         setCanjeandoQr(false);
@@ -55,7 +58,7 @@ export default function Login() {
     return (
       <div className="login-pantalla">
         <div className="login-tarjeta" role="status">
-          <div className="login-logo"><ShieldCheck size={26} color="#fff" /></div>
+          <LogoApp className="login-logo" />
           <h1 className="login-titulo">Inspectoría</h1>
           <p className="login-subtitulo">Iniciando sesión…</p>
         </div>
@@ -73,7 +76,7 @@ export default function Login() {
       <div className="login-pantalla">
         <div className="login-tarjeta">
           <div className="login-encabezado">
-            <div className="login-logo"><ShieldCheck size={26} color="#fff" /></div>
+            <LogoApp className="login-logo" />
             <h1 className="login-titulo">Inspectoría</h1>
             <p className="login-subtitulo">
               Para entrar desde el teléfono, escanea el código QR del PC en Ajustes → Conectar desde el teléfono.
@@ -131,7 +134,7 @@ export default function Login() {
     <div className="login-pantalla">
       <form className={`login-tarjeta${saliendo ? ' saliendo' : ''}`} onSubmit={modoSetup ? configurarAdmin : enviar}>
         <div className="login-encabezado">
-          <div className="login-logo"><ShieldCheck size={26} color="#fff" /></div>
+          <LogoApp className="login-logo" />
           <h1 className="login-titulo">Inspectoría</h1>
           <p className="login-subtitulo">Colegio De La Salle · Sistema de apoyo</p>
           {modoSetup && <p className="login-aviso">Crea la primera cuenta administradora.</p>}

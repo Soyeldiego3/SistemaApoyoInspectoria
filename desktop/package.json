@@ -6,12 +6,14 @@
   "author": "Diego Saravia, Victor Jara",
   "scripts": {
     "start": "electron .",
+    "test": "npm --prefix ../inspectoria-back test && npm --prefix ../inspectoria-front test",
     "build:front": "npm --prefix ../inspectoria-front run build",
     "prepare:back": "node scripts/prepare-back.js",
-    "pack": "npm run build:front && npm run prepare:back && electron-builder --dir",
-    "dist": "npm run build:front && npm run prepare:back && electron-builder",
-    "dist:win": "npm run build:front && npm run prepare:back && electron-builder --win",
-    "dist:linux": "npm run build:front && npm run prepare:back && electron-builder --linux"
+    "prepare:cloudflared": "node scripts/descargar-cloudflared.js",
+    "pack": "npm test && npm run build:front && npm run prepare:back && npm run prepare:cloudflared && electron-builder --dir",
+    "dist": "npm test && npm run build:front && npm run prepare:back && npm run prepare:cloudflared && electron-builder",
+    "dist:win": "npm test && npm run build:front && npm run prepare:back && npm run prepare:cloudflared -- win && electron-builder --win",
+    "dist:linux": "npm test && npm run build:front && npm run prepare:back && npm run prepare:cloudflared -- linux && electron-builder --linux"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
@@ -51,13 +53,23 @@
     ],
     "win": {
       "target": "nsis",
-      "icon": "assets/icons/icon.ico"
+      "icon": "assets/icons/icon.ico",
+      "extraResources": [
+        {
+          "from": "bin/cloudflared.exe",
+          "to": "bin/cloudflared.exe"
+        }
+      ]
     },
     "linux": {
       "extraResources": [
         {
           "from": "browsers",
           "to": "browsers"
+        },
+        {
+          "from": "bin/cloudflared",
+          "to": "bin/cloudflared"
         }
       ],
       "target": "AppImage",

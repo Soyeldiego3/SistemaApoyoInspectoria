@@ -6,29 +6,37 @@ Esta API automatiza el login, la navegación y la extracción de planillas de as
 
 1. Clona el repositorio.
 
-2. Instala las dependencias necesarias:
+2. Instala las dependencias:
    ```bash
    npm install
-   npx playwright install chromium
+   ```
+   No hace falta instalar navegadores de Playwright: en Windows se usa Microsoft Edge del sistema y, si no está, Firefox.
 
-3. Iniciar el servidor web:
+3. Inicia el servidor (http://127.0.0.1:3005):
    ```bash
-   npm start  
+   npm run dev     # se reinicia solo al guardar cambios
+   npm start
+   ```
 
+## Base de datos
 
-# crear usuario en la bd
+No hay que crearla a mano: si `data/inspectoria.db` no existe, el servidor la crea al arrancar, con todas las tablas. Esa carpeta no se sube al repositorio y nunca se incluye en el instalador.
 
-1. crear archivo ./inspectoria-back/data/inspectoria.db
+## Crear usuarios
 
-2. crear usuario usando el comando dentro de ./inspectoria-back/ 
-   ```bash 
-   npm run usuario -- crear <usuario>
+La primera vez que se abre la app, en el PC, aparece el formulario para crear la cuenta administradora. También se puede hacer desde la terminal, dentro de `inspectoria-back/`:
+```bash
+npm run usuario -- crear <usuario>
+npm run usuario -- listar
+```
 
+## Pruebas
 
-# Modificar moodo headless para Playwright
+```bash
+npm test
+```
+Usan una carpeta de datos temporal y vacía, así que nunca tocan los datos reales. Las mismas pruebas corren en GitHub Actions en cada push y pull request.
 
-1. ir a inspectoria-back/src/extractores/
+## Ver el navegador mientras sincroniza
 
-2. modificar en sesion_portal.js 
-   ```bash 
-   const lanzamiento = chromium.launch({ channel: 'msedge', headless: false }); //modificar a false para ver el navegador en vivo, true para ocultarlo y ejecutar en segundo plano
+En la app: Ajustes → Sincronización → "Mostrar navegador". Esta opción solo la ve el administrador. Sirve para depurar el extractor.

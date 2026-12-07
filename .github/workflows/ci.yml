@@ -1,0 +1,57 @@
+# CI: pruebas automáticas del back y del front.
+# Corre en cada push a las ramas de trabajo y en cada pull request hacia main. Con la regla de
+# protección de main ("Require status checks": Pruebas back y Pruebas front) no se puede hacer
+# merge si alguna falla. release.yml lo reutiliza antes de compilar el instalador.
+name: CI
+
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # En ramas de trabajo un push nuevo cancela la corrida anterior; en main (release) nunca
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  back:
+    name: Pruebas back
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: inspectoria-back
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: inspectoria-back/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  front:
+    name: Pruebas front
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: inspectoria-front
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: inspectoria-front/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Compilar (detecta errores de build)
+        run: npm run build

@@ -1,22 +1,38 @@
 # SistemaApoyoInspectoria
-Sistema de Apoyo para la auditoria y registro de justificaciones para la asistencia de los alumnos.
 
-- Implementacion de [Playwright](https://github.com/microsoft/playwright) en el backend para la extraccion de datos desde el portal institucional.
-- Diferentes vistas para el analisis de la asitencia y atrasos de los alumnos.
-- Vista de Auditoria para facilitar la identitifacion de patrones que podrian afectar a la convivencia escolar.
+[![CI](https://github.com/Soyeldiego3/SistemaApoyoInspectoria/actions/workflows/ci.yml/badge.svg)](https://github.com/Soyeldiego3/SistemaApoyoInspectoria/actions/workflows/ci.yml)
+[![Release](https://github.com/Soyeldiego3/SistemaApoyoInspectoria/actions/workflows/release.yml/badge.svg)](https://github.com/Soyeldiego3/SistemaApoyoInspectoria/actions/workflows/release.yml)
+[![Última versión](https://img.shields.io/github/v/release/Soyeldiego3/SistemaApoyoInspectoria)](https://github.com/Soyeldiego3/SistemaApoyoInspectoria/releases/latest)
+
+Sistema de Apoyo para la auditoría y registro de justificaciones para la asistencia de los alumnos.
 
 ![Vista Demo del Proyecto](./demos/demo_dark.png)
 
 ![Vista Demo Graficos](./demos//graphics_white.png)
 
-## instrucciones para crear el ejecutable portable windows y linux.
+| Carpeta | Contenido |
+|---|---|
+| `inspectoria-back/` | API (Node, Express, SQLite, [Playwright](https://github.com/microsoft/playwright)) |
+| `inspectoria-front/` | Interfaz (React + Vite) |
+| `desktop/` | App de escritorio (Electron) donde empaqueta las dos anteriores |
 
-1. cd desktop
+## Descargar
 
-2. npm install
+El instalador de Windows de cada versión está en [Releases](https://github.com/Soyeldiego3/SistemaApoyoInspectoria/releases/latest).
 
-3. npm run dist
+### Pruebas
+```bash
+cd inspectoria-back && npm test
+cd inspectoria-front && npm test
+cd desktop && npm test 
+```
 
-Esto generara nuevas carpetas, .\SistemaApoyoInspectoria\desktop\release\Apoyo Inspectoria Setup 1.X.X.exe
+## Crear el instalador
 
-Aqui se guardan los datos y el instalador del sistema. 
+```bash
+cd desktop
+npm install
+npm run dist
+```
+
+Primero corren las pruebas; si alguna falla, no se compila. El instalador queda en `desktop/release/Apoyo Inspectoria Setup X.Y.Z.exe`.

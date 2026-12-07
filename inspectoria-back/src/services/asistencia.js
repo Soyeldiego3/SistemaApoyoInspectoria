@@ -2,6 +2,7 @@ const xlsx = require('xlsx');
 const Database = require('better-sqlite3');
 const { DB_PATH } = require('../db/ruta');
 const { SIN_JUSTIFICAR, sqlJustificado, normalizarJustificativos } = require('./justificativos');
+const { esFeriado, quitarRegistrosEnFeriados } = require('./feriados');
 
 const MESES = { enero:1, febrero:2, marzo:3, abril:4, mayo:5, junio:6, julio:7,
   agosto:8, septiembre:9, setiembre:9, octubre:10, noviembre:11, diciembre:12 };
@@ -201,6 +202,46 @@ function abrirDb(ruta = DB_PATH) {
       usuario        TEXT
     );
 
+    -- Casos y citaciones (Fase 4): seguimiento de un alumno por un motivo y las citaciones al
+    -- apoderado. NO se borran al cerrar la app. Sin FK a alumno (esa tabla se vacía): el caso
+    -- guarda una copia del nombre y el curso. No hay datos del apoderado (carta genérica).
+    CREATE TABLE IF NOT EXISTS caso (
+      id_caso        INTEGER PRIMARY KEY,
+      rut            TEXT NOT NULL,
+      nombres        TEXT NOT NULL,
+      apellidos      TEXT NOT NULL,
+      curso          TEXT,
+      motivo         TEXT NOT NULL CHECK (motivo IN ('inasistencias','atrasos','patron','otro')),
+      descripcion    TEXT,
+      estado         TEXT NOT NULL DEFAULT 'abierto'
+                     CHECK (estado IN ('abierto','citado','seguimiento','cerrado')),
+      clave_alerta   TEXT,                       -- si nació de una alerta de patrones
+      cierre         TEXT,                       -- comentario al cerrar
+      creado_en      TEXT NOT NULL,
+      creado_por     TEXT,
+      actualizado_en TEXT NOT NULL,
+      cerrado_en     TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_caso_rut ON caso(rut);
+
+    CREATE TABLE IF NOT EXISTS citacion (
+      id_citacion    INTEGER PRIMARY KEY,
+      id_caso        INTEGER NOT NULL REFERENCES caso(id_caso),
+      fecha          TEXT NOT NULL,              -- YYYY-MM-DD
+      hora           TEXT NOT NULL,              -- HH:MM
+      lugar          TEXT,
+      estado         TEXT NOT NULL DEFAULT 'agendada'
+                     CHECK (estado IN ('agendada','realizada','no_asistio','cancelada')),
+      acuerdos       TEXT,
+      compromiso     INTEGER CHECK (compromiso IN (0,1)),
+      revisar_el     TEXT,                       -- fecha de revisión del compromiso
+      creado_en      TEXT NOT NULL,
+      creado_por     TEXT,
+      actualizado_en TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_citacion_fecha ON citacion(fecha);
+    CREATE INDEX IF NOT EXISTS idx_citacion_caso ON citacion(id_caso);
+
     -- Cada atraso con: estado de asistencia ese día, justificado según el portal
     -- y justificado según TUS justificativos aprobados (para detectar desacuerdos)
     CREATE VIEW IF NOT EXISTS v_atraso AS
@@ -216,6 +257,8 @@ function abrirDb(ruta = DB_PATH) {
   `);
   // Limpia duplicados de justificativos guardados antes de que se sobrescribieran (solo si hay)
   transaccion(db, () => normalizarJustificativos(db));
+  // Un feriado no cuenta en la asistencia: se quitan los registros guardados en feriados (services/feriados.js)
+  quitarRegistrosEnFeriados(db);
   return db;
 }
 
@@ -262,7 +305,11 @@ function guardar(db, data, { transaccionar = true } = {}) {
     let n = 0;
     for (const al of data.alumnos) {
       const id_matricula = ids.matricula(al, idCurso, data.anio);
-      for (const r of al.registros) { upAsis.run(id_matricula, r.fecha, r.estado); n++; }
+      for (const r of al.registros) {
+        if (esFeriado(r.fecha)) continue; // un feriado no cuenta en la asistencia
+        upAsis.run(id_matricula, r.fecha, r.estado);
+        n++;
+      }
     }
     return n;
   };

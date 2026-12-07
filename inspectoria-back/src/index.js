@@ -4,6 +4,7 @@ const { abrirDb } = require('./services/asistencia');
 const { limpiarDatosSincronizados } = require('./services/limpieza');
 const { leer } = require('./services/configuracion');
 const respaldoProgramado = require('./services/respaldo_programado');
+const accesoTelefono = require('./services/acceso_telefono');
 
 iniciarServidor();
 
@@ -27,8 +28,12 @@ process.on('uncaughtException', (error) => {
   console.error('Excepción no controlada:', mensaje);
 });
 
+// Si Electron se cierra (se corta el canal IPC), no dejar cloudflared ni el HTTPS abiertos
+process.on('disconnect', () => accesoTelefono.apagarAlCerrar());
+
 process.on('message', (message) => {
   if (message?.type !== 'limpiar-datos') return;
+  accesoTelefono.apagarAlCerrar(); // lo primero: cortar el acceso desde fuera del PC
   respaldar(); // antes de limpiar, y aunque la limpieza esté desactivada
   try {
     if (leer().limpiarAlCerrar !== false) {

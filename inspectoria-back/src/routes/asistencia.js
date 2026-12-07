@@ -2,9 +2,10 @@ const express = require('express');
 const db = require('../db/conexion');
 const { abrirDb, normalizarRut, transaccion } = require('../services/asistencia');
 const {
-  sqlJustificado, sqlUltimoTipo, recortarSuperpuestos, SIN_JUSTIFICAR,
+  sqlJustificado, sqlUltimoTipo, recortarSuperpuestos, SIN_JUSTIFICAR, codigoDeTipo,
 } = require('../services/justificativos');
 const auditoriaSistema = require('../services/auditoria_sistema');
+const { generarFichaPdf, nombreFichaPdf } = require('../services/ficha_pdf');
 
 const router = express.Router();
 let dbWritable;
@@ -56,76 +57,116 @@ router.get('/alumnos', (req, res) => {
   }
 });
 
+// Ficha del alumno: { alumno, resumen, inasistencias, atrasos, fechasRegistradas }, o null si no
+// existe. La usan la ficha (GET /alumnos/:rut) y su PDF (GET /alumnos/:rut/ficha.pdf).
+function datosFicha(rutUrl) {
+  const rut = normalizarRut(rutUrl);
+  const alumno = db.prepare(`
+    SELECT a.rut, a.nombres, a.apellidos, c.nombre AS curso, m.anio, m.id_matricula
+    FROM alumno a
+    JOIN matricula m ON m.rut_alumno = a.rut
+    JOIN curso c ON c.id_curso = m.id_curso
+    WHERE a.rut = ? AND m.anio = (SELECT MAX(anio) FROM matricula)
+    LIMIT 1
+  `).get(rut);
+
+  if (!alumno) return null;
+  const parametros = { rut: alumno.rut, id_matricula: alumno.id_matricula };
+
+  // Solo los días con inasistencia (A o F); los días presentes no se listan
+  const inasistencias = db.prepare(`
+    SELECT s.fecha, s.estado,
+      ${sqlJustificado('@rut', 's.fecha', 'inasistencia')} AS justificado,
+      ${sqlUltimoTipo('@rut', 's.fecha', 'inasistencia')} AS motivo
+    FROM asistencia s
+    WHERE s.id_matricula = @id_matricula AND s.estado IN ('A', 'F')
+    ORDER BY s.fecha DESC
+  `).all(parametros);
+
+  // Cada atraso por separado (puede haber más de uno el mismo día)
+  const atrasos = db.prepare(`
+    SELECT id_atraso, fecha, hora_llegada, justificado_portal, justificado_doc, motivo,
+      CASE WHEN justificado_portal = 1 OR justificado_doc = 1 THEN 1 ELSE 0 END AS justificado
+    FROM (
+      SELECT t.id_atraso, t.fecha, t.hora_llegada, t.justificado_portal,
+        ${sqlJustificado('@rut', 't.fecha', 'atraso')} AS justificado_doc,
+        ${sqlUltimoTipo('@rut', 't.fecha', 'atraso')} AS motivo
+      FROM atraso t
+      WHERE t.id_matricula = @id_matricula
+    )
+    ORDER BY fecha DESC, hora_llegada DESC
+  `).all(parametros);
+
+  // Días con asistencia cargada (la vista calendario distingue "presente" de "sin registro")
+  const fechasRegistradas = db.prepare(
+    'SELECT DISTINCT fecha FROM asistencia WHERE id_matricula = @id_matricula ORDER BY fecha',
+  ).pluck().all(parametros);
+  const diasRegistrados = fechasRegistradas.length;
+
+  const resumen = {
+    diasRegistrados,
+    inasistencias: inasistencias.length,
+    inasistenciasSinJustificar: inasistencias.filter((d) => !d.justificado).length,
+    atrasos: atrasos.length,
+    atrasosSinJustificar: atrasos.filter((t) => !t.justificado).length,
+    porcentajeAsistencia: diasRegistrados
+      ? (diasRegistrados - inasistencias.length) / diasRegistrados
+      : null,
+  };
+
+  delete alumno.id_matricula;
+  return { alumno, resumen, inasistencias, atrasos, fechasRegistradas };
+}
+
 router.get('/alumnos/:rut', (req, res) => {
   try {
-    const rut = normalizarRut(req.params.rut);
-    const alumno = db.prepare(`
-      SELECT a.rut, a.nombres, a.apellidos, c.nombre AS curso, m.anio, m.id_matricula
-      FROM alumno a
-      JOIN matricula m ON m.rut_alumno = a.rut
-      JOIN curso c ON c.id_curso = m.id_curso
-      WHERE a.rut = ? AND m.anio = (SELECT MAX(anio) FROM matricula)
-      LIMIT 1
-    `).get(rut);
-
-    if (!alumno) return res.status(404).json({ error: 'No se encontró el alumno.' });
-    const parametros = { rut: alumno.rut, id_matricula: alumno.id_matricula };
-
-    // Solo los días con inasistencia (A o F); los días presentes no se listan
-    const inasistencias = db.prepare(`
-      SELECT s.fecha, s.estado,
-        ${sqlJustificado('@rut', 's.fecha', 'inasistencia')} AS justificado,
-        ${sqlUltimoTipo('@rut', 's.fecha', 'inasistencia')} AS motivo
-      FROM asistencia s
-      WHERE s.id_matricula = @id_matricula AND s.estado IN ('A', 'F')
-      ORDER BY s.fecha DESC
-    `).all(parametros);
-
-    // Cada atraso por separado (puede haber más de uno el mismo día)
-    const atrasos = db.prepare(`
-      SELECT id_atraso, fecha, hora_llegada, justificado_portal, justificado_doc, motivo,
-        CASE WHEN justificado_portal = 1 OR justificado_doc = 1 THEN 1 ELSE 0 END AS justificado
-      FROM (
-        SELECT t.id_atraso, t.fecha, t.hora_llegada, t.justificado_portal,
-          ${sqlJustificado('@rut', 't.fecha', 'atraso')} AS justificado_doc,
-          ${sqlUltimoTipo('@rut', 't.fecha', 'atraso')} AS motivo
-        FROM atraso t
-        WHERE t.id_matricula = @id_matricula
-      )
-      ORDER BY fecha DESC, hora_llegada DESC
-    `).all(parametros);
-
-    // Días con asistencia cargada (la vista calendario distingue "presente" de "sin registro")
-    const fechasRegistradas = db.prepare(
-      'SELECT DISTINCT fecha FROM asistencia WHERE id_matricula = @id_matricula ORDER BY fecha',
-    ).pluck().all(parametros);
-    const diasRegistrados = fechasRegistradas.length;
-
-    const resumen = {
-      diasRegistrados,
-      inasistencias: inasistencias.length,
-      inasistenciasSinJustificar: inasistencias.filter((d) => !d.justificado).length,
-      atrasos: atrasos.length,
-      atrasosSinJustificar: atrasos.filter((t) => !t.justificado).length,
-      porcentajeAsistencia: diasRegistrados
-        ? (diasRegistrados - inasistencias.length) / diasRegistrados
-        : null,
-    };
-
-    delete alumno.id_matricula;
-    res.json({ alumno, resumen, inasistencias, atrasos, fechasRegistradas });
+    const ficha = datosFicha(req.params.rut);
+    if (!ficha) return res.status(404).json({ error: 'No se encontró el alumno.' });
+    res.json(ficha);
   } catch (error) {
     console.error('Error al consultar detalle del alumno:', error.message);
     res.status(500).json({ error: 'No se pudo cargar el detalle del alumno.' });
   }
 });
 
+// Ficha del alumno en PDF (mismo contenido que la impresión de la ficha)
+router.get('/alumnos/:rut/ficha.pdf', async (req, res) => {
+  try {
+    const ficha = datosFicha(req.params.rut);
+    if (!ficha) return res.status(404).json({ error: 'No se encontró el alumno.' });
+    const buffer = await generarFichaPdf(ficha);
+    const nombre = nombreFichaPdf(ficha.alumno);
+    const ascii = nombre.normalize('NFD').replace(/[^\x20-\x7E]/g, '').replace(/"/g, '');
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(nombre)}`,
+      'Access-Control-Expose-Headers': 'Content-Disposition',
+    });
+    res.send(buffer);
+  } catch (error) {
+    console.error('Error al generar la ficha en PDF:', error.message);
+    res.status(500).json({ error: 'No se pudo generar la ficha en PDF.' });
+  }
+});
+
+// Rango { desde, hasta } con fechas válidas y en orden
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+const rangoValido = (r) => Boolean(r) && FECHA.test(r.desde) && FECHA.test(r.hasta) && r.hasta >= r.desde;
+const MAX_RANGOS = 60;
+// Tipos que corresponden a un solo tipo de registro (por su código del Master, justificativos.js):
+// "el alumno ingresa tarde" es de atrasos y "suspendido" es de inasistencias
+const TIPO_SOLO_PARA = { 5: 'atraso', 6: 'inasistencia' };
+
+// Justificar (o marcar como no justificado). Con rangos: [{ desde, hasta }] se justifican solo los
+// días elegidos (un justificativo por tramo); con desde/hasta, un solo rango (como antes).
 router.post('/alumnos/:rut/justificativos', (req, res) => {
   try {
-    const { tipo, desde, hasta, duracionMs, aplicaA } = req.body ?? {};
-    if (typeof tipo !== 'string' || !tipo.trim() || tipo.length > 100 ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(desde) ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(hasta) || hasta < desde) {
+    const {
+      tipo, desde, hasta, duracionMs, aplicaA, rangos: rangosPedidos,
+    } = req.body ?? {};
+    const rangos = Array.isArray(rangosPedidos) ? rangosPedidos : [{ desde, hasta }];
+    if (typeof tipo !== 'string' || !tipo.trim() || tipo.length > 100
+      || !rangos.length || rangos.length > MAX_RANGOS || !rangos.every(rangoValido)) {
       return res.status(400).json({ error: 'Tipo y rango de fechas inválidos.' });
     }
     if (duracionMs !== undefined && duracionMs !== null && (!Number.isSafeInteger(duracionMs) || duracionMs < 0)) {
@@ -134,28 +175,41 @@ router.post('/alumnos/:rut/justificativos', (req, res) => {
     if (aplicaA !== undefined && aplicaA !== null && !APLICA_A.includes(aplicaA)) {
       return res.status(400).json({ error: 'El justificativo debe aplicar a inasistencias o atrasos.' });
     }
+    const soloPara = TIPO_SOLO_PARA[codigoDeTipo(tipo)];
+    if (soloPara && aplicaA && aplicaA !== soloPara) {
+      return res.status(400).json({
+        error: soloPara === 'atraso'
+          ? 'Ese tipo de justificativo es solo para atrasos.'
+          : 'Ese tipo de justificativo es solo para inasistencias.',
+      });
+    }
 
     const rut = normalizarRut(req.params.rut);
     const alumno = db.prepare('SELECT rut FROM alumno WHERE rut = ?').get(rut);
     if (!alumno) return res.status(404).json({ error: 'No se encontró el alumno.' });
 
-    // El nuevo justificativo sobrescribe a los anteriores del mismo tipo en esas fechas
+    // Cada nuevo justificativo sobrescribe a los anteriores del mismo tipo en esas fechas.
+    // Todo en una transacción: o se guardan todos los tramos o ninguno.
     const dbw = obtenerDbWritable();
-    const id = transaccion(dbw, () => {
-      const { lastInsertRowid } = dbw.prepare(`
-        INSERT INTO justificativo
-          (rut_alumno, tipo_documento, fecha_inicio, fecha_fin, estado_documento, duracion_ms, creado_en, aplica_a)
-        VALUES (?, ?, ?, ?, 'APROBADO', ?, ?, ?)
-      `).run(alumno.rut, tipo.trim(), desde, hasta, duracionMs ?? null, new Date().toISOString(), aplicaA ?? null);
-      const nuevo = dbw.prepare('SELECT * FROM justificativo WHERE id_justificativo = ?').get(lastInsertRowid);
-      recortarSuperpuestos(dbw, nuevo);
-      return lastInsertRowid;
-    });
+    const insertar = dbw.prepare(`
+      INSERT INTO justificativo
+        (rut_alumno, tipo_documento, fecha_inicio, fecha_fin, estado_documento, duracion_ms, creado_en, aplica_a)
+      VALUES (?, ?, ?, ?, 'APROBADO', ?, ?, ?)
+    `);
+    const porId = dbw.prepare('SELECT * FROM justificativo WHERE id_justificativo = ?');
+    const creadoEn = new Date().toISOString();
+    const ids = transaccion(dbw, () => rangos.map((r, i) => {
+      // La duración (KPI RTO) va solo en el primero: fue un solo registro del inspector
+      const { lastInsertRowid } = insertar.run(alumno.rut, tipo.trim(), r.desde, r.hasta,
+        i === 0 ? duracionMs ?? null : null, creadoEn, aplicaA ?? null);
+      recortarSuperpuestos(dbw, porId.get(lastInsertRowid));
+      return Number(lastInsertRowid);
+    }));
 
-    // PR-04: días del rango con asistencia cargada que no son la falta que se justifica
+    // PR-04: días de los rangos con asistencia cargada que no son la falta que se justifica
     // (presente, o sin atraso si es un justificativo de atrasos). Se guarda igual, pero
     // se avisa y queda registrado como inconsistencia en sistema.log.
-    const fechasSinRegistro = tipo.trim() === SIN_JUSTIFICAR ? [] : dbw.prepare(aplicaA === 'atraso'
+    const consultaSinRegistro = dbw.prepare(aplicaA === 'atraso'
       ? `SELECT s.fecha FROM asistencia s
           JOIN matricula m ON m.id_matricula = s.id_matricula
           WHERE m.rut_alumno = ? AND s.fecha BETWEEN ? AND ?
@@ -164,17 +218,20 @@ router.post('/alumnos/:rut/justificativos', (req, res) => {
       : `SELECT s.fecha FROM asistencia s
           JOIN matricula m ON m.id_matricula = s.id_matricula
           WHERE m.rut_alumno = ? AND s.fecha BETWEEN ? AND ? AND s.estado = 'P'
-          ORDER BY s.fecha`).pluck().all(alumno.rut, desde, hasta);
+          ORDER BY s.fecha`).pluck();
+    const fechasSinRegistro = tipo.trim() === SIN_JUSTIFICAR ? []
+      : [...new Set(rangos.flatMap((r) => consultaSinRegistro.all(alumno.rut, r.desde, r.hasta)))].sort();
+    const id = ids[0];
     if (fechasSinRegistro.length) {
       try {
         auditoriaSistema.registrar('justificativo.inconsistencia', req.usuario?.nombre, {
-          id, rut: alumno.rut, aplicaA: aplicaA ?? null, fechas: fechasSinRegistro,
+          id, ids, rut: alumno.rut, aplicaA: aplicaA ?? null, fechas: fechasSinRegistro,
         });
       } catch (error) {
         console.error('No se pudo registrar la inconsistencia del justificativo:', error.message);
       }
     }
-    res.status(201).json({ id, fechasSinRegistro });
+    res.status(201).json({ id, ids, fechasSinRegistro });
   } catch (error) {
     console.error('Error al crear justificativo:', error.message);
     res.status(500).json({ error: 'No se pudo guardar el justificativo.' });

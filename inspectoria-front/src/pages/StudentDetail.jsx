@@ -1,14 +1,27 @@
 import { useEffect, useState } from 'react';
-import { useParams, Link, useLocation, useSearchParams } from 'react-router-dom';
-import { CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, List, Printer } from 'lucide-react';
+import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, FileDown, List, Printer,
+} from 'lucide-react';
 import AttendanceRow from '../components/AttendanceRow.jsx';
-import FichaImpresion from '../components/FichaImpresion.jsx';
+import CitarApoderado from '../components/CitarApoderado.jsx';
+import FichaImpresion, { ContenidoFicha } from '../components/FichaImpresion.jsx';
+import VistaPreviaArchivo from '../components/VistaPreviaArchivo.jsx';
 import CalendarioAlumno from '../components/CalendarioAlumno.jsx';
 import JustifySheet, { SIN_JUSTIFICAR, motivoCorto } from '../components/JustifySheet.jsx';
 import Chips from '../components/Chips.jsx';
-import Segmented from '../components/Segmented.jsx';
+import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
+import Subsecciones from '../components/Subsecciones.jsx';
+import TarjetaKpi from '../components/TarjetaKpi.jsx';
 import { EmptyState } from '../components/Skeleton.jsx';
-import { crearJustificativo, getAlumno } from '../api.js';
+import {
+  crearJustificativo, getAlumno, getCasos, getFichaPdf,
+} from '../api.js';
+import { useAvisos } from '../avisos.jsx';
+import { descargar } from '../descargas.js';
+import {
+  ESTADOS_CASO, etiquetaMotivo, fechaDeIso, fechaHora, propuestaSegunFaltas,
+} from '../casos.js';
 import { tituloMes } from '../fechas.js';
 import { formatearRut } from '../texto.js';
 import { memoriaAuditar } from '../filtrosAuditar.js';
@@ -18,6 +31,21 @@ function prepararAuditoria() {
   memoriaAuditar.filtroAlertas = 'todas';
   memoriaAuditar.tipoAlerta = 'todos';
   memoriaAuditar.prioridadAlerta = 'todas';
+}
+
+// Tramos de los días elegidos para justificar: fechas seguidas de la selección, cortadas donde hay
+// una falta del mismo tipo que NO se eligió (así se justifica solo lo elegido, no lo de entre medio).
+// elegidas y todas: fechas 'YYYY-MM-DD' ordenadas → [{ desde, hasta }]
+function tramosDe(elegidas, todas) {
+  const elegidasSet = new Set(elegidas);
+  const tramos = [];
+  for (const fecha of elegidas) {
+    const ultimo = tramos.at(-1);
+    const corta = !ultimo || todas.some((f) => f > ultimo.hasta && f < fecha && !elegidasSet.has(f));
+    if (corta) tramos.push({ desde: fecha, hasta: fecha });
+    else ultimo.hasta = fecha;
+  }
+  return tramos;
 }
 
 const VISTAS = ['inasistencias', 'atrasos'];
@@ -48,37 +76,72 @@ function ModoVista({ valor, onChange }) {
   );
 }
 
+// Casos del alumno (Fase 4): los abiertos primero; cada fila abre el caso y "Ficha" en sus migas vuelve aquí
+function CasosAlumno({ casos, retorno }) {
+  if (!casos.length) return null;
+  const ordenados = [...casos].sort((a, b) => (a.estado === 'cerrado') - (b.estado === 'cerrado'));
+  return (
+    <section className="card">
+      <div className="card-cab"><h2>Casos</h2></div>
+      <div className="list">
+        {ordenados.map((c) => {
+          const estado = ESTADOS_CASO[c.estado];
+          return (
+            <Link key={c.id_caso} to={`/casos/${c.id_caso}`} state={{ returnTo: retorno, returnLabel: 'Ficha' }}
+              className="item enlace">
+              <div>
+                <b>{etiquetaMotivo(c.motivo)}</b>
+                <span className="muted">
+                  Abierto el {fechaDeIso(c.creado_en)}
+                  {c.proximaCitacion ? ` · Citación ${fechaHora(c.proximaCitacion)}` : ''}
+                </span>
+              </div>
+              <div className="tags">
+                <span className={`tag ${estado?.clase || ''}`}>{estado?.label || c.estado}</span>
+                {c.reincide && c.estado !== 'cerrado' && <span className="tag bad">Reincide</span>}
+                <ChevronRight size={18} className="curso-flecha" aria-hidden="true" />
+              </div>
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function Resumen({ resumen }) {
   const pct = resumen?.porcentajeAsistencia;
   const reincidente = (resumen?.atrasosSinJustificar ?? 0) >= 3;
   const pendientes = (n, total, todoOk) => (total === 0
     ? <span className="tag ok">Sin registros</span>
     : <span className={`tag ${n > 0 ? 'bad' : 'ok'}`}>{n > 0 ? `${n} sin justificar` : todoOk}</span>);
+  // Tres indicadores en una tarjeta (TarjetaKpi, cifras animadas con NumberFlow)
   return (
-    <div className="kpis ficha">
-      <section className="card">
-        <p className="muted">Inasistencias</p>
-        <div className="big">{resumen?.inasistencias ?? '—'}</div>
-        {resumen && <div className="tags start">{pendientes(resumen.inasistenciasSinJustificar, resumen.inasistencias, 'Todas justificadas')}</div>}
-      </section>
-      <section className="card">
-        <p className="muted">Atrasos</p>
-        <div className="big">{resumen?.atrasos ?? '—'}</div>
-        {resumen && (
-          <div className="tags start">
-            {pendientes(resumen.atrasosSinJustificar, resumen.atrasos, 'Todos justificados')}
-            {reincidente && <span className="tag bad">Reincidente</span>}
-          </div>
-        )}
-      </section>
-      <section className="card">
-        <p className="muted">Asistencia</p>
-        <div className="big">{pct == null ? '—' : `${Math.round(pct * 100)}%`}</div>
-        {resumen?.diasRegistrados > 0 && (
-          <p className="muted">{resumen.diasRegistrados - resumen.inasistencias} de {resumen.diasRegistrados} días cargados</p>
-        )}
-      </section>
-    </div>
+    <section className="card">
+      <div className="grupo-kpi">
+        <TarjetaKpi etiqueta="Inasistencias" valor={resumen?.inasistencias ?? null}>
+          {resumen && <div className="tags start">{pendientes(resumen.inasistenciasSinJustificar, resumen.inasistencias, 'Todas justificadas')}</div>}
+        </TarjetaKpi>
+        <TarjetaKpi etiqueta="Atrasos" valor={resumen?.atrasos ?? null}>
+          {resumen && (
+            <div className="tags start">
+              {pendientes(resumen.atrasosSinJustificar, resumen.atrasos, 'Todos justificados')}
+              {reincidente && <span className="tag bad">Reincidente</span>}
+            </div>
+          )}
+        </TarjetaKpi>
+        <TarjetaKpi etiqueta="Asistencia" valor={pct == null ? null : Math.round(pct * 100)} sufijo="%"
+          ayuda={resumen?.diasRegistrados > 0
+            ? `${resumen.diasRegistrados - resumen.inasistencias} de ${resumen.diasRegistrados} días cargados` : undefined}>
+          {/* Barra de asistencia: roja bajo el 85 % (mínimo para la promoción) */}
+          {pct != null && (
+            <div className="bar">
+              <i style={{ width: `${Math.round(pct * 100)}%`, background: pct < 0.85 ? 'var(--bad)' : 'var(--ok)' }} />
+            </div>
+          )}
+        </TarjetaKpi>
+      </div>
+    </section>
   );
 }
 
@@ -87,6 +150,14 @@ function Resumen({ resumen }) {
 export default function StudentDetail() {
   const { rut } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
+  const avisar = useAvisos();
+  // Cola "anterior / siguiente": la lista desde donde se abrió la ficha (Alumnos, Inicio, Auditoría).
+  // Se navega con replace: el "atrás" del navegador sigue volviendo a la lista.
+  const cola = Array.isArray(location.state?.cola) ? location.state.cola : [];
+  const posCola = cola.indexOf(decodeURIComponent(rut));
+  const irACola = (i) => navigate(`/alumnos/${encodeURIComponent(cola[i])}${location.search}`,
+    { replace: true, state: location.state });
   const [searchParams, setSearchParams] = useSearchParams();
   const [alumno, setAlumno] = useState(null);
   const [resumen, setResumen] = useState(null);
@@ -103,6 +174,24 @@ export default function StudentDetail() {
   const [modo, setModo] = useState(leerModo);
   // Mes visible en la vista calendario ('YYYY-MM'); null = el más reciente con datos
   const [mesCal, setMesCal] = useState(null);
+  // Casos del alumno y panel "Citar apoderado" (components/CitarApoderado.jsx)
+  const [casos, setCasos] = useState([]);
+  const [recargaCasos, setRecargaCasos] = useState(0);
+  const [solicitudCita, setSolicitudCita] = useState(null);
+  // Vista previa de impresión de la ficha (botón "Imprimir"), con "PDF" para descargarla
+  const [vistaImpresion, setVistaImpresion] = useState(false);
+  const [descargandoPdf, setDescargandoPdf] = useState(false);
+  const descargarPdf = async () => {
+    setDescargandoPdf(true);
+    try {
+      const { blob, nombre } = await getFichaPdf(decodeURIComponent(rut));
+      descargar(blob, alumno ? `Ficha ${alumno.apellidos} ${alumno.nombres}.pdf` : nombre);
+    } catch (e) {
+      avisar({ tipo: 'error', texto: e.message || 'No se pudo descargar la ficha en PDF.' });
+    } finally {
+      setDescargandoPdf(false);
+    }
+  };
   const cambiarModo = (m) => {
     setModo(m);
     try { localStorage.setItem(MODO_STORAGE_KEY, m); } catch { /* sin almacenamiento: solo no se recuerda */ }
@@ -124,6 +213,24 @@ export default function StudentDetail() {
   };
 
   useEffect(() => { setSel(SIN_SELECCION); setMensaje(''); setMesesManual({}); setMesCal(null); cargar(); }, [rut]);
+
+  // Casos del alumno (todos los estados). Si falla, la tarjeta simplemente no aparece.
+  useEffect(() => {
+    let activo = true;
+    getCasos({ rut: decodeURIComponent(rut) })
+      .then((r) => { if (activo) setCasos(r.casos || []); })
+      .catch(() => { if (activo) setCasos([]); });
+    return () => { activo = false; };
+  }, [rut, recargaCasos]);
+
+  // Motivo y descripción propuestos según lo que tiene sin justificar
+  const citarApoderado = () => setSolicitudCita({
+    alumno: { rut: alumno.rut, nombres: alumno.nombres, apellidos: alumno.apellidos, curso: alumno.curso },
+    inicial: propuestaSegunFaltas({
+      inasistencias: resumen?.inasistenciasSinJustificar || 0,
+      atrasos: resumen?.atrasosSinJustificar || 0,
+    }),
+  });
 
   // Pestaña en la URL (?vista=atrasos). Sin parámetro, se abre la que tenga pendientes.
   const vistaUrl = searchParams.get('vista');
@@ -193,30 +300,41 @@ export default function StudentDetail() {
   const filasSeleccion = vista === 'atrasos'
     ? atrasos.filter((t) => seleccion.includes(t.id_atraso))
     : inasistencias.filter((d) => seleccion.includes(d.fecha));
-  const fechasSeleccion = filasSeleccion.map((f) => f.fecha).sort();
+  const fechasSeleccion = [...new Set(filasSeleccion.map((f) => f.fecha))].sort();
+  // Los atrasos se justifican por fecha: si un día tiene dos y se elige uno, quedan ambos justificados
+  const tramos = tramosDe(fechasSeleccion, [...new Set(registros.map((r) => r.fecha))].sort());
   // Si todo lo seleccionado ya está justificado, la acción es cambiar o quitar la justificación
   const todoJustificado = filasSeleccion.length > 0 && filasSeleccion.every((f) => f.justificado);
 
-  const guardar = ({ tipo, desde, hasta, duracionMs, aplicaA }) => {
+  const guardar = ({ tipo, rangos, duracionMs, aplicaA }) => {
     setError('');
-    return crearJustificativo(decodeURIComponent(rut), { tipo, desde, hasta, duracionMs, aplicaA })
+    return crearJustificativo(decodeURIComponent(rut), { tipo, rangos, duracionMs, aplicaA })
       .then((respuesta) => cargar().then(() => respuesta))
       .then((respuesta) => {
         const n = respuesta?.fechasSinRegistro?.length || 0;
         const falta = vista === 'atrasos' ? 'atraso' : 'inasistencia';
-        setMensaje(tipo === SIN_JUSTIFICAR ? 'Marcado como no justificado.'
-          : n ? `Justificativo guardado. ${n === 1 ? '1 día' : `${n} días`} del rango no ${n === 1 ? 'figura' : 'figuran'} como ${falta} en los datos sincronizados (se guardó igual).`
-            : 'Justificativo guardado correctamente.');
+        // Aviso flotante; si hubo días sin registro dura más, porque es información a revisar.
+        // Con cola, ofrece pasar directo al siguiente alumno de la lista.
+        const aviso = tipo === SIN_JUSTIFICAR ? { tipo: 'ok', texto: 'Marcado como no justificado.' }
+          : n ? {
+            tipo: 'info',
+            duracion: 8000,
+            texto: `Justificativo guardado. ${n === 1 ? '1 día' : `${n} días`} del rango no ${n === 1 ? 'figura' : 'figuran'} como ${falta} en los datos sincronizados (se guardó igual).`,
+          }
+            : { tipo: 'ok', texto: 'Justificativo guardado correctamente.' };
+        const haySiguiente = posCola >= 0 && posCola < cola.length - 1;
+        avisar({ ...aviso, accion: haySiguiente ? { label: 'Siguiente alumno ›', onClick: () => irACola(posCola + 1) } : null });
         setAbierto(false);
         setSel((s) => ({ ...s, [vista]: [] }));
       })
       .catch((e) => setError(e instanceof TypeError ? 'No hay conexión con el servidor local.' : e.message));
   };
 
-  const etiqueta = (texto, n) => (n > 0 ? `${texto} (${n})` : texto);
+  // Pestañas de la ficha; el número es lo que queda sin justificar (no se muestra si es 0)
+  const pendientesDe = (n) => (n > 0 ? n : null);
   const opciones = [
-    { id: 'inasistencias', label: etiqueta('Inasistencias', resumen?.inasistenciasSinJustificar) },
-    { id: 'atrasos', label: etiqueta('Atrasos', resumen?.atrasosSinJustificar) },
+    { id: 'inasistencias', label: 'Inasistencias', cantidad: pendientesDe(resumen?.inasistenciasSinJustificar) },
+    { id: 'atrasos', label: 'Atrasos', cantidad: pendientesDe(resumen?.atrasosSinJustificar) },
   ];
 
   const nombreSeleccion = vista === 'atrasos'
@@ -267,33 +385,49 @@ export default function StudentDetail() {
 
   return (
     <>
-      <Link to={location.state?.returnTo || '/alumnos'} className="muted row" style={{ justifyContent: 'flex-start', gap: 4 }}>
-        <ChevronLeft size={16} />{location.state?.returnLabel || 'Alumnos'}
-      </Link>
-      <section className="card">
-        <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
-          <div>
-            <h2>{alumno ? `${alumno.nombres} ${alumno.apellidos}` : 'Alumno'}</h2>
-            <p className="muted">{alumno ? `${alumno.curso} · ${formatearRut(alumno.rut)}` : formatearRut(decodeURIComponent(rut))}</p>
+      <div className="ficha-nav">
+        {/* Migas: "Auditoría › Nombre"; el primer tramo vuelve a donde se estaba (filtros incluidos) */}
+        <nav className="migas" aria-label="Ruta de navegación">
+          <Link to={location.state?.returnTo || '/alumnos'}>
+            <ChevronLeft size={16} aria-hidden="true" />{location.state?.returnLabel || 'Alumnos'}
+          </Link>
+          <ChevronRight size={14} className="migas-separador" aria-hidden="true" />
+          <span aria-current="page">{alumno ? `${alumno.nombres} ${alumno.apellidos}` : 'Alumno'}</span>
+        </nav>
+        {posCola >= 0 && cola.length > 1 && (
+          <div className="cola-nav" role="group" aria-label="Recorrer la lista">
+            <button type="button" className="iconbtn" onClick={() => irACola(posCola - 1)} disabled={posCola === 0}
+              aria-label="Alumno anterior" title="Alumno anterior"><ChevronLeft size={18} /></button>
+            <span>{posCola + 1} de {cola.length}</span>
+            <button type="button" className="iconbtn" onClick={() => irACola(posCola + 1)} disabled={posCola === cola.length - 1}
+              aria-label="Alumno siguiente" title="Alumno siguiente"><ChevronRight size={18} /></button>
           </div>
-          {alumno && (
-            <div className="row" style={{ gap: 12 }}>
-              <Link className="linkbtn" onClick={prepararAuditoria} title="Abrir Auditoría → Alertas con este alumno"
-                to={`/auditar?tab=alertas&rango=completo&q=${encodeURIComponent(alumno.rut)}`}>
-                <ClipboardCheck size={16} /> Ver patrones
-              </Link>
-              {/* Imprime la ficha completa (FichaImpresion); desde el diálogo también se puede guardar como PDF */}
-              <button type="button" className="linkbtn" onClick={() => window.print()} title="Imprimir la ficha completa del alumno">
-                <Printer size={16} /> Imprimir
-              </button>
-            </div>
-          )}
-        </div>
-      </section>
+        )}
+      </div>
+      <EncabezadoPagina titulo={alumno ? `${alumno.nombres} ${alumno.apellidos}` : 'Alumno'}
+        subtitulo={alumno ? `${alumno.curso} · ${formatearRut(alumno.rut)}` : formatearRut(decodeURIComponent(rut))}
+        acciones={alumno && (
+          <>
+            {/* Abre un caso y cita al apoderado (avisa si ya tiene un caso abierto) */}
+            <button type="button" className="btn ghost" onClick={citarApoderado} title="Abrir un caso y citar al apoderado">
+              <CalendarPlus size={16} aria-hidden="true" /> Citar apoderado
+            </button>
+            <Link className="btn ghost" onClick={prepararAuditoria} title="Abrir Auditoría → Alertas con este alumno"
+              to={`/auditar?tab=alertas&rango=completo&q=${encodeURIComponent(alumno.rut)}`}>
+              <ClipboardCheck size={16} aria-hidden="true" /> Ver patrones
+            </Link>
+            {/* Vista previa de la ficha completa (FichaImpresion); desde ahí se imprime o se guarda como PDF */}
+            <button type="button" className="btn ghost" onClick={() => setVistaImpresion(true)} title="Ver e imprimir la ficha completa del alumno">
+              <Printer size={16} aria-hidden="true" /> Imprimir
+            </button>
+          </>
+        )} />
 
       <Resumen resumen={resumen} />
 
-      <Segmented opciones={opciones} valor={vista} onChange={cambiarVista} />
+      <CasosAlumno casos={casos} retorno={`${location.pathname}${location.search}`} />
+
+      <Subsecciones opciones={opciones} valor={vista} onChange={cambiarVista} etiqueta="Registros del alumno" />
 
       {(registros.length > 0 || fechasRegistradas.length > 0) && (
         <div className="vista-controles">
@@ -353,8 +487,30 @@ export default function StudentDetail() {
       <JustifySheet abierto={abierto} onCerrar={() => setAbierto(false)}
         aplicaA={APLICA_A[vista]} quitar={todoJustificado}
         resumen={`${seleccion.length} ${nombreSeleccion} seleccionad${vista === 'atrasos' ? 'o' : 'a'}${seleccion.length === 1 ? '' : 's'}`}
-        desde={fechasSeleccion[0]} hasta={fechasSeleccion[fechasSeleccion.length - 1]}
+        tramos={tramos}
         onGuardar={guardar} />
+
+      <CitarApoderado solicitud={solicitudCita} onCerrar={() => setSolicitudCita(null)}
+        onCreado={() => setRecargaCasos((n) => n + 1)} />
+
+      {/* La vista previa está dentro de la app: al imprimir se oculta y sale solo FichaImpresion */}
+      <VistaPreviaArchivo abierta={vistaImpresion} titulo="Vista previa de impresión"
+        subtitulo={alumno ? `Ficha de ${alumno.nombres} ${alumno.apellidos}` : undefined}
+        onCerrar={() => setVistaImpresion(false)}
+        acciones={(
+          <>
+            <button type="button" className="btn ghost" onClick={descargarPdf} disabled={descargandoPdf} title="Descargar la ficha en PDF">
+              <FileDown size={16} aria-hidden="true" /> {descargandoPdf ? 'Descargando…' : 'PDF'}
+            </button>
+            <button type="button" className="btn" onClick={() => window.print()}>
+              <Printer size={16} aria-hidden="true" /> Imprimir
+            </button>
+          </>
+        )}>
+        <div className="ficha-papel">
+          <ContenidoFicha alumno={alumno} resumen={resumen} inasistencias={inasistencias} atrasos={atrasos} />
+        </div>
+      </VistaPreviaArchivo>
 
       <FichaImpresion alumno={alumno} resumen={resumen} inasistencias={inasistencias} atrasos={atrasos} />
     </>

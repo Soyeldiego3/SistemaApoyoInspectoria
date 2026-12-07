@@ -1,150 +1,284 @@
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useEffect, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
-import KpiCard from '../components/KpiCard.jsx';
-import DonutChart from '../components/DonutChart.jsx';
-import BarsChart from '../components/BarsChart.jsx';
-import GridLoader from '../components/GridLoader.jsx';
-import { getDashboard } from '../api.js';
-import { useDetalleSync } from '../detalleSync.js';
 import {
-  ERRORES_LOGIN, esPc, intentarSync, irACredenciales, registrarSync, tareaEnCurso, ultimaSync,
-} from '../portal.js';
+  ArrowRight, CalendarPlus, ClipboardCheck, FileCheck2, User,
+} from 'lucide-react';
+import CitarApoderado from '../components/CitarApoderado.jsx';
+import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
+import TarjetaKpi from '../components/TarjetaKpi.jsx';
+import MiniBarras from '../components/MiniBarras.jsx';
+import MiniLinea from '../components/MiniLinea.jsx';
+import BarraSegmentada from '../components/BarraSegmentada.jsx';
+import TablaGestion from '../components/TablaGestion.jsx';
+import {
+  getAgendaCasos, getAuditoriaPrioridad, getCasos, getDashboard,
+} from '../api.js';
+import {
+  enDias, etiquetaDia, propuestaSegunFaltas, textoReincide,
+} from '../casos.js';
+import { diaSemana, fechaCorta } from '../fechas.js';
+import { memoriaAuditar } from '../filtrosAuditar.js';
+import { rangoPeriodo } from '../periodos.js';
+import { formatearRut, plural } from '../texto.js';
+
+// Inicio como bandeja de trabajo: cómo va el día, a quién atender, qué falta justificar este mes
+// y los indicadores del proyecto (TSE, TADR, RTO). La sincronización está en la sub-barra.
+
+const NIVELES = {
+  alta: { label: 'Alta', clase: 'bad', orden: 0 },
+  media: { label: 'Media', clase: 'warn', orden: 1 },
+  baja: { label: 'Baja', clase: '', orden: 2 },
+};
+const RETORNO = { returnTo: '/', returnLabel: 'Inicio' };
+// Estado para abrir la ficha con la cola de la tabla ("3 de 15 ‹ ›" en la ficha)
+const conCola = (ordenadas) => ({ ...RETORNO, cola: ordenadas.map((a) => a.rut) });
+const fichaDe = (rut, consulta = '') => `/alumnos/${encodeURIComponent(rut)}${consulta}`;
+const sinJustificar = (a) => a.componentes.inasistenciasSinJustificar + a.componentes.atrasosSinJustificar;
+const valores = (lista, campo) => (lista || []).map((f) => f[campo]).filter((v) => v != null);
+const MAX_CITAS = 5;
+const MAX_REINCIDEN = 3;
+
+// Próximas citaciones (Fase 4): avisos de casos que reinciden, citaciones pasadas sin registrar
+// y las citaciones de los próximos 7 días. citas: { citaciones, vencidas, reincidentes } | null.
+function ProximasCitaciones({ citas }) {
+  const casoDe = (id) => ({ to: `/casos/${id}`, state: RETORNO });
+  return (
+    <section className="card inicio-citas">
+      <div className="card-cab">
+        <div><h2>Próximas citaciones</h2><p className="muted">Próximos 7 días</p></div>
+        <Link to="/casos?seccion=agenda" className="linkbtn">Ver agenda <ArrowRight size={14} /></Link>
+      </div>
+      {!citas ? <p className="muted">Cargando…</p> : (
+        <>
+          {citas.reincidentes.slice(0, MAX_REINCIDEN).map((c) => (
+            <Link key={c.id_caso} {...casoDe(c.id_caso)} className="msg aviso inicio-reincide">
+              <span><b>{c.nombres} {c.apellidos}</b> reincide: {textoReincide(c.reincide)}.</span>
+            </Link>
+          ))}
+          {citas.reincidentes.length > MAX_REINCIDEN && (
+            <p className="muted">Y {plural(citas.reincidentes.length - MAX_REINCIDEN, 'caso más', 'casos más')} que reinciden.</p>
+          )}
+          {citas.vencidas.length > 0 && (
+            <Link to="/casos?seccion=agenda" className="tag warn inicio-vencidas">
+              {plural(citas.vencidas.length, 'citación pendiente', 'citaciones pendientes')} de registrar
+            </Link>
+          )}
+          {citas.citaciones.length ? (
+            <ul className="inicio-citas-lista">
+              {citas.citaciones.slice(0, MAX_CITAS).map((cit) => (
+                <li key={cit.id_citacion}>
+                  <span className="inicio-cita-hora"><b>{cit.hora}</b><span className="muted">{etiquetaDia(cit.fecha)}</span></span>
+                  <Link {...casoDe(cit.id_caso)} className="tabla-enlace">
+                    <b>{cit.nombres} {cit.apellidos}</b>
+                    <span className="muted">{cit.curso} · {cit.lugar}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="muted">No hay citaciones en los próximos 7 días.</p>}
+          {citas.citaciones.length > MAX_CITAS && (
+            <p className="muted">Y {plural(citas.citaciones.length - MAX_CITAS, 'citación más', 'citaciones más')}.</p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const [syncEstado, setSyncEstado] = useState('cargando');
-  const [syncMensaje, setSyncMensaje] = useState('');
-  const activoRef = useRef(true);
-  const [datosDashboard, setDatosDashboard] = useState(null);
-  const [errorDashboard, setErrorDashboard] = useState('');
-
-  const cargarDashboard = async (estaActivo = () => true) => {
-    try {
-      const datos = await getDashboard();
-      if (estaActivo()) {
-        setDatosDashboard(datos);
-        setErrorDashboard('');
-      }
-    } catch (error) {
-      if (estaActivo()) setErrorDashboard(error.message || 'No se pudieron cargar los gráficos.');
-    }
-  };
+  const [datos, setDatos] = useState(null);
+  const [error, setError] = useState('');
+  const [prioridad, setPrioridad] = useState(null);
+  // Próximas citaciones y casos que reinciden; se recargan después de citar desde la tabla
+  const [citas, setCitas] = useState(null);
+  const [recargaCasos, setRecargaCasos] = useState(0);
+  const [solicitudCita, setSolicitudCita] = useState(null);
 
   useEffect(() => {
     let activo = true;
-    cargarDashboard(() => activo);
+    Promise.all([getAgendaCasos({ hasta: enDias(7) }), getCasos({ estado: 'abiertos' })])
+      .then(([agenda, respuesta]) => {
+        if (!activo) return;
+        setCitas({
+          citaciones: agenda.citaciones || [],
+          vencidas: agenda.vencidas || [],
+          reincidentes: (respuesta.casos || []).filter((c) => c.reincide),
+        });
+      })
+      // Si falla, la tarjeta queda vacía sin afectar al resto de Inicio
+      .catch(() => { if (activo) setCitas({ citaciones: [], vencidas: [], reincidentes: [] }); });
+    return () => { activo = false; };
+  }, [recargaCasos]);
+
+  useEffect(() => {
+    let activo = true;
+    getDashboard()
+      .then((respuesta) => { if (activo) setDatos(respuesta); })
+      .catch((e) => { if (activo) setError(e.message || 'No se pudieron cargar los datos de Inicio.'); });
+    // "Requiere atención": el mismo cálculo de Auditoría → A quién citar, de este mes
+    getAuditoriaPrioridad({ tipo: 'ambos', ...rangoPeriodo('mes') })
+      .then((respuesta) => { if (activo) setPrioridad(respuesta); })
+      .catch(() => { if (activo) setPrioridad({ alumnos: [] }); });
     return () => { activo = false; };
   }, []);
 
-  // Muestra el resultado de una sincronización
-  const aplicarSync = async (promesa) => {
-    const resultado = await promesa;
-    if (!activoRef.current) return null;
-    setSyncEstado(resultado.estado);
-    setSyncMensaje(resultado.mensaje);
-    if (resultado.estado !== 'requiere') cargarDashboard(() => activoRef.current);
-    return resultado;
+  // "Ver patrones": Auditoría → Alertas con todas las alertas del alumno (igual que en la ficha)
+  const verPatrones = (rut) => {
+    memoriaAuditar.filtroAlertas = 'todas';
+    memoriaAuditar.tipoAlerta = 'todos';
+    memoriaAuditar.prioridadAlerta = 'todas';
+    navigate(`/auditar?tab=alertas&rango=completo&q=${encodeURIComponent(rut)}`);
   };
 
-  useEffect(() => {
-    activoRef.current = true;
-    if (!esPc) {
-      // El teléfono no sincroniza solo: muestra la última que pidió en esta sesión, o la que
-      // el PC esté haciendo ahora (p. ej. la automática al abrir la app)
-      const previa = ultimaSync();
-      if (previa) {
-        aplicarSync(previa);
-      } else {
-        setSyncEstado('sinDatos');
-        tareaEnCurso().then((tarea) => {
-          if (tarea?.tipo !== 'completa' || !activoRef.current || ultimaSync()) return;
-          setSyncEstado('cargando');
-          aplicarSync(registrarSync(intentarSync(tarea)));
-        });
-      }
-    } else {
-      // La automática corre una vez por sesión; si otra pantalla sincronizó después, se ve eso
-      aplicarSync(ultimaSync() || registrarSync(intentarSync()));
-    }
-    return () => { activoRef.current = false; };
-  }, []);
-
-  //sincronización en el PC
-  const detalleSync = useDetalleSync(syncEstado === 'cargando');
-
-  // Reintenta aquí mismo; solo si el problema son las credenciales se va a Ajustes
-  const reintentar = async () => {
-    setSyncEstado('cargando');
-    const resultado = await aplicarSync(registrarSync(intentarSync()));
-    if (esPc && resultado && (resultado.estado === 'requiere' || ERRORES_LOGIN.includes(resultado.codigo))) {
-      irACredenciales(navigate, resultado.mensaje || 'Configura las credenciales del portal para sincronizar.');
-    }
+  const hoy = datos?.hoy;
+  const serie = datos?.serie || [];
+  const tituloHoy = !hoy ? 'Hoy'
+    : hoy.esHoy ? `Hoy · ${diaSemana(hoy.fecha)} ${fechaCorta(hoy.fecha).slice(0, 5)}`
+      : `Último día con datos · ${diaSemana(hoy.fecha)} ${fechaCorta(hoy.fecha).slice(0, 5)}`;
+  const resumenSerie = (campo, sufijo = '') => {
+    const lista = valores(serie, campo);
+    return lista.length ? `Últimos ${lista.length} días con datos, de ${Math.min(...lista)}${sufijo} a ${Math.max(...lista)}${sufijo}` : '';
   };
+
+  // Alumnos que requieren atención: los de prioridad alta o media, o con algo sin justificar
+  const filas = (prioridad?.alumnos || []).filter((a) => a.nivel !== 'baja' || sinJustificar(a) > 0);
+  const pendientes = datos?.pendientesMes;
+  const kpis = datos?.kpis;
+  const graficos = datos?.graficos;
 
   return (
     <div className="dash">
-      <section className="card blue">
-        <p className="muted">Esta semana</p>
-        <div className="big" style={{ margin: '14px 0' }}>
-          {datosDashboard?.inasistenciasSemana ?? '—'}<small>inasistencias</small>
-        </div>
-        <div className="row inicio-fila">
-          <p className="muted">
-            {syncEstado === 'cargando' ? (detalleSync || (esPc ? 'Sincronizando…' : 'El PC está sincronizando…')) :
-              syncEstado === 'ok' ? syncMensaje :
-              syncEstado === 'requiere' ? 'Sin datos. Configura las credenciales para sincronizar' :
-              syncEstado === 'error' ? 'No se pudo sincronizar' :
-              !esPc ? 'La descarga del portal la hace el PC' :
-              'Sin datos sincronizados todavía'}
-          </p>
-          <div className="inicio-acciones">
-            {syncEstado !== 'requiere' ? (
-              <button type="button" className={syncEstado === 'cargando' ? 'btn dark sincronizando' : 'btn dark'}
-                style={{ width: 'auto' }} onClick={reintentar} disabled={syncEstado === 'cargando'}>
-                {syncEstado === 'cargando'
-                  ? <GridLoader pequeno />
-                  : <RefreshCw size={15} style={{ verticalAlign: -2, marginRight: 5 }} />}
-                {syncEstado === 'cargando' ? 'Sincronizando…'
-                  : syncEstado === 'error' ? 'Reintentar'
-                  : !esPc ? 'Sincronizar en el PC' : 'Sincronizar ahora'}
-              </button>
-            ) : (
-              <Link to="/ajustes" state={{ abrirCredenciales: true, accionModal: 'sync' }}
-                className="btn dark" style={{ width: 'auto' }}>
-                Configurar credenciales
-              </Link>
-            )}
-          </div>
+      <EncabezadoPagina titulo="Inicio" subtitulo="Lo que requiere tu atención hoy" />
+      {error && <p className="msg error" role="alert">{error}</p>}
+
+      {/* ── Cómo va el día ── */}
+      <section className="card">
+        <div className="card-cab"><h2>{tituloHoy}</h2></div>
+        <div className="grupo-kpi">
+          <TarjetaKpi etiqueta="Asistencia" valor={hoy?.asistencia ?? null} sufijo="%" formato={{ maximumFractionDigits: 1 }}
+            variacion={hoy?.variacion?.asistencia ?? null} sufijoVariacion="%">
+            <MiniBarras valores={valores(serie, 'asistencia')} umbrales={{ ok: 90, warn: 85 }} marcar={serie.length - 1}
+              etiqueta={resumenSerie('asistencia', '%')} />
+          </TarjetaKpi>
+          <TarjetaKpi etiqueta="Inasistencias" valor={hoy?.inasistencias ?? null}
+            variacion={hoy?.variacion?.inasistencias ?? null} invertir>
+            <MiniLinea valores={valores(serie, 'inasistencias')} color="var(--graf-3)" etiqueta={resumenSerie('inasistencias')} />
+          </TarjetaKpi>
+          <TarjetaKpi etiqueta="Atrasos" valor={hoy?.atrasos ?? null}
+            variacion={hoy?.variacion?.atrasos ?? null} invertir>
+            <MiniBarras valores={valores(serie, 'atrasos')} marcar={serie.length - 1} etiqueta={resumenSerie('atrasos')} />
+          </TarjetaKpi>
         </div>
       </section>
-      {(syncEstado === 'error' || syncEstado === 'requiere') && syncMensaje && (
-        <p className="msg error" role="alert">{syncMensaje}</p>
-      )}
-      {errorDashboard && <p className="msg error" role="alert">{errorDashboard}</p>}
 
-      <div className="kpis">
-        <KpiCard sigla="TSE" nombre="Sincronización exitosa"
-          valor={datosDashboard?.kpis?.tse.valor ?? null} pct={datosDashboard?.kpis?.tse.valor ?? 0}
-          ayuda={datosDashboard?.kpis?.tse.ayuda || 'Meta ≥ 95%'} />
-        <KpiCard sigla="TADR" nombre="Detección de reincidencias"
-          valor={datosDashboard?.kpis?.tadr.valor ?? null} pct={datosDashboard?.kpis?.tadr.valor ?? 0}
-          ayuda={datosDashboard?.kpis?.tadr.ayuda || 'Meta 100%'} />
-        <KpiCard sigla="RTO" nombre="Tiempo por justificativo" unidad=" s"
-          valor={datosDashboard?.kpis?.rto.valor ?? null} pct={datosDashboard?.kpis?.rto.pct ?? 0}
-          ayuda={datosDashboard?.kpis?.rto.ayuda || 'Meta < 10 s'} />
+      <div className="inicio-grid">
+        {/* ── A quién atender (mismo cálculo que Auditoría → A quién citar) ── */}
+        <section className="card">
+          <div className="card-cab">
+            <div><h2>Requiere atención</h2><p className="muted">Este mes · ordenados por prioridad</p></div>
+            <Link to="/auditar?tab=prioridad" className="linkbtn">Ver en Auditoría <ArrowRight size={14} /></Link>
+          </div>
+          <TablaGestion
+            etiqueta="Alumnos que requieren atención"
+            filas={filas}
+            clave={(a) => a.rut}
+            buscar
+            placeholder="Buscar alumno o curso"
+            vacio={prioridad ? 'Nadie requiere atención este mes.' : 'Cargando…'}
+            pestanas={[
+              { id: 'todos', label: 'Todos' },
+              { id: 'alta', label: 'Alta', filtro: (a) => a.nivel === 'alta' },
+              { id: 'media', label: 'Media', filtro: (a) => a.nivel === 'media' },
+              { id: 'reincidentes', label: 'Reincidentes', filtro: (a) => a.componentes.atrasosSinJustificar >= 3 },
+            ]}
+            columnas={[
+              {
+                id: 'alumno', titulo: 'Alumno', ordenable: true, valor: (a) => `${a.apellidos} ${a.nombres}`,
+                render: (a, { ordenadas }) => (
+                  <Link to={fichaDe(a.rut)} state={conCola(ordenadas)} className="tabla-enlace">
+                    <b>{a.nombres} {a.apellidos}</b>
+                    <span className="muted">{formatearRut(a.rut)}</span>
+                  </Link>
+                ),
+              },
+              { id: 'curso', titulo: 'Curso', ordenable: true, valor: (a) => a.curso },
+              {
+                id: 'nivel', titulo: 'Prioridad', ordenable: true, valor: (a) => NIVELES[a.nivel]?.orden ?? 3,
+                render: (a) => <span className={`tag ${NIVELES[a.nivel]?.clase || ''}`}>{NIVELES[a.nivel]?.label || a.nivel}</span>,
+              },
+              { id: 'inas', titulo: 'Inasist. s/j', ordenable: true, alinear: 'derecha', valor: (a) => a.componentes.inasistenciasSinJustificar },
+              { id: 'atr', titulo: 'Atrasos s/j', ordenable: true, alinear: 'derecha', valor: (a) => a.componentes.atrasosSinJustificar },
+              {
+                id: 'pct', titulo: 'Asist. año', ordenable: true, alinear: 'derecha', valor: (a) => a.porcentajeAsistencia ?? -1,
+                render: (a) => (a.porcentajeAsistencia == null ? '—'
+                  : <span className={a.porcentajeAsistencia < 85 ? 'tag bad' : undefined}>{a.porcentajeAsistencia}%</span>),
+              },
+            ]}
+            accionesFila={(a, { ordenadas }) => [
+              { id: 'ficha', label: 'Ver ficha', Icono: User, onClick: () => navigate(fichaDe(a.rut), { state: conCola(ordenadas) }) },
+              {
+                id: 'justificar', label: 'Justificar inasistencias', Icono: FileCheck2,
+                onClick: () => navigate(fichaDe(a.rut, '?vista=inasistencias&ver=pendientes'), { state: conCola(ordenadas) }),
+              },
+              { id: 'patrones', label: 'Ver patrones', Icono: ClipboardCheck, onClick: () => verPatrones(a.rut) },
+              {
+                // Motivo y descripción según lo que tiene sin justificar este mes
+                id: 'citar', label: 'Citar apoderado', Icono: CalendarPlus,
+                onClick: () => setSolicitudCita({
+                  alumno: { rut: a.rut, nombres: a.nombres, apellidos: a.apellidos, curso: a.curso },
+                  inicial: propuestaSegunFaltas({
+                    inasistencias: a.componentes.inasistenciasSinJustificar,
+                    atrasos: a.componentes.atrasosSinJustificar,
+                  }, 'Este mes: '),
+                }),
+              },
+            ]}
+          />
+        </section>
+
+        {/* Columna derecha: pendientes del mes y próximas citaciones */}
+        <div className="inicio-lateral">
+          {/* ── Qué falta justificar este mes ── */}
+          <section className="card inicio-pendientes">
+            <div className="card-cab"><div><h2>Pendientes del mes</h2><p className="muted">Inasistencias y atrasos</p></div></div>
+            <BarraSegmentada conDetalle segmentos={[
+              { id: 'just', etiqueta: 'Justificados', valor: pendientes?.justificadas ?? 0, color: 'var(--ok)' },
+              { id: 'inas', etiqueta: 'Inasistencias sin justificar', valor: pendientes?.inasistenciasSinJustificar ?? 0, color: 'var(--bad)' },
+              { id: 'atr', etiqueta: 'Atrasos sin justificar', valor: pendientes?.atrasosSinJustificar ?? 0, color: 'var(--warn)' },
+            ]} />
+            <div className="inicio-enlaces">
+              <Link to="/alumnos?filtro=inasist" className="linkbtn">Ver inasistencias pendientes <ArrowRight size={14} /></Link>
+              <Link to="/alumnos?filtro=atrasos" className="linkbtn">Ver atrasos pendientes <ArrowRight size={14} /></Link>
+            </div>
+          </section>
+
+          {/* ── Casos y citaciones (Fase 4) ── */}
+          <ProximasCitaciones citas={citas} />
+        </div>
       </div>
 
-      <Link to="/alumnos?filtro=atrasos3"className="card row">
-        <div><h2>Reincidencias</h2><p className="muted">Alumnos con 3 o más atrasos sin justificar</p></div>
-        <span className="tag">{datosDashboard?.reincidencias ?? '—'}</span>
-      </Link>
+      {/* ── Indicadores del proyecto (informe: KPI TSE, TADR y RTO) ── */}
+      <section className="card">
+        <div className="card-cab"><div><h2>Indicadores del proyecto</h2><p className="muted">Metas del informe</p></div></div>
+        <div className="grupo-kpi">
+          <TarjetaKpi etiqueta="TSE · Sincronización exitosa" valor={kpis?.tse.valor ?? null} sufijo="%"
+            formato={{ maximumFractionDigits: 1 }} ayuda={kpis?.tse.ayuda || 'Meta ≥ 95%'}>
+            <MiniLinea valores={valores(graficos?.tse, 'tse')} color="var(--ok)" etiqueta="Sincronización exitosa por día" />
+          </TarjetaKpi>
+          <TarjetaKpi etiqueta="TADR · Detección de reincidencias" valor={kpis?.tadr.valor ?? null} sufijo="%"
+            formato={{ maximumFractionDigits: 1 }} ayuda={kpis?.tadr.ayuda || 'Meta 100%'}>
+            <MiniLinea valores={valores(graficos?.tadr, 'tadr')} etiqueta="Detección de reincidencias por mes" />
+          </TarjetaKpi>
+          <TarjetaKpi etiqueta="RTO · Tiempo por justificativo" valor={kpis?.rto.valor ?? null} sufijo=" s"
+            formato={{ maximumFractionDigits: 2 }} ayuda={kpis?.rto.ayuda || 'Meta < 10 s'}>
+            <MiniLinea valores={valores(graficos?.rto, 'rto')} color="var(--graf-2)" etiqueta="Tiempo promedio por justificativo, por mes" />
+          </TarjetaKpi>
+        </div>
+      </section>
 
-      <div className="charts">
-        <section className="card"><h2>Estado de inasistencias</h2><p className="muted" style={{ marginBottom: 8 }}>Hoy</p><DonutChart data={datosDashboard?.inasistencias || []} /></section>
-        <section className="card"><h2>Atrasos por día</h2><p className="muted" style={{ marginBottom: 8 }}>Semana actual</p><BarsChart data={datosDashboard?.atrasos || []} /></section>
-        <section className="card"><h2>Sincronización diaria</h2><p className="muted" style={{ marginBottom: 8 }}>% de ejecuciones sin errores</p><BarsChart data={datosDashboard?.sincronizaciones || []} dataKey="tse" color="ok" /></section>
-      </div>
+      <CitarApoderado solicitud={solicitudCita} onCerrar={() => setSolicitudCita(null)}
+        onCreado={() => setRecargaCasos((n) => n + 1)} />
     </div>
   );
 }

@@ -14,6 +14,7 @@ import {
   restaurarRespaldo,
   setConfigRespaldo,
 } from '../api.js';
+import Desplegable from './Desplegable.jsx';
 import { descargar } from '../descargas.js';
 import { fechaCorta, fechaLocal } from '../fechas.js';
 import { esPc } from '../portal.js';
@@ -51,12 +52,15 @@ function textoDia(fecha) {
 
 const textoCopia = (copia) => `${textoDia(copia.fecha)}${copia.hora ? ` ${copia.hora}` : ''}`;
 
-function textoRecuperada({ alertas, justificativos }) {
+// casos: { nuevos, omitidos } desde la versión 2 del respaldo (puede faltar)
+function textoRecuperada({ alertas, justificativos, casos }) {
   const notas = alertas.nuevas + alertas.actualizadas;
   const nuevos = justificativos.nuevos;
-  if (!notas && !nuevos) return 'Copia revisada: todo ya estaba al día, no hubo nada que recuperar.';
-  const mantenidos = alertas.omitidas + justificativos.omitidos;
-  return `Copia recuperada: ${plural(notas, 'nota', 'notas')} y ${plural(nuevos, 'justificativo', 'justificativos')}.`
+  const casosNuevos = casos?.nuevos || 0;
+  if (!notas && !nuevos && !casosNuevos) return 'Copia revisada: todo ya estaba al día, no hubo nada que recuperar.';
+  const mantenidos = alertas.omitidas + justificativos.omitidos + (casos?.omitidos || 0);
+  return `Copia recuperada: ${plural(notas, 'nota', 'notas')}, ${plural(nuevos, 'justificativo', 'justificativos')}`
+    + ` y ${plural(casosNuevos, 'caso', 'casos')}.`
     + (mantenidos ? ' Lo que ya estaba más nuevo se mantuvo.' : '');
 }
 
@@ -188,13 +192,9 @@ export default function CopiasSeguridad() {
         <div style={{ display: 'grid', gap: 10, marginTop: 14 }}>
           <div className="row">
             <label htmlFor="copia-frecuencia">Copia automática</label>
-            <select id="copia-frecuencia" className="input" style={{ width: 'auto' }} disabled={bloqueado}
-              value={config.intervaloMin}
-              onChange={(e) => cambiarConfig('frecuencia', { intervaloMin: Number(e.target.value) })}>
-              {config.intervalos.map((min) => (
-                <option key={min} value={min}>{ETIQUETA_INTERVALO[min] ?? `Cada ${min} minutos`}</option>
-              ))}
-            </select>
+            <Desplegable id="copia-frecuencia" disabled={bloqueado} valor={config.intervaloMin} etiqueta="Copia automática"
+              onChange={(min) => cambiarConfig('frecuencia', { intervaloMin: Number(min) })}
+              opciones={config.intervalos.map((min) => ({ valor: min, label: ETIQUETA_INTERVALO[min] ?? `Cada ${min} minutos` }))} />
           </div>
 
           <div className="row">

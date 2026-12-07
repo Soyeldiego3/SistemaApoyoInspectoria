@@ -5,8 +5,18 @@ import { formatearRut } from '../texto.js';
 
 // Hoja para imprimir la ficha completa del alumno (botón "Imprimir" de la ficha).
 // En pantalla está oculta; al imprimir se oculta el resto de la app (ver .ficha-impresion en index.css).
-// Va directo en <body> para quedar fuera del layout de la app.
-export default function FichaImpresion({ alumno, resumen, inasistencias = [], atrasos = [] }) {
+// Va directo en <body> para quedar fuera del layout de la app. El contenido (ContenidoFicha) es el
+// mismo que muestra la vista previa de impresión, así lo que se ve es lo que se imprime.
+export default function FichaImpresion(props) {
+  if (!props.alumno) return null;
+  return createPortal(
+    <div className="ficha-impresion"><ContenidoFicha {...props} /></div>,
+    document.body,
+  );
+}
+
+// Contenido de la ficha (estilos en .hoja-ficha, index.css): encabezado, alumno, resumen y tablas
+export function ContenidoFicha({ alumno, resumen, inasistencias = [], atrasos = [] }) {
   if (!alumno) return null;
   const ahora = new Date();
   const emitida = `${ahora.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' })} a las ${ahora.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}`;
@@ -14,8 +24,8 @@ export default function FichaImpresion({ alumno, resumen, inasistencias = [], at
   const reincidente = (resumen?.atrasosSinJustificar ?? 0) >= 3;
   const estado = (r, justificadoTexto) => (r.justificado ? justificadoTexto : <b>Sin justificar</b>);
 
-  return createPortal(
-    <div className="ficha-impresion">
+  return (
+    <div className="hoja-ficha">
       <header>
         <p>Colegio De La Salle · Inspectoría</p>
         <h1>Ficha del alumno</h1>
@@ -83,7 +93,6 @@ export default function FichaImpresion({ alumno, resumen, inasistencias = [], at
       </section>
 
       <footer>Documento generado por el Sistema de Apoyo para Inspectoría</footer>
-    </div>,
-    document.body,
+    </div>
   );
 }

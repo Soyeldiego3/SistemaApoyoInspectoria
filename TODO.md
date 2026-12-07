@@ -2,17 +2,39 @@
 
 ## Pendiente
 
-- Poder mandar a imprimir los detalles del alumno directamente, ademas poder exportar como pdf.
+- Alerta temprana de asistencia: avisar cuando un alumno baja (o está por bajar) del 85 % de asistencia, mínimo para la promoción, antes de que sea tarde.
 
-- Mejorar la UI de Jusitificar. 
+- Bitácora del alumno: registrar en la ficha observaciones y entrevistas (fecha, quién, qué se conversó), además de los casos y citaciones.
 
+- Evidencia del justificativo (OCR): adjuntar al justificativo una foto o PDF de la licencia médica o del documento presentado.
 
+- Informe mensual: resumen del mes en PDF para la dirección (asistencia, atrasos, casos y citaciones).
+
+- Vista previa de PDF en "Exportar" no se ve (la de la carta de citación sí).
+
+- revisar que los alumnos citados existan en la base de datos
+
+- sincronizar año completo (metricas completas)
+
+- Quitar código sin uso: KpiCard.jsx y clases CSS antiguas (.inicio-*, .kpis.ficha, .alumnos-exportar).
+
+- imprimir ficha de citacion
+
+- Sincronizacion Asyncrona de datos con playwright.
 
 ## En progreso
 
 
 
 ## Completado
+
+- Pruebas automáticas (back con node:test, front con Vitest) y CI/CD con GitHub Actions: pruebas en cada push y PR a main; en cada merge a main se publica el instalador de Windows como release vX.Y.Z. `npm run pack/dist` corre las pruebas antes de compilar. La base de datos se crea sola y el instalador ya no lleva ninguna.
+
+- Acceso desde el teléfono por Cloudflare Tunnel (por defecto) con Red local como plan B, elegibles en Ajustes → Red y equipo. Login solo por QR de un solo uso; se apaga solo al cumplir el temporizador (4 h por defecto), a la hora de cierre (18:00 por defecto) o al cerrar la app, y siempre parte apagado.
+
+- Poder mandar a imprimir los detalles del alumno directamente, ademas poder exportar como pdf.
+
+- Mejorar la UI de Jusitificar. 
 
 - Pantalla de carga antes de abrir la app. como demora un poco en cargar agregar una pantalla de carga similar a discord antes de inciar el sitema real ?
 
@@ -96,6 +118,6 @@
 
 - modificar los campos de fecha personalizada para que muestren solo los meses disponibles? 
 
-- Reemplazar o agregar la alterativa para el host local de smartphone, usar vercel o railway para hostear temporalmente los datos necesarios en la nube y asi tener acceso remoto desde otra red en caso de que la red institucional tenga restricciones en los usos de puertos. 
+
 
 - Al no tener usuario creado en la bd. mostar crear usuario primero al abrir el programa.

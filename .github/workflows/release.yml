@@ -1,0 +1,75 @@
+# CD: en cada merge a main, si las pruebas pasan, compila el instalador de Windows y lo publica
+# como un release nuevo en GitHub (vX.Y.Z), con notas generadas a partir de los pull requests.
+# La versión sale de desktop/scripts/version-release.js (último tag + 1, o la de
+# desktop/package.json si alguien la subió a mano). No se hacen commits a main.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    # Cambios solo de documentación no generan una versión nueva
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch: # también se puede lanzar a mano desde la pestaña Actions
+
+permissions:
+  contents: write
+
+# Dos merges seguidos: el segundo espera al primero (no se cancela) para no repetir el número
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  pruebas:
+    name: Pruebas
+    uses: ./.github/workflows/ci.yml
+
+  windows:
+    name: Instalador Windows
+    needs: pruebas
+    runs-on: windows-latest
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # para ver los tags anteriores
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            inspectoria-back/package-lock.json
+            inspectoria-front/package-lock.json
+            desktop/package-lock.json
+
+      - name: Calcular versión
+        id: version
+        shell: bash
+        working-directory: desktop
+        run: echo "numero=$(node scripts/version-release.js --aplicar)" >> "$GITHUB_OUTPUT"
+
+      - name: Instalar dependencias
+        shell: bash
+        run: |
+          npm ci --prefix inspectoria-back
+          npm ci --prefix inspectoria-front
+          npm ci --prefix desktop
+
+      # Incluye: pruebas, build del front, preparación del back (sin datos locales),
+      # cloudflared verificado y electron-builder
+      - name: Compilar instalador
+        working-directory: desktop
+        run: npm run dist:win -- --publish never
+
+      - name: Publicar release v${{ steps.version.outputs.numero }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.numero }}
+          name: Apoyo Inspectoría v${{ steps.version.outputs.numero }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          files: desktop/release/*.exe
+          fail_on_unmatched_files: true

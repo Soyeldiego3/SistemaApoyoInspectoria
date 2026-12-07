@@ -105,6 +105,11 @@ export function getAlumnos({ desde, hasta } = {}, options = {}) {
   return request(`/asistencia/alumnos${p.toString() ? `?${p}` : ''}`, { signal: options.signal });
 }
 
+// Feriados nacionales de Chile entre dos fechas (los calcula el back) → { feriados: [{ fecha, nombre }] }
+export function getFeriados({ desde, hasta }) {
+  return request(`/feriados?${new URLSearchParams({ desde, hasta })}`);
+}
+
 export function getDashboard() {
   return request('/dashboard');
 }
@@ -159,6 +164,7 @@ export function getAlumno(rut) {
   return request(`/asistencia/alumnos/${encodeURIComponent(rut)}`);
 }
 
+// datos: { tipo, rangos: [{ desde, hasta }], duracionMs, aplicaA } (o desde/hasta: un solo rango)
 export function crearJustificativo(rut, datos) {
   return request(`/asistencia/alumnos/${encodeURIComponent(rut)}/justificativos`, {
     method: 'POST',
@@ -192,9 +198,20 @@ export async function exportarDocumento(params) {
   return { blob: await response.blob(), nombre, advertencias };
 }
 
-// Importa un Master de registro. Sin curso, el backend lo detecta desde el archivo.
-export function importarRegistro(archivo, curso) {
-  const query = curso ? `?${new URLSearchParams({ curso })}` : '';
+// Vista previa de un Excel o ZIP de la exportación (mismos parámetros que exportarDocumento + archivo
+// = n° de Excel dentro del ZIP) → { nombreArchivo, advertencias, archivos?, archivo, hojas, totalHojas }
+export function getVistaExportar(params) {
+  const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null));
+  return request(`/exportar/vista?${query}`);
+}
+
+// Importa un Master de registro o una Asistencia mensual. Sin curso, el backend lo detecta desde el archivo.
+// simular: true → revisión sin guardar nada (mismo resumen + simulado: true y las hojas del archivo).
+export function importarRegistro(archivo, curso, { simular = false } = {}) {
+  const p = new URLSearchParams();
+  if (curso) p.set('curso', curso);
+  if (simular) p.set('simular', '1');
+  const query = p.toString() ? `?${p}` : '';
   return request(`/registro/importar${query}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream' },
@@ -255,6 +272,67 @@ export function setConfigRespaldo(cambios) {
 // Abre el diálogo de carpeta de la app de escritorio → configuración (con `cancelado: true` si se cerró)
 export function elegirCarpetaRespaldo() {
   return request('/respaldo/elegir-carpeta', { method: 'POST' });
+}
+
+// ---------- Casos y citaciones (Fase 4) ----------
+// estado: 'abiertos' | 'cerrado' | vacío (todos); rut: los casos de un alumno
+export function getCasos(params = {}) {
+  const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v));
+  return request(`/casos${query.toString() ? `?${query}` : ''}`);
+}
+
+// { desde, hasta, citaciones: [...], vencidas: [...] } (por defecto, de hoy a 14 días)
+export function getAgendaCasos({ desde, hasta } = {}) {
+  const p = new URLSearchParams();
+  if (desde) p.set('desde', desde);
+  if (hasta) p.set('hasta', hasta);
+  return request(`/casos/agenda${p.toString() ? `?${p}` : ''}`);
+}
+
+export function getCaso(id) {
+  return request(`/casos/${encodeURIComponent(id)}`);
+}
+
+// { rut, motivo, descripcion?, clave_alerta? } → { caso }
+export function crearCaso(datos) {
+  return request('/casos', { method: 'POST', body: JSON.stringify(datos) });
+}
+
+// { descripcion? } | { estado: 'cerrado', cierre? } | { estado: 'abierto' } → { caso }
+export function actualizarCaso(id, datos) {
+  return request(`/casos/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(datos) });
+}
+
+// { fecha, hora, lugar? } → { idCitacion, caso }. Si el caso nació de una alerta, la alerta queda
+// como "Apoderado citado": se avisa al menú para actualizar el contador de alertas.
+export async function crearCitacion(idCaso, datos) {
+  const respuesta = await request(`/casos/${encodeURIComponent(idCaso)}/citaciones`, {
+    method: 'POST',
+    body: JSON.stringify(datos),
+  });
+  window.dispatchEvent(new Event('alertas-actualizadas'));
+  return respuesta;
+}
+
+// { estado: 'realizada' | 'no_asistio' | 'cancelada', acuerdos?, compromiso?, revisar_el? } → { caso }
+export function actualizarCitacion(idCitacion, datos) {
+  return request(`/casos/citaciones/${encodeURIComponent(idCitacion)}`, { method: 'PUT', body: JSON.stringify(datos) });
+}
+
+// Contenido de la carta de citación → { contenido } (párrafos con tramos en negrita; ver
+// services/carta_citacion.js del back). Con él se muestra, imprime, copia y arma el correo.
+export function getContenidoCarta(idCitacion) {
+  return request(`/casos/citaciones/${encodeURIComponent(idCitacion)}/contenido`);
+}
+
+// Ficha del alumno en PDF → { blob, nombre } (botón "PDF" de la vista previa de impresión)
+export function getFichaPdf(rut) {
+  return descargarArchivo(`/asistencia/alumnos/${encodeURIComponent(rut)}/ficha.pdf`, 'Ficha del alumno.pdf');
+}
+
+// Carta de citación en PDF → { blob, nombre } (botón "PDF" de la vista previa)
+export function getCartaCitacion(idCitacion) {
+  return descargarArchivo(`/casos/citaciones/${encodeURIComponent(idCitacion)}/carta`, 'Citación.pdf');
 }
 
 export function listarRespaldosAutomaticos() {
@@ -357,10 +435,11 @@ export function getRedInfo() {
   return request('/red/info');
 }
 
-export function setRedEnabled(habilitada) {
+// Acceso desde el teléfono: { activo?, modo?: 'tunel'|'lan', duracionHoras?, horaCierre?: 'HH:MM' }
+export function setRedConfig(cambios) {
   return request('/red/config', {
     method: 'PUT',
-    body: JSON.stringify({ habilitada }),
+    body: JSON.stringify(cambios),
   });
 }
 

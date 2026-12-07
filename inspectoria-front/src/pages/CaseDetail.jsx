@@ -1,0 +1,236 @@
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import {
+  CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, FileText, Lock, RotateCcw, UserRound,
+} from 'lucide-react';
+import CitacionSheet from '../components/CitacionSheet.jsx';
+import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
+import MenuAcciones from '../components/MenuAcciones.jsx';
+import { EmptyState } from '../components/Skeleton.jsx';
+import VistaCarta from '../components/CartaCitacion.jsx';
+import { actualizarCaso, getCaso } from '../api.js';
+import { useAvisos } from '../avisos.jsx';
+import {
+  ESTADOS_CASO, ESTADOS_CITACION, etiquetaMotivo, fechaDeIso, fechaHora, textoReincide, useVistaCarta,
+} from '../casos.js';
+import { fechaCorta } from '../fechas.js';
+import { formatearRut } from '../texto.js';
+
+// Detalle de un caso (Fase 4): resumen, aviso si reincide, cierre con comentario y la línea de
+// tiempo (caso abierto → citaciones con su carta y resultado → cierre).
+export default function CaseDetail() {
+  const { id } = useParams();
+  const location = useLocation();
+  const avisar = useAvisos();
+  const [caso, setCaso] = useState(null);
+  const [error, setError] = useState('');
+  // Panel de citación: { modo: 'nueva' } | { modo: 'resultado', citacion }
+  const [panel, setPanel] = useState(null);
+  const [cerrando, setCerrando] = useState(false);
+  const [comentario, setComentario] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const carta = useVistaCarta();
+
+  useEffect(() => {
+    let activo = true;
+    setCaso(null);
+    setError('');
+    getCaso(id)
+      .then((respuesta) => { if (activo) setCaso(respuesta.caso); })
+      .catch((e) => { if (activo) setError(e.message || 'No se pudo cargar el caso.'); });
+    return () => { activo = false; };
+  }, [id]);
+
+  const volver = { to: location.state?.returnTo || '/casos', label: location.state?.returnLabel || 'Casos' };
+  const nombre = caso ? `${caso.nombres} ${caso.apellidos}` : 'Caso';
+  const cerrado = caso?.estado === 'cerrado';
+  const estado = caso && ESTADOS_CASO[caso.estado];
+  // La ficha vuelve a este caso (y el menú sigue resaltando "Casos")
+  const ficha = caso && {
+    to: `/alumnos/${encodeURIComponent(caso.rut)}`,
+    state: { returnTo: `/casos/${caso.id_caso}`, returnLabel: 'Caso' },
+  };
+
+  const cambiarEstado = async (nuevo) => {
+    setGuardando(true);
+    setError('');
+    try {
+      const respuesta = await actualizarCaso(caso.id_caso, nuevo === 'cerrado' ? { estado: nuevo, cierre: comentario } : { estado: nuevo });
+      setCaso(respuesta.caso);
+      setCerrando(false);
+      setComentario('');
+      avisar({ tipo: 'ok', texto: nuevo === 'cerrado' ? 'Caso cerrado.' : 'Caso reabierto.' });
+    } catch (e) {
+      setError(e.message || 'No se pudo guardar el caso.');
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const citacionGuardada = ({ caso: actualizado, idCitacion }) => {
+    const modo = panel?.modo;
+    setPanel(null);
+    setCaso(actualizado);
+    avisar(modo === 'nueva'
+      ? { tipo: 'ok', texto: 'Apoderado citado.', accion: { label: 'Ver carta', onClick: () => carta.abrir(idCitacion) } }
+      : { tipo: 'ok', texto: `Resultado guardado. El caso quedó "${ESTADOS_CASO[actualizado.estado]?.label || actualizado.estado}".` });
+  };
+
+  return (
+    <>
+      {/* Migas: "Casos › Nombre"; el primer tramo vuelve a donde se estaba */}
+      <nav className="migas" aria-label="Ruta de navegación">
+        <Link to={volver.to}><ChevronLeft size={16} aria-hidden="true" />{volver.label}</Link>
+        <ChevronRight size={14} className="migas-separador" aria-hidden="true" />
+        <span aria-current="page">{nombre}</span>
+      </nav>
+      <EncabezadoPagina titulo={nombre}
+        subtitulo={caso ? `${caso.curso || 'Sin curso'} · ${formatearRut(caso.rut)} · Caso N° ${caso.id_caso}` : undefined}
+        acciones={caso && (
+          <>
+            {!cerrado && !caso.proximaCitacion && (
+              <button type="button" className="btn" onClick={() => setPanel({ modo: 'nueva' })}>
+                <CalendarPlus size={16} aria-hidden="true" /> Nueva citación
+              </button>
+            )}
+            <Link className="btn ghost" {...ficha}><UserRound size={16} aria-hidden="true" /> Ver ficha</Link>
+            <MenuAcciones etiqueta="Más acciones del caso" opciones={[
+              !cerrado && { id: 'cerrar', label: 'Cerrar caso', Icono: Lock, onClick: () => setCerrando(true) },
+              cerrado && { id: 'reabrir', label: guardando ? 'Reabriendo…' : 'Reabrir caso', Icono: RotateCcw, disabled: guardando, onClick: () => cambiarEstado('abierto') },
+            ]} />
+          </>
+        )} />
+      {error && <p className="msg error" role="alert">{error}</p>}
+      {!caso && !error && <EmptyState texto="Cargando el caso…" filas={2} />}
+
+      {caso && (
+        <>
+          {caso.reincide && !cerrado && (
+            <div className="msg aviso" role="status">
+              <p>
+                <b>Reincide:</b> {textoReincide(caso.reincide)} del {fechaCorta(caso.ultimaReunion.fecha)}, según los datos sincronizados.
+              </p>
+              {!caso.proximaCitacion && (
+                <button type="button" className="btn" onClick={() => setPanel({ modo: 'nueva' })}>Nueva citación</button>
+              )}
+            </div>
+          )}
+
+          {cerrando && (
+            <section className="card form" aria-label="Cerrar caso">
+              <h2>Cerrar caso</h2>
+              <div className="field">
+                <label htmlFor="caso-cierre">Comentario de cierre (opcional)</label>
+                <textarea id="caso-cierre" className="input" rows={3} maxLength={1000} value={comentario} autoFocus
+                  onChange={(e) => setComentario(e.target.value)} placeholder="Ej.: la asistencia mejoró después del compromiso" />
+              </div>
+              {caso.proximaCitacion && (
+                <p className="muted">
+                  La citación del {fechaHora(caso.proximaCitacion)} sigue agendada. Si ya no se hará, regístrala como cancelada.
+                </p>
+              )}
+              <div className="row">
+                <button type="button" className="btn" disabled={guardando} onClick={() => cambiarEstado('cerrado')}>
+                  {guardando ? 'Guardando…' : 'Cerrar caso'}
+                </button>
+                <button type="button" className="btn ghost" disabled={guardando} onClick={() => setCerrando(false)}>Cancelar</button>
+              </div>
+            </section>
+          )}
+
+          {/* Resumen */}
+          <section className="card">
+            <div className="caso-resumen">
+              <div className="caso-dato">
+                <span className="etiqueta">Estado</span>
+                <span className="tags start">
+                  <span className={`tag ${estado?.clase || ''}`}>{estado?.label || caso.estado}</span>
+                  {caso.reincide && !cerrado && <span className="tag bad">Reincide</span>}
+                </span>
+              </div>
+              <div className="caso-dato">
+                <span className="etiqueta">Motivo</span>
+                <b>{etiquetaMotivo(caso.motivo)}</b>
+              </div>
+              <div className="caso-dato">
+                <span className="etiqueta">Abierto el</span>
+                <b>{fechaDeIso(caso.creado_en)}</b>
+                {caso.creado_por && <span className="muted">por {caso.creado_por}</span>}
+              </div>
+              <div className="caso-dato">
+                <span className="etiqueta">Próxima citación</span>
+                <b>{caso.proximaCitacion ? fechaHora(caso.proximaCitacion) : '—'}</b>
+                {caso.proximaCitacion?.lugar && <span className="muted">{caso.proximaCitacion.lugar}</span>}
+              </div>
+              {(caso.descripcion || caso.clave_alerta) && (
+                <div className="caso-dato caso-descripcion">
+                  <span className="etiqueta">Descripción</span>
+                  {caso.descripcion && <p>{caso.descripcion}</p>}
+                  {caso.clave_alerta && <span className="muted">Abierto desde una alerta de Auditoría.</span>}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Línea de tiempo */}
+          <section className="card">
+            <div className="card-cab"><h2>Historial</h2></div>
+            <ol className="linea-tiempo">
+              <li>
+                <div className="linea-tiempo-cab">
+                  <b>Caso abierto</b>
+                  <span className="muted">{fechaDeIso(caso.creado_en)}{caso.creado_por ? ` · ${caso.creado_por}` : ''}</span>
+                </div>
+                <p className="muted">Motivo: {etiquetaMotivo(caso.motivo)}</p>
+              </li>
+              {caso.citaciones.map((cit) => {
+                const estadoCit = ESTADOS_CITACION[cit.estado];
+                return (
+                  <li key={cit.id_citacion} className={estadoCit?.clase || undefined}>
+                    <div className="linea-tiempo-cab">
+                      <b>Citación {fechaHora(cit)}</b>
+                      <span className={`tag ${estadoCit?.clase || ''}`}>{estadoCit?.label || cit.estado}</span>
+                    </div>
+                    {cit.lugar && <p className="muted">{cit.lugar}</p>}
+                    {cit.estado === 'realizada' && (
+                      <>
+                        {cit.acuerdos && <p>{cit.acuerdos}</p>}
+                        <p className="muted">
+                          {cit.compromiso ? 'Firmó compromiso' : 'Sin compromiso firmado'}
+                          {cit.revisar_el ? ` · Revisar el ${fechaCorta(cit.revisar_el)}` : ''}
+                        </p>
+                      </>
+                    )}
+                    <div className="linea-tiempo-acciones">
+                      {cit.estado !== 'cancelada' && (
+                        <button type="button" className="linkbtn" onClick={() => carta.abrir(cit.id_citacion)}>
+                          <FileText size={15} aria-hidden="true" /> Ver carta
+                        </button>
+                      )}
+                      <button type="button" className="linkbtn" onClick={() => setPanel({ modo: 'resultado', citacion: cit })}>
+                        <ClipboardCheck size={15} aria-hidden="true" /> {cit.estado === 'agendada' ? 'Registrar resultado' : 'Cambiar resultado'}
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+              {cerrado && (
+                <li className="cerrado">
+                  <div className="linea-tiempo-cab">
+                    <b>Caso cerrado</b>
+                    <span className="muted">{fechaDeIso(caso.cerrado_en)}</span>
+                  </div>
+                  {caso.cierre && <p>{caso.cierre}</p>}
+                </li>
+              )}
+            </ol>
+          </section>
+        </>
+      )}
+
+      <CitacionSheet abierto={Boolean(panel)} onCerrar={() => setPanel(null)} modo={panel?.modo}
+        idCaso={caso?.id_caso} citacion={panel?.citacion} alumno={nombre} onGuardado={citacionGuardada} />
+      <VistaCarta carta={carta} />
+    </>
+  );
+}

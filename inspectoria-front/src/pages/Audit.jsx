@@ -1,8 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronRight, Download, RefreshCw, Search } from 'lucide-react';
+import {
+  CalendarPlus, ChevronRight, Download, LayoutList, RefreshCw, Search,
+} from 'lucide-react';
+import CitarApoderado from '../components/CitarApoderado.jsx';
 import Contador from '../components/Contador.jsx';
+import Desplegable from '../components/Desplegable.jsx';
+import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
+import MenuAcciones from '../components/MenuAcciones.jsx';
 import PorClase from '../components/PorClase.jsx';
+import Subsecciones from '../components/Subsecciones.jsx';
 import Segmented from '../components/Segmented.jsx';
 import { EmptyState } from '../components/Skeleton.jsx';
 import {
@@ -14,6 +21,7 @@ import {
   getAuditoriaPrioridad,
   getCursos,
 } from '../api.js';
+import { useAvisos } from '../avisos.jsx';
 import { descargar } from '../descargas.js';
 import { diaSemana, fechaCorta, fechaLocal, tituloMes } from '../fechas.js';
 import { PERIODO_AVISO, memoriaAuditar } from '../filtrosAuditar.js';
@@ -30,6 +38,9 @@ const TABS = [
   // Asistencia por bloque horario de un día (components/PorClase.jsx)
   { id: 'clase', label: 'Por clase' },
 ];
+
+// Listas { id, label } → opciones del Desplegable { valor, label }
+const aOpciones = (lista) => lista.map(({ id, label }) => ({ valor: id, label }));
 
 const TIPOS = [
   { id: 'ambos', label: 'Faltas y atrasos' },
@@ -125,18 +136,6 @@ function mostrarRango(datos) {
   return `Mostrando del ${fechaCorta(datos.rango.desde)} al ${fechaCorta(datos.rango.hasta)}`;
 }
 
-function haceCuanto(fechaIso) {
-  if (!fechaIso) return null;
-  const diferencia = Date.now() - new Date(fechaIso).getTime();
-  if (!Number.isFinite(diferencia) || diferencia < 0) return 'recién';
-  const minutos = Math.floor(diferencia / 60000);
-  if (minutos < 1) return 'hace menos de 1 minuto';
-  if (minutos < 60) return `hace ${plural(minutos, 'minuto')}`;
-  const horas = Math.floor(minutos / 60);
-  if (horas < 24) return `hace ${plural(horas, 'hora')}`;
-  return `hace ${plural(Math.floor(horas / 24), 'día')}`;
-}
-
 const NIVELES = {
   alta: { label: 'Prioridad alta', clase: 'bad' },
   media: { label: 'Prioridad media', clase: 'warn' },
@@ -216,8 +215,10 @@ function senales(alumno, criterios) {
   return lista;
 }
 
-// Atajo al respaldo de Ajustes: descarga las notas de alertas (y los justificativos aprobados)
-function RespaldarNotas() {
+// Atajo al respaldo de Ajustes: descarga las notas de alertas (y los justificativos aprobados).
+// Se usa desde el menú ⋮ del encabezado. estado: '' | 'Respaldando…' | mensaje de error.
+function useRespaldarNotas() {
+  const avisar = useAvisos();
   const [estado, setEstado] = useState('');
   const respaldar = async () => {
     setEstado('Respaldando…');
@@ -225,16 +226,12 @@ function RespaldarNotas() {
       const { blob, nombre } = await descargarRespaldo();
       descargar(blob, nombre);
       setEstado('');
+      avisar({ tipo: 'ok', texto: 'Respaldo de las notas de alertas descargado.' });
     } catch (error) {
       setEstado(error.message || 'No se pudo respaldar');
     }
   };
-  return (
-    <button className="linkbtn" type="button" disabled={estado === 'Respaldando…'} onClick={respaldar}
-      title="Descarga un respaldo de las notas y estados de las alertas">
-      <Download size={14} /> {estado || 'Respaldar notas'}
-    </button>
-  );
+  return { estado, respaldando: estado === 'Respaldando…', respaldar };
 }
 
 const coincideAlumno = (q, a) => coincide(q, a.rut, a.nombres, a.apellidos, a.curso);
@@ -282,7 +279,9 @@ function Prioridad({ datos, tipo, rutaRetorno, q, nivel, setNivel, hayFiltros, o
       <p className="muted audit-nota">
         Primero los alumnos que más conviene citar: baja asistencia del año, faltas seguidas o atrasos sin justificar.
       </p>
-      <Segmented valor={nivel} onChange={setNivel} opciones={opciones} />
+      <div className="audit-herramientas">
+        <Segmented valor={nivel} onChange={setNivel} opciones={opciones} />
+      </div>
       <Contador cantidad={visibles.length} singular="alumno" hayFiltros={hayFiltros} onLimpiar={onLimpiar} />
       {!visibles.length && (
         <p className="muted">
@@ -295,7 +294,7 @@ function Prioridad({ datos, tipo, rutaRetorno, q, nivel, setNivel, hayFiltros, o
           const chips = senales(alumno, criterios);
           return (
             <Link key={alumno.rut} to={`/alumnos/${encodeURIComponent(alumno.rut)}${vista}`}
-              state={{ returnTo: rutaRetorno, returnLabel: 'Auditoría' }} className="item alumno">
+              state={{ returnTo: rutaRetorno, returnLabel: 'Auditoría', cola: visibles.map((a) => a.rut) }} className="item alumno">
               <div>
                 <b>{alumno.nombres} {alumno.apellidos}</b>
                 <span className="muted audit-meta">{alumno.curso} · {formatearRut(alumno.rut)}</span>
@@ -387,7 +386,8 @@ const ESTADOS_ALERTA = {
 
 const MAX_FECHAS = 8;
 
-function TarjetaAlerta({ alerta, rutaRetorno, onCambio, onVerPorClase }) {
+function TarjetaAlerta({ alerta, rutaRetorno, onCambio, onVerPorClase, onAbrirCaso, cola }) {
+  const avisar = useAvisos();
   const [nota, setNota] = useState(alerta.gestion?.nota || '');
   const [editandoNota, setEditandoNota] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -398,7 +398,7 @@ function TarjetaAlerta({ alerta, rutaRetorno, onCambio, onVerPorClase }) {
   // Ficha en Inasistencias con todas las faltas: la evidencia puede incluir justificadas (licencias)
   const ficha = {
     to: `/alumnos/${encodeURIComponent(alerta.rut)}?vista=inasistencias&ver=todas`,
-    state: { returnTo: rutaRetorno, returnLabel: 'Auditoría' },
+    state: { returnTo: rutaRetorno, returnLabel: 'Auditoría', cola },
   };
 
   const gestionar = async (nuevoEstado) => {
@@ -409,6 +409,12 @@ function TarjetaAlerta({ alerta, rutaRetorno, onCambio, onVerPorClase }) {
       setEditandoNota(false);
       if (!nuevoEstado) setNota('');
       onCambio(alerta.clave, respuesta.gestion);
+      const nombre = `${alerta.nombres} ${alerta.apellidos}`;
+      avisar({
+        tipo: 'ok',
+        texto: nuevoEstado ? `${nombre}: alerta marcada como "${ESTADOS_ALERTA[nuevoEstado]?.label || nuevoEstado}".`
+          : `${nombre}: la alerta volvió a pendientes.`,
+      });
     } catch (e) {
       setError(e.message || 'No se pudo guardar.');
     } finally {
@@ -458,17 +464,18 @@ function TarjetaAlerta({ alerta, rutaRetorno, onCambio, onVerPorClase }) {
       )}
       {error && <p className="muted" role="alert" style={{ color: 'var(--bad)' }}>{error}</p>}
       <div className="alerta-acciones">
-        {/* Lista desplegable: ocupa poco espacio en pantallas medianas y pequeñas */}
-        <select className="input alerta-gestion" disabled={guardando} aria-label="Gestionar alerta"
-          value={alerta.estado === 'nueva' ? '' : alerta.estado}
-          onChange={(e) => gestionar(e.target.value === 'reabrir' ? null : e.target.value)}>
-          {alerta.estado === 'nueva'
-            ? <option value="" disabled>{guardando ? 'Guardando…' : 'Marcar como…'}</option>
-            : <option value="reabrir">Volver a pendiente</option>}
-          <option value="citado">Apoderado citado</option>
-          <option value="revisada">Revisada</option>
-          <option value="descartada">Descartada</option>
-        </select>
+        {/* Lista desplegable: ocupa poco espacio en pantallas medianas y pequeñas.
+            Una alerta nueva muestra "Marcar como…"; una atendida, su estado y la opción de reabrir. */}
+        <Desplegable className="alerta-gestion" disabled={guardando} etiqueta="Gestionar alerta"
+          valor={alerta.estado === 'nueva' ? '' : alerta.estado}
+          placeholder={guardando ? 'Guardando…' : 'Marcar como…'}
+          opciones={[
+            ...(alerta.estado === 'nueva' ? [] : [{ valor: 'reabrir', label: 'Volver a pendiente' }]),
+            { valor: 'citado', label: 'Apoderado citado' },
+            { valor: 'revisada', label: 'Revisada' },
+            { valor: 'descartada', label: 'Descartada' },
+          ]}
+          onChange={(v) => gestionar(v === 'reabrir' ? null : v)} />
         {editandoNota && alerta.estado !== 'nueva' && (
           <button className="linkbtn" type="button" disabled={guardando} onClick={() => gestionar(alerta.estado)}>Guardar nota</button>
         )}
@@ -477,19 +484,22 @@ function TarjetaAlerta({ alerta, rutaRetorno, onCambio, onVerPorClase }) {
             {gestion?.nota ? 'Editar nota' : 'Agregar nota'}
           </button>
         )}
-        <Link className="linkbtn" {...ficha}>Ver ficha</Link>
-        {alerta.tipo === 'falta_bloque' && (
-          <button className="linkbtn" type="button" onClick={() => onVerPorClase(alerta.curso, alerta.ultimaEvidencia)}>
-            Ver por clase
-          </button>
-        )}
+        {/* "Ver ficha" a la derecha; las acciones secundarias van en el menú ⋮ de la tarjeta */}
+        <Link className="linkbtn alerta-ficha" {...ficha}>Ver ficha</Link>
+        <MenuAcciones etiqueta="Más acciones de la alerta" opciones={[
+          // Abre un caso con el patrón como motivo; al citar, la alerta queda como "Apoderado citado"
+          { id: 'caso', label: 'Abrir caso y citar', Icono: CalendarPlus, onClick: () => onAbrirCaso(alerta) },
+          alerta.tipo === 'falta_bloque' && {
+            id: 'clase', label: 'Ver por clase', Icono: LayoutList, onClick: () => onVerPorClase(alerta.curso, alerta.ultimaEvidencia),
+          },
+        ]} />
       </div>
     </article>
   );
 }
 
 function Alertas({
-  datos, rutaRetorno, periodo, onUltimos30, onRangoCompleto, onCambio, onVerPorClase,
+  datos, rutaRetorno, periodo, onUltimos30, onRangoCompleto, onCambio, onVerPorClase, onAbrirCaso,
   q, tipoAlerta, setTipoAlerta, prioridadAlerta, setPrioridadAlerta, hayFiltros, onLimpiar,
 }) {
   const [filtro, setFiltroEstado] = useState(memoriaAuditar.filtroAlertas);
@@ -508,6 +518,8 @@ function Alertas({
   const visibles = filtradas.filter((a) => (filtro === 'todas' ? true
     : filtro === 'nuevas' ? a.estado === 'nueva' : a.estado !== 'nueva'));
   const conFiltros = Boolean(q.trim()) || tipoAlerta !== 'todos' || prioridadAlerta !== 'todas';
+  // Cola de la ficha: los alumnos de las alertas visibles, sin repetir (un alumno puede tener varias)
+  const cola = [...new Set(visibles.map((a) => a.rut))];
   return (
     <>
       {!datos.datosSuficientes && (
@@ -523,20 +535,21 @@ function Alertas({
           )}
         </div>
       )}
-      <div className="audit-filter-grid dos-columnas">
-        <select className="input" value={tipoAlerta} onChange={(e) => setTipoAlerta(e.target.value)} aria-label="Tipo de alerta">
-          <option value="todos">Todos los tipos de alerta</option>
-          {TIPOS_ALERTA.map((opcion) => <option key={opcion.id} value={opcion.id}>{opcion.label}</option>)}
-        </select>
-        <select className="input" value={prioridadAlerta} onChange={(e) => setPrioridadAlerta(e.target.value)} aria-label="Prioridad">
-          <option value="todas">Todas las prioridades</option>
-          <option value="alta">Prioridad alta</option>
-          <option value="media">Prioridad media</option>
-        </select>
+      {/* Una sola barra de herramientas: estado a la izquierda, tipo y prioridad a la derecha */}
+      <div className="audit-herramientas">
+        <Segmented valor={filtro} onChange={setFiltro} opciones={opciones} />
+        <div className="audit-filter-grid dos-columnas">
+          <Desplegable valor={tipoAlerta} onChange={setTipoAlerta} etiqueta="Tipo de alerta"
+            opciones={[{ valor: 'todos', label: 'Todos los tipos de alerta' }, ...aOpciones(TIPOS_ALERTA)]} />
+          <Desplegable valor={prioridadAlerta} onChange={setPrioridadAlerta} etiqueta="Prioridad"
+            opciones={[
+              { valor: 'todas', label: 'Todas las prioridades' },
+              { valor: 'alta', label: 'Prioridad alta' },
+              { valor: 'media', label: 'Prioridad media' },
+            ]} />
+        </div>
       </div>
-      <Segmented valor={filtro} onChange={setFiltro} opciones={opciones} />
-      <Contador cantidad={visibles.length} singular="alerta" hayFiltros={hayFiltros} onLimpiar={onLimpiar}
-        accion={<RespaldarNotas />} />
+      <Contador cantidad={visibles.length} singular="alerta" hayFiltros={hayFiltros} onLimpiar={onLimpiar} />
       {!visibles.length && (
         <p className="muted">
           {conFiltros ? 'Ninguna alerta coincide con los filtros.'
@@ -551,8 +564,8 @@ function Alertas({
             <summary>{tipoAlerta.label} ({delTipo.length})</summary>
             <div className="list">
               {delTipo.map((alerta) => (
-                <TarjetaAlerta key={`${alerta.clave}:${alerta.estado}`} alerta={alerta}
-                  rutaRetorno={rutaRetorno} onCambio={onCambio} onVerPorClase={onVerPorClase} />
+                <TarjetaAlerta key={`${alerta.clave}:${alerta.estado}`} alerta={alerta} cola={cola}
+                  rutaRetorno={rutaRetorno} onCambio={onCambio} onVerPorClase={onVerPorClase} onAbrirCaso={onAbrirCaso} />
               ))}
             </div>
           </details>
@@ -647,8 +660,20 @@ export default function Audit() {
   const [error, setError] = useState('');
   const [avisoRango, setAvisoRango] = useState('');
   const [recarga, setRecarga] = useState(0);
+  // "Respaldar notas de alertas" (menú ⋮ del encabezado)
+  const respaldo = useRespaldarNotas();
   // Último día con datos cuando hoy no tiene registros (se ofrece verlo con un botón)
   const [ultimoDia, setUltimoDia] = useState(null);
+  // "Abrir caso y citar" desde una alerta (components/CitarApoderado.jsx)
+  const [solicitudCita, setSolicitudCita] = useState(null);
+  const abrirCasoDesdeAlerta = (alerta) => setSolicitudCita({
+    alumno: { rut: alerta.rut, nombres: alerta.nombres, apellidos: alerta.apellidos, curso: alerta.curso },
+    inicial: {
+      motivo: 'patron',
+      descripcion: [alerta.titulo, alerta.detalle].filter(Boolean).join('. ').slice(0, 1000),
+      clave_alerta: alerta.clave,
+    },
+  });
 
   useEffect(() => {
     memoriaAuditar.filtros = { tab, tipo, curso, periodo, desde, hasta, q, diaClase, fechaClase };
@@ -905,7 +930,6 @@ export default function Audit() {
   const periodoAlumnos = PERIODOS_ALUMNOS.includes(periodo) ? { periodo }
     : { periodo: 'personalizado', ...rangoPeriodo(periodo, desde, hasta) };
   const tieneDatos = Boolean(estadoDatos?.ultimaFechaAsistencia || estadoDatos?.ultimaFechaAtrasos);
-  const ultimaTexto = haceCuanto(estadoDatos?.ultimaSincronizacionExitosa);
   const rangoActual = rangoPeriodo(periodo, desde, hasta);
   // Meses del selector; si el elegido (p. ej. al volver de una ficha) no está, se agrega
   const mesesSelector = [...new Set([
@@ -916,11 +940,20 @@ export default function Audit() {
 
   return (
     <>
-      <div className="audit-header">
-        <h2>Auditoría</h2>
-      </div>
-
-      <Segmented valor={tab} onChange={cambiarTab} opciones={TABS} />
+      {/* Encabezado con el menú ⋮ y las subsecciones. "Sincronizar" y la última sincronización
+          están en la sub-barra de toda la app (components/BarraSincronizacion.jsx). */}
+      <EncabezadoPagina titulo="Auditoría"
+        acciones={(
+          <MenuAcciones etiqueta="Más acciones de Auditoría" opciones={[
+            {
+              id: 'respaldar', label: respaldo.respaldando ? 'Respaldando…' : 'Respaldar notas de alertas',
+              Icono: Download, onClick: respaldo.respaldar, disabled: respaldo.respaldando,
+            },
+          ]} />
+        )}>
+        <Subsecciones opciones={TABS} valor={tab} onChange={cambiarTab} etiqueta="Secciones de Auditoría" />
+      </EncabezadoPagina>
+      {respaldo.estado && !respaldo.respaldando && <p className="msg error" role="alert">{respaldo.estado}</p>}
 
       {/* Siempre los mismos campos en el mismo lugar: los que no aplican a la pestaña se deshabilitan
           ("Comparar cursos" incluye a todos los cursos; las alertas cubren faltas y atrasos) */}
@@ -933,28 +966,20 @@ export default function Audit() {
         </div>
         {/* Orden fijo: Curso, Tipo, Período/Día */}
         <div className="audit-filter-grid">
-          <select className="input" value={tab === 'cursos' ? '' : curso} onChange={(e) => setCurso(e.target.value)}
-            disabled={tab === 'cursos'} aria-label="Curso">
-            <option value="">Todos los cursos</option>
-            {cursos.map((opcion) => <option key={opcion.curso} value={opcion.curso}>{opcion.curso}</option>)}
-          </select>
-          <select className="input" value={tab === 'alertas' ? 'ambos' : tipo} onChange={(e) => setTipo(e.target.value)}
-            disabled={tab === 'alertas'} aria-label="Tipo">
-            {TIPOS.map((opcion) => <option key={opcion.id} value={opcion.id}>{opcion.label}</option>)}
-          </select>
+          <Desplegable valor={tab === 'cursos' ? '' : curso} onChange={setCurso} disabled={tab === 'cursos'} etiqueta="Curso"
+            opciones={[{ valor: '', label: 'Todos los cursos' }, ...cursos.map((opcion) => ({ valor: opcion.curso, label: opcion.curso }))]} />
+          <Desplegable valor={tab === 'alertas' ? 'ambos' : tipo} onChange={setTipo} disabled={tab === 'alertas'} etiqueta="Tipo"
+            opciones={aOpciones(TIPOS)} />
           {tab === 'clase' ? (
-            <select className="input" value={diaClase} onChange={(e) => setDiaClase(e.target.value)} aria-label="Día">
-              {DIAS_CLASE
-                .filter((opcion) => opcion.id !== 'ultimo' || estadoDatos?.ultimaFechaClase || diaClase === 'ultimo')
-                .map((opcion) => <option key={opcion.id} value={opcion.id}>{opcion.label}</option>)}
-            </select>
+            <Desplegable valor={diaClase} onChange={setDiaClase} etiqueta="Día"
+              opciones={aOpciones(DIAS_CLASE
+                .filter((opcion) => opcion.id !== 'ultimo' || estadoDatos?.ultimaFechaClase || diaClase === 'ultimo'))} />
           ) : (
-            <select className="input" value={esPeriodoMes(periodo) ? OTRO_MES : periodo} aria-label="Período"
-              onChange={(e) => cambiarPeriodo(e.target.value === OTRO_MES
+            <Desplegable valor={esPeriodoMes(periodo) ? OTRO_MES : periodo} etiqueta="Período"
+              onChange={(v) => cambiarPeriodo(v === OTRO_MES
                 ? `${PREFIJO_MES}${mesesAntiguos(mesesSelector)[0]}` // el mes antiguo más reciente
-                : e.target.value)}>
-              {periodosDe(tab, mesesSelector).map((opcion) => <option key={opcion.id} value={opcion.id}>{opcion.label}</option>)}
-            </select>
+                : v)}
+              opciones={aOpciones(periodosDe(tab, mesesSelector))} />
           )}
         </div>
         {tab === 'clase' && diaClase === 'personalizado' && (
@@ -965,10 +990,9 @@ export default function Audit() {
         )}
         {esPeriodoMes(periodo) && tab !== 'clase' && tab !== 'alertas' && (
           <div className="audit-custom-dates un-campo">
-            <select className="input" value={periodo.slice(PREFIJO_MES.length)} aria-label="Mes"
-              onChange={(e) => cambiarPeriodo(`${PREFIJO_MES}${e.target.value}`)}>
-              {mesesAntiguos(mesesSelector).map((mes) => <option key={mes} value={mes}>{tituloMes(mes)}</option>)}
-            </select>
+            <Desplegable valor={periodo.slice(PREFIJO_MES.length)} etiqueta="Mes"
+              onChange={(mes) => cambiarPeriodo(`${PREFIJO_MES}${mes}`)}
+              opciones={mesesAntiguos(mesesSelector).map((mes) => ({ valor: mes, label: tituloMes(mes) }))} />
           </div>
         )}
         {periodo === 'personalizado' && tab !== 'clase' && (
@@ -979,7 +1003,6 @@ export default function Audit() {
         )}
       </section>
 
-      {ultimaTexto && <p className="muted audit-last-sync">Última sincronización: {ultimaTexto}</p>}
       {avisoRango && <p className="msg" role="status">{avisoRango}</p>}
       {tab !== 'clase' && ultimoDia && periodo === 'hoy' && !finDeSemana && (
         <div className="msg aviso" role="status">
@@ -1017,6 +1040,7 @@ export default function Audit() {
           {tab === 'alertas' ? (
             <Alertas key={reinicioAlertas} datos={datos} rutaRetorno={rutaRetorno} onCambio={actualizarAlerta}
               periodo={periodo} onUltimos30={() => cambiarPeriodo('30dias')} onVerPorClase={verPorClase}
+              onAbrirCaso={abrirCasoDesdeAlerta}
               onRangoCompleto={estadoDatos?.primeraFechaAsistencia ? usarRangoCompleto : null}
               q={q} tipoAlerta={tipoAlerta} setTipoAlerta={setTipoAlerta}
               prioridadAlerta={prioridadAlerta} setPrioridadAlerta={setPrioridadAlerta}
@@ -1034,6 +1058,10 @@ export default function Audit() {
         </>
       )}
       <p className="muted">Estas alertas son orientativas: no indican el motivo de las faltas.</p>
+
+      {/* Al abrir el caso se recargan las alertas: si se citó, la alerta queda como "Apoderado citado" */}
+      <CitarApoderado solicitud={solicitudCita} onCerrar={() => setSolicitudCita(null)}
+        onCreado={() => setRecarga((n) => n + 1)} />
     </>
   );
 }

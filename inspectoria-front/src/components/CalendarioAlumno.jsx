@@ -1,6 +1,7 @@
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
-import { DIAS, semanasDe } from './CalendarioInasistencias.jsx';
+import { DIAS, DiaFeriado, semanasDe } from './CalendarioInasistencias.jsx';
 import { fechaLocal, tituloMes } from '../fechas.js';
+import { useFeriados } from '../feriados.js';
 
 // '2026-05' → '2026-05-31'
 const finDeMes = (clave) => {
@@ -22,6 +23,8 @@ export default function CalendarioAlumno({
   vista, registros, fechasRegistradas = [], mes, onCambiarMes, seleccion, onElegir,
 }) {
   const meses = mesesConDatos(registros, fechasRegistradas);
+  // Feriados de los meses con datos (se marcan con su nombre; no cuentan en la asistencia)
+  const feriados = useFeriados(meses[0] ? `${meses[0]}-01` : '', meses.length ? finDeMes(meses.at(-1)) : '');
   if (!meses.length) return null;
   const actual = meses.includes(mes) ? mes : meses.at(-1);
   const indice = meses.indexOf(actual);
@@ -57,6 +60,9 @@ export default function CalendarioAlumno({
             <span>{numeroDia}</span>
           </div>
         );
+      }
+      if (feriados.has(iso)) {
+        return <DiaFeriado key={iso} numeroDia={numeroDia} etiqueta={etiqueta} nombre={feriados.get(iso)} claseHoy={claseHoy} />;
       }
       if (i % 7 >= 5) {
         return (
