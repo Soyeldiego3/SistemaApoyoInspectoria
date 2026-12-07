@@ -20,6 +20,12 @@
 
 - KPI de +3 inasistencias no esta funcionando correctamente. 
 
+- Linea de tiempo con las justificaciones realizadas en el año. casos, etc.
+
+- Mapa visual interactivo con burbujas que agrupe estudiantes y cursos. y cresca segun la cantidad de faltas e inasistencias acumuladas.
+
+- 
+
 
 ## En progreso
 
