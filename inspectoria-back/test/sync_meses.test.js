@@ -40,3 +40,12 @@ test('rango dentro del año sin advertencias', () => {
   assert.deepEqual(r.meses, [3, 4]);
   assert.deepEqual(r.advertencias, []);
 });
+
+// Fase 2 al iniciar (front: rangoRelleno): de marzo hasta dos meses atrás, solo lo que falta
+test('relleno del año: rango marzo..octubre con soloFaltantes omite los meses ya guardados', () => {
+  const conDatos = { prepare: () => ({ all: () => [{ mes: '2026-03' }, { mes: '2026-05' }, { mes: '2026-11' }] }) };
+  const plan = calcularMeses(conDatos, { desde: '2026-03-01', hasta: '2026-10-31', soloFaltantes: true }, el(2026, 11, 6));
+  assert.equal(plan.modo, 'rango');
+  assert.deepEqual(plan.meses, [3, 5, 6, 7, 8, 9]); // abril, junio..octubre
+  assert.deepEqual(plan.advertencias, []);
+});

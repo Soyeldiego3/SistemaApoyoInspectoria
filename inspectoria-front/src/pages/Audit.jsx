@@ -190,6 +190,7 @@ function Avisos({ datos, onDescargar, descargando }) {
       {datos.advertencias.map((aviso) => <p key={aviso}>{aviso}</p>)}
       {faltaAsistencia && onDescargar && (
         <button className="btn" type="button" disabled={descargando}
+          title="Descarga solo la asistencia de esos meses (sin atrasos ni asistencia por clase)"
           onClick={() => onDescargar(faltaAsistencia)}>
           <RefreshCw size={16} className={descargando ? 'audit-spin' : undefined} style={{ verticalAlign: -3, marginRight: 8 }} />
           {descargando
@@ -1023,7 +1024,8 @@ export default function Audit() {
         <section className="card" role="status">
           <h2>Aún no hay datos</h2>
           <p className="muted" style={{ margin: '8px 0 14px' }}>Descarga los datos del portal para empezar.</p>
-          <button className="btn" type="button" onClick={() => sincronizar()} disabled={sincronizando}>
+          <button className="btn" type="button" onClick={() => sincronizar()} disabled={sincronizando}
+            title="Sincronización completa: asistencia del mes anterior y el actual, atrasos y asistencia por clase de hoy, de todos los cursos">
             <RefreshCw size={16} style={{ verticalAlign: -3, marginRight: 8 }} />
             {sincronizando ? 'Sincronizando…' : 'Sincronizar ahora'}
           </button>

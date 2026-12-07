@@ -156,7 +156,7 @@ export default function PorClase({
 
   const botonTraer = (clase, texto) => (
     <button type="button" className={clase} onClick={() => traerDelPortal()}
-      disabled={extrayendo || !fecha} title="Trae del portal la asistencia por clase de todos los cursos de este día">
+      disabled={extrayendo || !fecha} title="Descarga solo la asistencia por clase (bloques) de todos los cursos de este día">
       <RefreshCw size={16} className={extrayendo ? 'audit-spin' : undefined} style={{ verticalAlign: -3, marginRight: 8 }} />
       {extrayendo ? 'Actualizando…' : texto}
     </button>
