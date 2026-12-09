@@ -291,8 +291,13 @@ async function cerrarPdf(doc, terminado) {
 
 const FECHAS_POR_PAGINA = 24;
 
-async function pdfAsistencia({ cursos, rango }) {
-  const { doc, terminado } = nuevoPdf();
+// Las tablas de cada PDF se arman aparte del dibujo: el PDF las dibuja (tablaPdf) y la vista
+// previa de la ventana Exportar las muestra en HTML (vistaPdf, más abajo). Así ambos tienen lo mismo.
+// Cada tabla: { titulo, subtitulo, columnas: [{ titulo, ancho, alinear? }], filas, colorCelda? }
+
+// Asistencia: por curso, en bloques de 24 fechas
+function tablasAsistencia({ cursos, rango }) {
+  const tablas = [];
   for (const c of cursos) {
     const bloques = [];
     for (let i = 0; i < c.fechas.length; i += FECHAS_POR_PAGINA) bloques.push(c.fechas.slice(i, i + FECHAS_POR_PAGINA));
@@ -307,7 +312,7 @@ async function pdfAsistencia({ cursos, rango }) {
         { titulo: '% Asist.', ancho: 40, alinear: 'center' },
       ];
       const parte = bloques.length > 1 ? ` (parte ${b + 1} de ${bloques.length})` : '';
-      tablaPdf(doc, {
+      tablas.push({
         titulo: `Asistencia ${c.curso}${parte}`,
         subtitulo: `Período: ${fechaCorta(rango.desde)} a ${fechaCorta(rango.hasta)} · P presente · A / F ausente · J ausencia justificada`,
         columnas,
@@ -325,14 +330,15 @@ async function pdfAsistencia({ cursos, rango }) {
       });
     });
   }
-  return cerrarPdf(doc, terminado);
+  return tablas;
 }
 
-async function pdfAtrasos({ cursos, rango }) {
-  const { doc, terminado } = nuevoPdf();
+// Atrasos: por curso, el detalle y un resumen por alumno
+function tablasAtrasos({ cursos, rango }) {
+  const tablas = [];
   for (const c of cursos) {
     const sub = `Período: ${fechaCorta(rango.desde)} a ${fechaCorta(rango.hasta)}`;
-    tablaPdf(doc, {
+    tablas.push({
       titulo: `Atrasos ${c.curso}`,
       subtitulo: `${sub} · ${c.atrasos.length} atrasos`,
       columnas: [
@@ -345,7 +351,7 @@ async function pdfAtrasos({ cursos, rango }) {
       filas: c.atrasos.map((t) => [fechaCorta(t.fecha), t.hora, t.nombre, t.rut, t.justificado ? 'Sí' : 'No']),
       colorCelda: (i, j) => (j === 4 && !c.atrasos[i].justificado ? '#F8D7DA' : null),
     });
-    tablaPdf(doc, {
+    tablas.push({
       titulo: `Atrasos ${c.curso} · resumen por alumno`,
       subtitulo: sub,
       columnas: [
@@ -357,8 +363,16 @@ async function pdfAtrasos({ cursos, rango }) {
       filas: c.resumen.map((r) => [r.nombre, r.rut, r.total, r.sinJustificar]),
     });
   }
+  return tablas;
+}
+
+async function pdfDeTablas(tablas) {
+  const { doc, terminado } = nuevoPdf();
+  for (const tabla of tablas) tablaPdf(doc, tabla);
   return cerrarPdf(doc, terminado);
 }
+const pdfAsistencia = (datos) => pdfDeTablas(tablasAsistencia(datos));
+const pdfAtrasos = (datos) => pdfDeTablas(tablasAtrasos(datos));
 
 // ---------- Master (todos los cursos → ZIP) ----------
 
@@ -418,14 +432,56 @@ async function exportarDocumento(db, { documento, curso, formato, desde, hasta }
     atrasos: { excel: excelAtrasos, pdf: pdfAtrasos },
   }[documento][formato];
   const buffer = await generar(datos);
-  const quien = curso || 'todos los cursos';
-  const periodo = `${fechaCorta(datos.rango.desde)} a ${fechaCorta(datos.rango.hasta)}`;
   return {
     buffer,
     advertencias: [],
     tipo: TIPOS[formato].mime,
-    nombreArchivo: `${DOCUMENTOS[documento]} ${quien} ${periodo}.${TIPOS[formato].ext}`,
+    nombreArchivo: nombreArchivo(documento, curso, datos.rango, formato),
   };
 }
 
-module.exports = { exportarDocumento, DOCUMENTOS };
+function nombreArchivo(documento, curso, rango, formato) {
+  const quien = curso || 'todos los cursos';
+  const periodo = `${fechaCorta(rango.desde)} a ${fechaCorta(rango.hasta)}`;
+  return `${DOCUMENTOS[documento]} ${quien} ${periodo}.${TIPOS[formato].ext}`;
+}
+
+// Vista previa del PDF (ventana Exportar): las mismas tablas del PDF como datos, para mostrarlas
+// en HTML sobre una hoja (como la ficha del alumno). Con límites, igual que la vista del Excel:
+// → { nombreArchivo, totalTablas, tablas: [{ titulo, subtitulo, columnas: [{ titulo, alinear }],
+//      filas: [[texto]], totalFilas, colores: [[fila, columna, color]] }] }
+const VISTA_MAX_TABLAS = 60;
+const VISTA_MAX_FILAS = 200;
+
+function vistaPdf(db, { documento, curso, desde, hasta }) {
+  if (documento !== 'asistencia' && documento !== 'atrasos') {
+    throw new ErrorRegistro(400, `${DOCUMENTOS[documento] || 'Ese documento'} no se exporta en PDF.`);
+  }
+  const opciones = { curso, desde, hasta };
+  const datos = documento === 'asistencia' ? datosAsistencia(db, opciones) : datosAtrasos(db, opciones);
+  const tablas = documento === 'asistencia' ? tablasAsistencia(datos) : tablasAtrasos(datos);
+  return {
+    nombreArchivo: nombreArchivo(documento, curso, datos.rango, 'pdf'),
+    totalTablas: tablas.length,
+    tablas: tablas.slice(0, VISTA_MAX_TABLAS).map((t) => {
+      const filas = t.filas.slice(0, VISTA_MAX_FILAS);
+      const colores = [];
+      if (t.colorCelda) {
+        filas.forEach((fila, i) => fila.forEach((_, j) => {
+          const color = t.colorCelda(i, j);
+          if (color) colores.push([i, j, color]);
+        }));
+      }
+      return {
+        titulo: t.titulo,
+        subtitulo: t.subtitulo,
+        columnas: t.columnas.map((c) => ({ titulo: c.titulo, alinear: c.alinear || 'left' })),
+        filas: filas.map((fila) => fila.map((valor) => String(valor ?? ''))),
+        totalFilas: t.filas.length,
+        colores,
+      };
+    }),
+  };
+}
+
+module.exports = { exportarDocumento, vistaPdf, DOCUMENTOS };

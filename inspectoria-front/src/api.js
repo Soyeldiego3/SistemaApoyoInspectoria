@@ -382,6 +382,19 @@ export function getFichaPdf(rut, { bitacora = false } = {}) {
     'Ficha del alumno.pdf');
 }
 
+// Informe mensual (botón "Informe mensual" de Gráficos). mes: 'YYYY-MM'; curso: vacío = todo el colegio.
+// Datos para la vista previa → { curso, mes, anterior } (ver services/informe_mensual.js del back)
+export function getDatosInformeMensual({ mes, curso }) {
+  const query = new URLSearchParams({ mes, ...(curso ? { curso } : {}) });
+  return request(`/graficos/informe-mensual/datos?${query}`);
+}
+
+// El mismo informe en PDF → { blob, nombre } (botón "PDF" de la vista previa)
+export function getInformeMensual({ mes, curso }) {
+  const query = new URLSearchParams({ mes, ...(curso ? { curso } : {}) });
+  return descargarArchivo(`/graficos/informe-mensual?${query}`, 'Informe mensual.pdf');
+}
+
 // ---------- Bitácora del alumno ----------
 // Línea de tiempo: entradas escritas + justificativos, documentos, casos y alertas → { linea }
 export function getBitacora(rut) {

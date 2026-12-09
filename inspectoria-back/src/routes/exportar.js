@@ -3,7 +3,7 @@
 const express = require('express');
 const db = require('../db/conexion');
 const { ErrorRegistro } = require('../services/registroMaster');
-const { exportarDocumento, DOCUMENTOS } = require('../services/exportar');
+const { exportarDocumento, vistaPdf, DOCUMENTOS } = require('../services/exportar');
 const { vistaDeArchivo } = require('../services/vista_previa');
 
 const router = express.Router();
@@ -52,12 +52,18 @@ router.get('/', async (req, res) => {
   }
 });
 
-// Vista previa (solo lectura) de un Excel o ZIP: genera el mismo archivo y lo devuelve como hojas
-// de texto. El PDF se previsualiza con GET / (el navegador lo muestra tal cual).
+// Vista previa (solo lectura). Excel o ZIP: genera el mismo archivo y lo devuelve como hojas de
+// texto. PDF: las mismas tablas del PDF como datos (el front las muestra sobre una hoja, como la ficha).
 router.get('/vista', async (req, res) => {
   const parametros = leerParametros(req.query);
   if (parametros.error) return res.status(400).json({ error: parametros.error });
-  if (parametros.formato !== 'excel') return res.status(400).json({ error: 'Esta vista previa es solo para Excel.' });
+  if (parametros.formato === 'pdf') {
+    try {
+      return res.json({ advertencias: [], ...vistaPdf(db, parametros) });
+    } catch (error) {
+      return responderError(res, error);
+    }
+  }
   const indice = /^\d{1,3}$/.test(String(req.query.archivo ?? '')) ? Number(req.query.archivo) : 0;
   try {
     const archivo = await exportarDocumento(db, parametros);

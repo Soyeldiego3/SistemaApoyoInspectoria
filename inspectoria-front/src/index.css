@@ -625,7 +625,7 @@ button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 
   @keyframes login-trazo { to { stroke-dashoffset: 0; } }
 }
 
-/* ---------- Ficha del alumno para imprimir (FichaImpresion.jsx) ---------- */
+/* ---------- Ficha del alumno para imprimir (FichaImpresion.jsx; también el informe mensual, InformeMensual.jsx) ---------- */
 /* .ficha-impresion: oculta en pantalla; al imprimir se oculta toda la app y queda solo la ficha.
    .hoja-ficha: el contenido, en blanco y negro; el mismo en papel y en la vista previa (.ficha-papel) */
 .ficha-impresion, .carta-impresion { display: none; }
@@ -1106,6 +1106,17 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 .ficha-papel { background: #fff; color: #000; width: 100%; max-width: 760px; margin: 0 auto; padding: 36px 40px;
   border-radius: 4px; box-shadow: 0 4px 24px rgba(0,0,0,.25); }
 @media (max-width: 599px) { .ficha-papel { padding: 20px 16px; } }
+/* Vista previa del PDF de Exportar (HojaPdf en ExportarImportarSheet.jsx): hoja horizontal, letra
+   chica y filas alternadas, como el PDF; las tablas anchas se desplazan dentro de la hoja */
+.ficha-papel.horizontal { max-width: 1080px; padding: 28px 30px; }
+.hoja-pdf { font-size: 8pt; }
+.hoja-pdf section + section { margin-top: 18px; padding-top: 12px; border-top: 1px dashed #ccc; }
+.hoja-pdf h3 { margin: 0 0 2px; }
+.hoja-pdf-sub { color: #555; font-size: 7.5pt; margin-bottom: 6px; }
+.hoja-pdf-tabla { overflow-x: auto; }
+.hoja-pdf th, .hoja-pdf td { border: 0; padding: 2px 4px; white-space: nowrap; }
+.hoja-pdf th { background: #e7eaf0; }
+.hoja-pdf tbody tr:nth-child(even) td { background: #f6f7f9; }
 
 /* Excel como tabla (HojasExcel.jsx): columnas A, B, C… y filas numeradas fijas al desplazarse */
 .hojas { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }

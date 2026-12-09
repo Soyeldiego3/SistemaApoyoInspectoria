@@ -49,7 +49,11 @@ app.use(helmet({
       fontSrc: ["'self'"],
       scriptSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
-      objectSrc: ["'none'"],
+      // Vista previa de PDF (VistaPreviaArchivo.jsx): el PDF se muestra en un <iframe> con una
+      // dirección blob: creada por la propia app. Sin frame-src se usaría default-src ('self'),
+      // que bloquea blob:. El visor de PDF del navegador funciona como plugin, de ahí object-src.
+      frameSrc: ["'self'", 'blob:'],
+      objectSrc: ["'self'", 'blob:'],
       baseUri: ["'self'"],
       frameAncestors: ["'none'"],
       // En el PC se sirve por http en 127.0.0.1; en la red, por https (no forzar upgrade)

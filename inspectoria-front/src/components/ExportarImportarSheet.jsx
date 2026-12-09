@@ -29,8 +29,9 @@ const PERIODOS = [
 ];
 
 // Vista previa cerrada (ver VistaPreviaArchivo.jsx)
+// hojaPdf: las tablas del PDF para mostrarlas sobre una hoja (HojaPdf, al final del archivo)
 const SIN_VISTA = {
-  abierta: false, titulo: '', subtitulo: '', cargando: false, error: '', archivo: null, tabla: null, avisos: [], params: null,
+  abierta: false, titulo: '', subtitulo: '', cargando: false, error: '', archivo: null, tabla: null, hojaPdf: null, avisos: [], params: null,
 };
 
 function rangoPeriodo(periodo, desde, hasta) {
@@ -96,7 +97,7 @@ function ResultadoImportacion({ item, simulado = false, onVerContenido }) {
 }
 
 // Ventana "Exportar / Importar datos" (se abre desde Alumnos).
-// Exportar: "Vista previa" (PDF en la app; Excel y ZIP como tabla) o "Descargar" directo.
+// Exportar: "Vista previa" (PDF sobre una hoja, como la ficha; Excel y ZIP como tabla) o "Descargar" directo.
 // Importar: primero "Revisar" (muestra lo que cambiaría, sin guardar nada) y luego "Importar".
 export default function ExportarImportarSheet({ abierto, onCerrar, onImportado }) {
   const [modo, setModo] = useState('exportar');
@@ -201,10 +202,18 @@ export default function ExportarImportarSheet({ abierto, onCerrar, onImportado }
     const params = parametros();
     const titulo = `Vista previa · ${DOCUMENTOS.find((d) => d.id === documento)?.label || 'Exportación'}`;
     if (formato === 'pdf') {
-      // El PDF se pide igual que al descargar; "Descargar" guarda ese mismo archivo
+      // Las tablas del PDF en HTML (hoja horizontal); "Descargar" genera el PDF de siempre
       cargarVista({ ...SIN_VISTA, titulo, params }, async () => {
-        const { blob, nombre, advertencias } = await exportarDocumento(params);
-        return { archivo: { blob, nombre }, avisos: advertencias };
+        const datos = await getVistaExportar(params);
+        const recortado = datos.totalTablas > datos.tablas.length;
+        return {
+          subtitulo: datos.nombreArchivo,
+          avisos: [
+            ...(datos.advertencias || []),
+            ...(recortado ? [`La vista previa muestra ${datos.tablas.length} de ${datos.totalTablas} tablas; el PDF las tiene todas.`] : []),
+          ],
+          hojaPdf: datos,
+        };
       });
       return;
     }
@@ -413,10 +422,57 @@ export default function ExportarImportarSheet({ abierto, onCerrar, onImportado }
         </div>
       </div>
 
+      {/* PDF: sus tablas sobre una hoja horizontal (como la ficha); Excel y ZIP: como tabla */}
       <VistaPreviaArchivo abierta={vista.abierta} titulo={vista.titulo} subtitulo={vista.subtitulo || undefined}
         archivo={vista.archivo} avisos={vista.avisos} cargando={vista.cargando} error={vista.error} onCerrar={cerrarVista}
         tabla={vista.tabla && { ...vista.tabla, onElegirArchivo: elegirArchivoZip }}
-        onDescargar={vista.tabla && vista.params ? () => exportar(vista.params) : undefined} descargando={ocupado} />
+        onDescargar={(vista.tabla || vista.hojaPdf) && vista.params ? () => exportar(vista.params) : undefined} descargando={ocupado}>
+        {vista.hojaPdf && (
+          <div className="ficha-papel horizontal">
+            <HojaPdf tablas={vista.hojaPdf.tablas} />
+          </div>
+        )}
+      </VistaPreviaArchivo>
     </>
+  );
+}
+
+// Las tablas del PDF de Asistencia o Atrasos (GET /api/exportar/vista con formato=pdf), sobre la
+// hoja blanca. Mismos títulos, columnas y colores que el PDF (services/exportar.js del back).
+function HojaPdf({ tablas }) {
+  return (
+    <div className="hoja-ficha hoja-pdf">
+      {tablas.map((t, k) => {
+        const colores = new Map(t.colores.map(([i, j, color]) => [`${i}:${j}`, color]));
+        return (
+          <section key={`${t.titulo}-${k}`}>
+            <h3>{t.titulo}</h3>
+            <p className="hoja-pdf-sub">{t.subtitulo}</p>
+            {t.filas.length ? (
+              <div className="hoja-pdf-tabla">
+                <table>
+                  <thead>
+                    <tr>{t.columnas.map((c, j) => <th key={j} style={{ textAlign: c.alinear }}>{c.titulo}</th>)}</tr>
+                  </thead>
+                  <tbody>
+                    {t.filas.map((fila, i) => (
+                      <tr key={i}>
+                        {fila.map((valor, j) => (
+                          <td key={j} style={{ textAlign: t.columnas[j]?.alinear, background: colores.get(`${i}:${j}`) }}>{valor}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <p>Sin registros.</p>}
+            {t.totalFilas > t.filas.length && (
+              <p className="hoja-pdf-sub">Se muestran las primeras {t.filas.length} de {t.totalFilas} filas; el PDF las tiene todas.</p>
+            )}
+          </section>
+        );
+      })}
+      <footer>Documento generado por el Sistema de Apoyo para Inspectoría</footer>
+    </div>
   );
 }

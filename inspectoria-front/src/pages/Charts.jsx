@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import {
+  useCallback, useEffect, useRef, useState,
+} from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  ChevronLeft, ChevronRight, FileDown, FileText, Printer,
+} from 'lucide-react';
 import NumberFlow from '@number-flow/react';
 import BarsChart from '../components/BarsChart.jsx';
 import DonutChart from '../components/DonutChart.jsx';
@@ -9,7 +13,13 @@ import Desplegable from '../components/Desplegable.jsx';
 import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
 import InasistenciasDiaSheet from '../components/InasistenciasDiaSheet.jsx';
 import Segmented from '../components/Segmented.jsx';
-import { getCursos, getGraficos } from '../api.js';
+import VistaPreviaArchivo from '../components/VistaPreviaArchivo.jsx';
+import InformeImpresion, { ContenidoInforme } from '../components/InformeMensual.jsx';
+import {
+  getCursos, getDatosInformeMensual, getGraficos, getInformeMensual,
+} from '../api.js';
+import { useAvisos } from '../avisos.jsx';
+import { descargar } from '../descargas.js';
 import { useTema } from '../tema.jsx';
 import { fechaLocal } from '../fechas.js';
 
@@ -133,6 +143,45 @@ export default function Charts() {
     return () => { activo = false; };
   }, [curso, rango.desde, rango.hasta]);
 
+  // Informe mensual para la dirección, del mes que se ve y del curso del filtro. La vista previa es
+  // la hoja en HTML (InformeMensual.jsx, como la ficha del alumno), con "PDF" e "Imprimir".
+  // Si se cierra antes de que lleguen los datos, esa respuesta se descarta.
+  const avisar = useAvisos();
+  const [informe, setInforme] = useState(null); // { mes, curso, subtitulo, nombre, datos?, error? }
+  const [descargandoInforme, setDescargandoInforme] = useState(false);
+  const pedidoInforme = useRef(0);
+  const abrirInforme = async () => {
+    pedidoInforme.current += 1;
+    const actual = pedidoInforme.current;
+    const base = {
+      mes: rango.desde.slice(0, 7),
+      curso,
+      subtitulo: `${rango.etiqueta} · ${curso || 'Todos los cursos'}`,
+      nombre: `Informe mensual ${rango.etiqueta}${curso ? ` ${curso}` : ''}.pdf`,
+    };
+    setInforme(base);
+    try {
+      const datos = await getDatosInformeMensual({ mes: base.mes, curso });
+      if (actual === pedidoInforme.current) setInforme({ ...base, datos });
+    } catch (e) {
+      if (actual === pedidoInforme.current) {
+        setInforme({ ...base, error: e instanceof TypeError ? 'No hay conexión con el servidor local.' : (e.message || 'No se pudo preparar el informe.') });
+      }
+    }
+  };
+  const cerrarInforme = useCallback(() => { pedidoInforme.current += 1; setInforme(null); }, []);
+  const descargarInforme = async () => {
+    setDescargandoInforme(true);
+    try {
+      const { blob } = await getInformeMensual({ mes: informe.mes, curso: informe.curso });
+      descargar(blob, informe.nombre);
+    } catch (e) {
+      avisar({ tipo: 'error', texto: e.message || 'No se pudo descargar el informe en PDF.' });
+    } finally {
+      setDescargandoInforme(false);
+    }
+  };
+
   // Clic en una barra de curso: filtra por ese curso; otro clic en el mismo vuelve a "Todos"
   const elegirCurso = (c) => setCurso((actual) => (actual === c ? '' : c));
 
@@ -172,7 +221,15 @@ export default function Charts() {
       <EncabezadoPagina titulo="Gráficos"
         subtitulo={datos
           ? `Asistencia: ${textoPeriodo(datos.periodo.asistencia)} · Atrasos: ${textoPeriodo(datos.periodo.atrasos)}`
-          : 'Cómo va la asistencia por período y por curso'} />
+          : 'Cómo va la asistencia por período y por curso'}
+        acciones={escala === 'mes' && (
+          // El informe necesita asistencia descargada de ese mes
+          <button type="button" className="btn ghost" onClick={abrirInforme}
+            disabled={cargando || !datos?.periodo?.asistencia?.desde}
+            title={`Informe en PDF de ${rango.etiqueta} (${curso || 'todos los cursos'}) para la dirección`}>
+            <FileText size={16} aria-hidden="true" /> Informe mensual
+          </button>
+        )} />
 
       {/* Barra de herramientas: escala, período (‹ ›) y curso, en una fila en el PC */}
       <section className="card graficos-herramientas" aria-label="Período y curso">
@@ -319,6 +376,30 @@ export default function Charts() {
       )}
 
       <InasistenciasDiaSheet fecha={diaElegido} curso={curso} onCerrar={cerrarDia} />
+
+      {/* Igual que la ficha del alumno: al imprimir se oculta la vista previa y sale solo InformeImpresion */}
+      <VistaPreviaArchivo abierta={Boolean(informe)} titulo="Informe mensual" subtitulo={informe?.subtitulo}
+        cargando={Boolean(informe) && !informe.datos && !informe.error} textoCargando="Preparando el informe…"
+        error={informe?.error} onCerrar={cerrarInforme}
+        acciones={(
+          <>
+            <button type="button" className="btn ghost" onClick={descargarInforme} disabled={!informe?.datos || descargandoInforme}
+              title="Descargar el informe en PDF">
+              <FileDown size={16} aria-hidden="true" /> {descargandoInforme ? 'Descargando…' : 'PDF'}
+            </button>
+            <button type="button" className="btn" onClick={() => window.print()} disabled={!informe?.datos}>
+              <Printer size={16} aria-hidden="true" /> Imprimir
+            </button>
+          </>
+        )}>
+        {informe?.datos && (
+          <div className="ficha-papel">
+            <ContenidoInforme informe={informe.datos} />
+          </div>
+        )}
+      </VistaPreviaArchivo>
+
+      <InformeImpresion informe={informe?.datos} />
     </div>
   );
 }

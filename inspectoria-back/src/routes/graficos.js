@@ -5,10 +5,14 @@ const {
   obtenerIncidentes,
   obtenerRegistrosAsistencia,
 } = require('../services/incidentes');
+const {
+  ErrorInforme, datosInforme, generarInformePdf, nombreInforme,
+} = require('../services/informe_mensual');
 
 const router = express.Router();
 const TOP_ALUMNOS = 5;
 const FECHA_OK = /^\d{4}-\d{2}-\d{2}$/;
+const MES_OK = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DIAS_SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie'];
 
 // Recorta el rango de una fuente al período pedido; sin cruce -> sin datos
@@ -196,6 +200,60 @@ router.get('/dia', (req, res) => {
   } catch (error) {
     console.error('Error al consultar inasistencias del día:', error.message);
     res.status(500).json({ error: 'No se pudieron cargar las inasistencias del día.' });
+  }
+});
+
+// Informe mensual (botón "Informe mensual" de Gráficos): ?mes=YYYY-MM y curso opcional (sin curso,
+// todo el colegio). Ver services/informe_mensual.js. Devuelve { mes, curso } o null si ya respondió 400.
+function parametrosInforme(req, res) {
+  const { mes, curso } = req.query;
+  if (typeof mes !== 'string' || !MES_OK.test(mes)) {
+    res.status(400).json({ error: 'El mes indicado no es válido.' });
+    return null;
+  }
+  if (curso !== undefined && (typeof curso !== 'string' || curso.length > 50)) {
+    res.status(400).json({ error: 'El curso indicado no es válido.' });
+    return null;
+  }
+  return { mes, curso: curso || undefined };
+}
+
+// Datos del informe para la vista previa (components/InformeMensual.jsx): lo mismo que lleva el PDF
+router.get('/informe-mensual/datos', (req, res) => {
+  const parametros = parametrosInforme(req, res);
+  if (!parametros) return undefined;
+  try {
+    const datos = datosInforme(db, parametros);
+    datos.mes.porCurso.sort(ordenCurso);
+    return res.json(datos);
+  } catch (error) {
+    if (error instanceof ErrorInforme) return res.status(error.status).json({ error: error.message });
+    console.error('Error al preparar el informe mensual:', error.message);
+    return res.status(500).json({ error: 'No se pudo preparar el informe mensual.' });
+  }
+});
+
+// El mismo informe en PDF (botón "PDF" de la vista previa)
+router.get('/informe-mensual', async (req, res) => {
+  const parametros = parametrosInforme(req, res);
+  if (!parametros) return;
+
+  try {
+    const datos = datosInforme(db, parametros);
+    datos.mes.porCurso.sort(ordenCurso);
+    const buffer = await generarInformePdf(datos);
+    const nombre = nombreInforme(datos);
+    const ascii = nombre.normalize('NFD').replace(/[^\x20-\x7E]/g, '').replace(/"/g, '');
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(nombre)}`,
+      'Access-Control-Expose-Headers': 'Content-Disposition',
+    });
+    res.send(buffer);
+  } catch (error) {
+    if (error instanceof ErrorInforme) return res.status(error.status).json({ error: error.message });
+    console.error('Error al generar el informe mensual:', error.message);
+    res.status(500).json({ error: 'No se pudo generar el informe mensual.' });
   }
 });
 
