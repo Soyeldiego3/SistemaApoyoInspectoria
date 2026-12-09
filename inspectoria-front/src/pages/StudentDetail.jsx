@@ -4,6 +4,8 @@ import {
   CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, FileDown, List, Printer,
 } from 'lucide-react';
 import AttendanceRow from '../components/AttendanceRow.jsx';
+import BitacoraAlumno from '../components/BitacoraAlumno.jsx';
+import EntradaBitacoraSheet from '../components/EntradaBitacoraSheet.jsx';
 import CitarApoderado from '../components/CitarApoderado.jsx';
 import DocumentosAlumno from '../components/DocumentosAlumno.jsx';
 import FichaImpresion, { ContenidoFicha } from '../components/FichaImpresion.jsx';
@@ -16,8 +18,8 @@ import Subsecciones from '../components/Subsecciones.jsx';
 import TarjetaKpi from '../components/TarjetaKpi.jsx';
 import { EmptyState } from '../components/Skeleton.jsx';
 import {
-  crearJustificativo, eliminarEvidencia, getAlumno, getArchivoEvidencia, getCasos, getEvidencias, getFichaPdf,
-  subirEvidencia,
+  crearJustificativo, eliminarEntradaBitacora, eliminarEvidencia, getAlumno, getArchivoEvidencia, getBitacora, getCasos,
+  getEvidencias, getFichaPdf, subirEvidencia,
 } from '../api.js';
 import { rangoDocumento } from '../evidencia.js';
 import { useAvisos } from '../avisos.jsx';
@@ -25,7 +27,7 @@ import { descargar } from '../descargas.js';
 import {
   ESTADOS_CASO, etiquetaMotivo, fechaDeIso, fechaHora, propuestaSegunFaltas,
 } from '../casos.js';
-import { mesesAbiertosPorDefecto, tituloMes } from '../fechas.js';
+import { fechaCorta, mesesAbiertosPorDefecto, tituloMes } from '../fechas.js';
 import { formatearRut } from '../texto.js';
 import { memoriaAuditar } from '../filtrosAuditar.js';
 
@@ -51,7 +53,8 @@ function tramosDe(elegidas, todas) {
   return tramos;
 }
 
-const VISTAS = ['inasistencias', 'atrasos'];
+// 'bitacora': entradas escritas y línea de tiempo del alumno (components/BitacoraAlumno.jsx)
+const VISTAS = ['inasistencias', 'atrasos', 'bitacora'];
 const FILTROS_VER = ['pendientes', 'todas'];
 const APLICA_A = { inasistencias: 'inasistencia', atrasos: 'atraso' };
 const SIN_SELECCION = { inasistencias: [], atrasos: [] };
@@ -169,8 +172,8 @@ function Resumen({ resumen }) {
   );
 }
 
-// Ficha del alumno: resumen arriba y dos pestañas separadas (inasistencias / atrasos).
-// Cada pestaña justifica solo sus propios registros.
+// Ficha del alumno: resumen arriba y pestañas separadas (inasistencias / atrasos / bitácora).
+// Cada pestaña de faltas justifica solo sus propios registros.
 export default function StudentDetail() {
   const { rut } = useParams();
   const location = useLocation();
@@ -204,11 +207,14 @@ export default function StudentDetail() {
   const [solicitudCita, setSolicitudCita] = useState(null);
   // Vista previa de impresión de la ficha (botón "Imprimir"), con "PDF" para descargarla
   const [vistaImpresion, setVistaImpresion] = useState(false);
+  // "Incluir bitácora" en la vista previa: desmarcada cada vez que se abre (Ley 19.628: lo mínimo necesario)
+  const [incluirBitacora, setIncluirBitacora] = useState(false);
+  const abrirImpresion = () => { setIncluirBitacora(false); setVistaImpresion(true); };
   const [descargandoPdf, setDescargandoPdf] = useState(false);
   const descargarPdf = async () => {
     setDescargandoPdf(true);
     try {
-      const { blob, nombre } = await getFichaPdf(decodeURIComponent(rut));
+      const { blob, nombre } = await getFichaPdf(decodeURIComponent(rut), { bitacora: incluirBitacora });
       descargar(blob, alumno ? `Ficha ${alumno.apellidos} ${alumno.nombres}.pdf` : nombre);
     } catch (e) {
       avisar({ tipo: 'error', texto: e.message || 'No se pudo descargar la ficha en PDF.' });
@@ -248,15 +254,39 @@ export default function StudentDetail() {
     } catch (err) {
       avisar({ tipo: 'error', texto: err.message || 'No se pudo eliminar el documento.' });
     }
-    await Promise.all([cargar(), cargarEvidencias()]);
+    await Promise.all([cargar(), cargarEvidencias(), cargarBitacora()]);
   };
   const guardarDocumento = (datos) => subirDocumento(datos)
     .then((r) => {
       avisar({ tipo: 'ok', texto: r?.repetido ? 'Ese documento ya estaba adjunto.' : 'Documento guardado.' });
       setAdjuntando(false);
-      return Promise.all([cargar(), cargarEvidencias()]);
+      return Promise.all([cargar(), cargarEvidencias(), cargarBitacora()]);
     })
     .catch((e) => avisar({ tipo: 'error', texto: e instanceof TypeError ? 'No hay conexión con el servidor local.' : e.message }));
+
+  // Bitácora: línea de tiempo (null mientras carga) y panel para escribir o editar una entrada.
+  // Se recarga después de justificar, adjuntar o eliminar un documento y citar al apoderado.
+  const [bitacora, setBitacora] = useState(null);
+  const [errorBitacora, setErrorBitacora] = useState('');
+  const [panelBitacora, setPanelBitacora] = useState(null); // { entrada: null (nueva) | hito escrito }
+  const cargarBitacora = () => getBitacora(decodeURIComponent(rut))
+    .then((r) => { setBitacora(r.linea || []); setErrorBitacora(''); })
+    .catch((e) => setErrorBitacora(e instanceof TypeError ? 'No hay conexión con el servidor local.' : e.message || 'No se pudo cargar la bitácora.'));
+  const entradaGuardada = () => {
+    avisar({ tipo: 'ok', texto: panelBitacora?.entrada ? 'Entrada actualizada.' : 'Entrada guardada en la bitácora.' });
+    setPanelBitacora(null);
+    cargarBitacora();
+  };
+  const borrarEntrada = async (h) => {
+    if (!window.confirm(`¿Borrar la entrada "${h.titulo}" del ${fechaCorta(h.fecha)}? No se puede recuperar.`)) return;
+    try {
+      await eliminarEntradaBitacora(h.idEntrada);
+      avisar({ tipo: 'ok', texto: 'Entrada borrada.' });
+    } catch (err) {
+      avisar({ tipo: 'error', texto: err.message || 'No se pudo borrar la entrada.' });
+    }
+    cargarBitacora();
+  };
 
   const cambiarModo = (m) => {
     setModo(m);
@@ -280,8 +310,10 @@ export default function StudentDetail() {
 
   useEffect(() => {
     setSel(SIN_SELECCION); setMensaje(''); setMesesManual({}); setMesCal(null); setEvidencias([]);
+    setBitacora(null); setErrorBitacora(''); setPanelBitacora(null);
     cargar();
     cargarEvidencias();
+    cargarBitacora();
   }, [rut]);
 
   // Casos del alumno (todos los estados). Si falla, la tarjeta simplemente no aparece.
@@ -367,7 +399,7 @@ export default function StudentDetail() {
       [vista]: todas ? actuales.filter((c) => !claves.includes(c)) : [...new Set([...actuales, ...claves])],
     };
   });
-  const seleccion = sel[vista];
+  const seleccion = sel[vista] || []; // en la pestaña Bitácora no hay selección
   const filasSeleccion = vista === 'atrasos'
     ? atrasos.filter((t) => seleccion.includes(t.id_atraso))
     : inasistencias.filter((d) => seleccion.includes(d.fecha));
@@ -394,6 +426,7 @@ export default function StudentDetail() {
           cargarEvidencias();
         }
         await cargar();
+        cargarBitacora();
         return respuesta;
       })
       .then((respuesta) => {
@@ -424,6 +457,8 @@ export default function StudentDetail() {
   const opciones = [
     { id: 'inasistencias', label: 'Inasistencias', cantidad: pendientesDe(resumen?.inasistenciasSinJustificar) },
     { id: 'atrasos', label: 'Atrasos', cantidad: pendientesDe(resumen?.atrasosSinJustificar) },
+    // En la bitácora, el número es de entradas escritas (no de pendientes)
+    { id: 'bitacora', label: 'Bitácora', cantidad: pendientesDe(bitacora?.filter((h) => h.origen === 'escrita').length) },
   ];
 
   const nombreSeleccion = vista === 'atrasos'
@@ -506,7 +541,7 @@ export default function StudentDetail() {
               <ClipboardCheck size={16} aria-hidden="true" /> Ver patrones
             </Link>
             {/* Vista previa de la ficha completa (FichaImpresion); desde ahí se imprime o se guarda como PDF */}
-            <button type="button" className="btn ghost" onClick={() => setVistaImpresion(true)} title="Ver e imprimir la ficha completa del alumno">
+            <button type="button" className="btn ghost" onClick={abrirImpresion} title="Ver e imprimir la ficha completa del alumno">
               <Printer size={16} aria-hidden="true" /> Imprimir
             </button>
           </>
@@ -524,7 +559,7 @@ export default function StudentDetail() {
 
       <Subsecciones opciones={opciones} valor={vista} onChange={cambiarVista} etiqueta="Registros del alumno" />
 
-      {(registros.length > 0 || fechasRegistradas.length > 0) && (
+      {vista !== 'bitacora' && (registros.length > 0 || fechasRegistradas.length > 0) && (
         <div className="vista-controles">
           {modo === 'lista' && registros.length > 0
             ? <Chips opciones={filtrosVer} valor={ver} onChange={cambiarVer} />
@@ -535,7 +570,11 @@ export default function StudentDetail() {
 
       {error && <p className="msg" role="alert" style={{ color: 'var(--bad)' }}>{error}</p>}
       {mensaje && <p className="msg" role="status">{mensaje}</p>}
-      {modo === 'calendario' && (registros.length > 0 || fechasRegistradas.length > 0) ? (
+      {vista === 'bitacora' ? (
+        <BitacoraAlumno linea={bitacora} error={errorBitacora} retorno={`${location.pathname}${location.search}`}
+          onNueva={() => setPanelBitacora({ entrada: null })} onEditar={(h) => setPanelBitacora({ entrada: h })}
+          onBorrar={borrarEntrada} />
+      ) : modo === 'calendario' && (registros.length > 0 || fechasRegistradas.length > 0) ? (
         <CalendarioAlumno vista={vista} registros={registros} fechasRegistradas={fechasRegistradas}
           mes={mesCal} onCambiarMes={setMesCal} seleccion={seleccion} onElegir={elegirVarios} />
       ) : vacio || (
@@ -586,8 +625,9 @@ export default function StudentDetail() {
         onGuardar={guardar} />
 
       {/* Adjuntar un documento a días ya justificados: con días elegidos, propone ese rango */}
+      {/* Desde la pestaña Bitácora (sin tipo de falta) se propone "Inasistencias" */}
       <JustifySheet abierto={adjuntando} onCerrar={() => setAdjuntando(false)} soloDocumento
-        aplicaA={APLICA_A[vista]} rut={alumno?.rut || decodeURIComponent(rut)}
+        aplicaA={APLICA_A[vista] || APLICA_A.inasistencias} rut={alumno?.rut || decodeURIComponent(rut)}
         resumen="El documento queda guardado como respaldo de esos días; la justificación no cambia."
         tramos={tramos.length ? [rangoDocumento(tramos)] : []}
         onGuardar={guardarDocumento} />
@@ -597,7 +637,11 @@ export default function StudentDetail() {
         error={vistaDoc?.error} onCerrar={() => setVistaDoc(null)} />
 
       <CitarApoderado solicitud={solicitudCita} onCerrar={() => setSolicitudCita(null)}
-        onCreado={() => setRecargaCasos((n) => n + 1)} />
+        onCreado={() => { setRecargaCasos((n) => n + 1); cargarBitacora(); }} />
+
+      <EntradaBitacoraSheet abierto={Boolean(panelBitacora)} onCerrar={() => setPanelBitacora(null)}
+        rut={alumno?.rut || decodeURIComponent(rut)} entrada={panelBitacora?.entrada || null}
+        alumno={alumno ? `${alumno.nombres} ${alumno.apellidos}` : undefined} onGuardado={entradaGuardada} />
 
       {/* La vista previa está dentro de la app: al imprimir se oculta y sale solo FichaImpresion */}
       <VistaPreviaArchivo abierta={vistaImpresion} titulo="Vista previa de impresión"
@@ -605,6 +649,12 @@ export default function StudentDetail() {
         onCerrar={() => setVistaImpresion(false)}
         acciones={(
           <>
+            {/* La bitácora sale en la vista previa, al imprimir y en el PDF solo si se marca */}
+            <label className="row caso-check vista-previa-check">
+              <input type="checkbox" checked={incluirBitacora} disabled={!bitacora}
+                onChange={(e) => setIncluirBitacora(e.target.checked)} />
+              Incluir bitácora
+            </label>
             <button type="button" className="btn ghost" onClick={descargarPdf} disabled={descargandoPdf} title="Descargar la ficha en PDF">
               <FileDown size={16} aria-hidden="true" /> {descargandoPdf ? 'Descargando…' : 'PDF'}
             </button>
@@ -614,11 +664,13 @@ export default function StudentDetail() {
           </>
         )}>
         <div className="ficha-papel">
-          <ContenidoFicha alumno={alumno} resumen={resumen} inasistencias={inasistencias} atrasos={atrasos} />
+          <ContenidoFicha alumno={alumno} resumen={resumen} inasistencias={inasistencias} atrasos={atrasos}
+            bitacora={incluirBitacora ? bitacora : null} />
         </div>
       </VistaPreviaArchivo>
 
-      <FichaImpresion alumno={alumno} resumen={resumen} inasistencias={inasistencias} atrasos={atrasos} />
+      <FichaImpresion alumno={alumno} resumen={resumen} inasistencias={inasistencias} atrasos={atrasos}
+        bitacora={incluirBitacora ? bitacora : null} />
     </>
   );
 }

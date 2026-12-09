@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom';
 import { motivoCorto } from './JustifySheet.jsx';
+import { fechaDeIso } from '../casos.js';
 import { diaSemana, fechaCorta } from '../fechas.js';
 import { formatearRut } from '../texto.js';
 
@@ -15,8 +16,12 @@ export default function FichaImpresion(props) {
   );
 }
 
-// Contenido de la ficha (estilos en .hoja-ficha, index.css): encabezado, alumno, resumen y tablas
-export function ContenidoFicha({ alumno, resumen, inasistencias = [], atrasos = [] }) {
+// Contenido de la ficha (estilos en .hoja-ficha, index.css): encabezado, alumno, resumen y tablas.
+// bitacora: línea de tiempo del alumno (GET /api/bitacora/:rut) solo si se marcó "Incluir bitácora";
+// si no, null y la sección no sale (igual que ?bitacora=1 en ficha_pdf.js del back).
+export function ContenidoFicha({
+  alumno, resumen, inasistencias = [], atrasos = [], bitacora = null,
+}) {
   if (!alumno) return null;
   const ahora = new Date();
   const emitida = `${ahora.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' })} a las ${ahora.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}`;
@@ -97,6 +102,30 @@ export function ContenidoFicha({ alumno, resumen, inasistencias = [], atrasos = 
           </table>
         ) : <p>Sin atrasos registrados.</p>}
       </section>
+
+      {bitacora && (
+        <section>
+          <h3>Bitácora</h3>
+          {bitacora.length ? (
+            <table className="tabla-bitacora">
+              <thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th>Registró</th></tr></thead>
+              <tbody>
+                {bitacora.map((h) => (
+                  <tr key={h.id}>
+                    <td>{fechaCorta(h.fecha)}{h.hora ? ` ${h.hora}` : ''}</td>
+                    <td>{h.titulo}</td>
+                    <td>
+                      {h.detalle}
+                      {h.editado && <i>{h.detalle ? ' ' : ''}(editada el {fechaDeIso(h.editado.en)}{h.editado.por ? ` por ${h.editado.por}` : ''})</i>}
+                    </td>
+                    <td>{h.autor || ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : <p>Sin registros en la bitácora.</p>}
+        </section>
+      )}
 
       <footer>Documento generado por el Sistema de Apoyo para Inspectoría</footer>
     </div>

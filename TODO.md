@@ -2,8 +2,6 @@
 
 ## Pendiente
 
-- Alerta temprana de asistencia: avisar cuando un alumno baja (o está por bajar) del 85 % de asistencia, mínimo para la promoción, antes de que sea tarde.
-
 - Bitácora del alumno: registrar en la ficha observaciones y entrevistas (fecha, quién, qué se conversó), además de los casos y citaciones.
 
 - Informe mensual: resumen del mes en PDF para la dirección (asistencia, atrasos, casos y citaciones).
@@ -24,12 +22,15 @@
 
 - Mapa visual interactivo con burbujas que agrupe estudiantes y cursos. y cresca segun la cantidad de faltas e inasistencias acumuladas.
 
-- 
+- Imprimir ficha de citacion
 
 
 ## En progreso
+ 
+
 
 ## Completado
+- Alerta temprana de asistencia: avisar cuando un alumno baja (o está por bajar) del 85 % de asistencia, mínimo para la promoción, antes de que sea tarde.
 
 - Alumnos: "Al día" respeta el período elegido. Con "Este mes" aparece quien no tiene nada sin justificar este mes, aunque le queden pendientes de meses anteriores; con "Año escolar", solo quien no tiene nada pendiente en todo el año.
 

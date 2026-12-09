@@ -13,15 +13,16 @@ const zlib = require('zlib');
 const { DATA_DIR } = require('../db/ruta');
 const { transaccion, normalizarRut } = require('./asistencia');
 const { TIPOS_ALERTA, ESTADOS_GESTION } = require('./alertas');
+const { TIPOS: TIPOS_BITACORA } = require('./bitacora');
 const { cifrar, descifrar } = require('./cifrado');
 const { obtenerSecreto } = require('./secreto');
 const configuracion = require('./configuracion');
 const auditoriaSistema = require('./auditoria_sistema');
 
-// Versión del contenido: 1 = alertas + justificativos; 2 = además casos y citaciones (Fase 4).
-// Se siguen aceptando las copias versión 1 (no traen casos).
-const VERSION = 2;
-const VERSIONES_ACEPTADAS = [1, 2];
+// Versión del contenido: 1 = alertas + justificativos; 2 = además casos y citaciones (Fase 4);
+// 3 = además la bitácora del alumno. Se siguen aceptando las copias 1 y 2 (no traen lo nuevo).
+const VERSION = 3;
+const VERSIONES_ACEPTADAS = [1, 2, 3];
 const MOTIVOS_CASO = ['inasistencias', 'atrasos', 'patron', 'otro'];
 const ESTADOS_CASO = ['abierto', 'citado', 'seguimiento', 'cerrado'];
 const ESTADOS_CITACION = ['agendada', 'realizada', 'no_asistio', 'cancelada'];
@@ -87,6 +88,11 @@ function leerDatos(db) {
     SELECT id_caso, fecha, hora, lugar, estado, acuerdos, compromiso, revisar_el, creado_en, creado_por, actualizado_en
     FROM citacion ORDER BY id_caso, fecha, hora, id_citacion
   `).all();
+  // Bitácora del alumno (sin ids internos)
+  const bitacora = db.prepare(`
+    SELECT rut, fecha, tipo, texto, creado_en, creado_por, creado_por_id, editado_en, editado_por
+    FROM bitacora ORDER BY rut, fecha, id_bitacora
+  `).all();
   return {
     alerta_gestion: alertaGestion,
     justificativos,
@@ -94,6 +100,7 @@ function leerDatos(db) {
       ...caso,
       citaciones: citaciones.filter((c) => c.id_caso === idCaso).map(({ id_caso: _id, ...c }) => c),
     })),
+    bitacora,
   };
 }
 
@@ -218,6 +225,31 @@ function validarCaso(fila, i) {
   };
 }
 
+function validarEntradaBitacora(fila, i) {
+  const error = (detalle) => new ErrorRespaldo(`La entrada ${i + 1} de la bitácora no es válida (${detalle}).`);
+  if (!fila || typeof fila !== 'object') throw error('formato');
+  if (!esTexto(fila.rut, 15) || !/^[0-9kK.-]{3,15}$/.test(fila.rut)) throw error('RUT');
+  if (!esTexto(fila.fecha, 10) || !FECHA.test(fila.fecha)) throw error('fecha');
+  if (!Object.hasOwn(TIPOS_BITACORA, fila.tipo)) throw error('tipo');
+  if (!esTexto(fila.texto, 2000) || !fila.texto.trim()) throw error('texto');
+  if (!esFechaHora(fila.creado_en)) throw error('fecha de registro');
+  if (fila.editado_en !== null && fila.editado_en !== undefined && !esFechaHora(fila.editado_en)) throw error('fecha de edición');
+  if (!esTextoOpcional(fila.creado_por, 100) || !esTextoOpcional(fila.editado_por, 100)) throw error('usuario');
+  if (fila.creado_por_id !== null && fila.creado_por_id !== undefined
+    && !(Number.isSafeInteger(fila.creado_por_id) && fila.creado_por_id > 0)) throw error('usuario');
+  return {
+    rut: normalizarRut(fila.rut),
+    fecha: fila.fecha,
+    tipo: fila.tipo,
+    texto: fila.texto.trim(),
+    creado_en: fila.creado_en,
+    creado_por: fila.creado_por ?? null,
+    creado_por_id: fila.creado_por_id ?? null,
+    editado_en: fila.editado_en ?? null,
+    editado_por: fila.editado_por ?? null,
+  };
+}
+
 // Valida todo el archivo antes de escribir: si una fila está mal, no se restaura nada
 function validarRespaldo(datos) {
   if (!datos || typeof datos !== 'object' || datos.app !== 'inspectoria' || datos.tipo !== 'respaldo') {
@@ -229,25 +261,36 @@ function validarRespaldo(datos) {
   const alertas = datos.alerta_gestion ?? [];
   const justificativos = datos.justificativos ?? [];
   const casos = datos.casos ?? []; // las copias versión 1 no traen casos
-  if (!Array.isArray(alertas) || !Array.isArray(justificativos) || !Array.isArray(casos)) {
+  const bitacora = datos.bitacora ?? []; // las copias versión 1 y 2 no traen bitácora
+  if (!Array.isArray(alertas) || !Array.isArray(justificativos) || !Array.isArray(casos) || !Array.isArray(bitacora)) {
     throw new ErrorRespaldo('La copia está incompleta o dañada.');
   }
   return {
     alertas: alertas.map(validarAlerta),
     justificativos: justificativos.map(validarJustificativo),
     casos: casos.map(validarCaso),
+    bitacora: bitacora.map(validarEntradaBitacora),
   };
 }
 
 // Combina el respaldo con lo que ya hay: nunca pisa una nota más reciente ni un
 // justificativo que ya cubra esas fechas.
 function restaurarRespaldo(db, datos) {
-  const { alertas, justificativos, casos } = validarRespaldo(datos);
+  const {
+    alertas, justificativos, casos, bitacora,
+  } = validarRespaldo(datos);
   const resumen = {
     alertas: { nuevas: 0, actualizadas: 0, omitidas: 0 },
     justificativos: { nuevos: 0, omitidos: 0 },
     casos: { nuevos: 0, omitidos: 0 },
+    bitacora: { nuevas: 0, omitidas: 0 },
   };
+  // Una entrada de la bitácora ya existe si coinciden alumno y momento en que se escribió
+  const existeEntrada = db.prepare('SELECT 1 FROM bitacora WHERE rut = ? AND creado_en = ? LIMIT 1');
+  const insEntrada = db.prepare(`
+    INSERT INTO bitacora (rut, fecha, tipo, texto, creado_en, creado_por, creado_por_id, editado_en, editado_por)
+    VALUES (@rut, @fecha, @tipo, @texto, @creado_en, @creado_por, @creado_por_id, @editado_en, @editado_por)
+  `);
   // Un caso ya existe si coinciden alumno y momento de creación; si no, se crea con sus citaciones
   const existeCaso = db.prepare('SELECT 1 FROM caso WHERE rut = ? AND creado_en = ? LIMIT 1');
   const insCaso = db.prepare(`
@@ -317,6 +360,14 @@ function restaurarRespaldo(db, datos) {
       const idCaso = Number(insCaso.run(caso).lastInsertRowid);
       for (const citacion of citaciones) insCitacion.run({ ...citacion, id_caso: idCaso });
       resumen.casos.nuevos += 1;
+    }
+    for (const entrada of bitacora) {
+      if (existeEntrada.get(entrada.rut, entrada.creado_en)) {
+        resumen.bitacora.omitidas += 1;
+        continue;
+      }
+      insEntrada.run(entrada);
+      resumen.bitacora.nuevas += 1;
     }
   });
   return resumen;
@@ -575,8 +626,9 @@ function respaldoAutomatico(db, { soloSiFaltaHoy = false } = {}) {
       const igual = claveDeArchivo(buffer) === modo
         && JSON.stringify(datos.alerta_gestion) === JSON.stringify(anterior.alerta_gestion)
         && JSON.stringify(datos.justificativos) === JSON.stringify(anterior.justificativos)
-        // Las copias versión 1 no traen casos: se comparan como lista vacía
-        && JSON.stringify(datos.casos ?? []) === JSON.stringify(anterior.casos ?? []);
+        // Las copias versión 1 no traen casos (ni la 1 y 2 bitácora): se comparan como lista vacía
+        && JSON.stringify(datos.casos ?? []) === JSON.stringify(anterior.casos ?? [])
+        && JSON.stringify(datos.bitacora ?? []) === JSON.stringify(anterior.bitacora ?? []);
       if (igual) {
         copiarExterno(ultimo.nombre);
         anotarRevision('sin_cambios');

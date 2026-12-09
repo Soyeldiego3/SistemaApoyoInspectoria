@@ -21,6 +21,22 @@ const CODIGOS = {
   5: 'EL ALUMNO(A) INGRESA TARDE AL ESTABLECIMIENTO',
   6: 'SUSPENDIDO COMO ACCIÓN DISCIPLINARIA',
 };
+// Nombres cortos de los tipos de justificativo (los mismos de motivoCorto en JustifySheet.jsx, front).
+// Los usan el PDF de la ficha y la línea de tiempo de la bitácora.
+const MOTIVOS_CORTOS = {
+  'EL APODERADO JUSTIFICA CON LICENCIA MÉDICA': 'Licencia médica',
+  'EL APODERADO JUSTIFICA PERSONALMENTE': 'Apoderado en persona',
+  'EL APODERADO JUSTIFICA CON CORREO ELECTRÓNICO': 'Correo electrónico',
+  'EL ALUMNO(A) INGRESA TARDE AL ESTABLECIMIENTO': 'Ingresa tarde',
+  'SUSPENDIDO COMO ACCIÓN DISCIPLINARIA': 'Suspensión',
+};
+function motivoCorto(tipo) {
+  if (!tipo) return '';
+  if (MOTIVOS_CORTOS[tipo]) return MOTIVOS_CORTOS[tipo];
+  const t = tipo.toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 const sinTildes = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
 // Texto de justificativo → código (1 si no tiene o no se reconoce)
 function codigoDeTipo(tipo) {
@@ -70,10 +86,11 @@ function recortarSuperpuestos(db, nuevo, excluir = new Set([nuevo.id_justificati
     UPDATE justificativo SET fecha_inicio = @ini, fecha_fin = @fin, aplica_a = @aplica
     WHERE id_justificativo = @id
   `);
+  // Las partes conservan quién y cuándo se registró el justificativo original (línea de tiempo)
   const insertar = db.prepare(`
     INSERT INTO justificativo
-      (rut_alumno, tipo_documento, fecha_inicio, fecha_fin, estado_documento, duracion_ms, creado_en, aplica_a, observacion)
-    VALUES (@rut_alumno, @tipo_documento, @ini, @fin, @estado_documento, NULL, @creado_en, @aplica, @observacion)
+      (rut_alumno, tipo_documento, fecha_inicio, fecha_fin, estado_documento, duracion_ms, creado_en, aplica_a, observacion, creado_por)
+    VALUES (@rut_alumno, @tipo_documento, @ini, @fin, @estado_documento, NULL, @creado_en, @aplica, @observacion, @creado_por)
   `);
 
   let cambios = 0;
@@ -134,6 +151,6 @@ function normalizarJustificativos(db) {
 }
 
 module.exports = {
-  SIN_JUSTIFICAR, CODIGOS, codigoDeTipo, sinTildes,
+  SIN_JUSTIFICAR, CODIGOS, codigoDeTipo, sinTildes, motivoCorto,
   sqlJustificado, sqlUltimoTipo, recortarSuperpuestos, normalizarJustificativos,
 };

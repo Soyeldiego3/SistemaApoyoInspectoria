@@ -375,9 +375,32 @@ export function getContenidoCarta(idCitacion) {
   return request(`/casos/citaciones/${encodeURIComponent(idCitacion)}/contenido`);
 }
 
-// Ficha del alumno en PDF → { blob, nombre } (botón "PDF" de la vista previa de impresión)
-export function getFichaPdf(rut) {
-  return descargarArchivo(`/asistencia/alumnos/${encodeURIComponent(rut)}/ficha.pdf`, 'Ficha del alumno.pdf');
+// Ficha del alumno en PDF → { blob, nombre } (botón "PDF" de la vista previa de impresión).
+// bitacora: true agrega la sección "Bitácora" (casilla "Incluir bitácora")
+export function getFichaPdf(rut, { bitacora = false } = {}) {
+  return descargarArchivo(`/asistencia/alumnos/${encodeURIComponent(rut)}/ficha.pdf${bitacora ? '?bitacora=1' : ''}`,
+    'Ficha del alumno.pdf');
+}
+
+// ---------- Bitácora del alumno ----------
+// Línea de tiempo: entradas escritas + justificativos, documentos, casos y alertas → { linea }
+export function getBitacora(rut) {
+  return request(`/bitacora/${encodeURIComponent(rut)}`);
+}
+
+// { fecha: 'YYYY-MM-DD', tipo, texto } → { entrada }
+export function crearEntradaBitacora(rut, datos) {
+  return request(`/bitacora/${encodeURIComponent(rut)}`, { method: 'POST', body: JSON.stringify(datos) });
+}
+
+// Solo el autor de la entrada; mismos datos que al crearla → { entrada }
+export function editarEntradaBitacora(id, datos) {
+  return request(`/bitacora/entradas/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(datos) });
+}
+
+// Solo el administrador
+export function eliminarEntradaBitacora(id) {
+  return request(`/bitacora/entradas/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 // Carta de citación en PDF → { blob, nombre } (botón "PDF" de la vista previa)

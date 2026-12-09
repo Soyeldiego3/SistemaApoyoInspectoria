@@ -53,14 +53,16 @@ function textoDia(fecha) {
 const textoCopia = (copia) => `${textoDia(copia.fecha)}${copia.hora ? ` ${copia.hora}` : ''}`;
 
 // casos: { nuevos, omitidos } desde la versión 2 del respaldo (puede faltar)
-function textoRecuperada({ alertas, justificativos, casos }) {
+// bitacora viene desde la versión 3 del respaldo (una copia anterior no la trae)
+function textoRecuperada({ alertas, justificativos, casos, bitacora }) {
   const notas = alertas.nuevas + alertas.actualizadas;
   const nuevos = justificativos.nuevos;
   const casosNuevos = casos?.nuevos || 0;
-  if (!notas && !nuevos && !casosNuevos) return 'Copia revisada: todo ya estaba al día, no hubo nada que recuperar.';
-  const mantenidos = alertas.omitidas + justificativos.omitidos + (casos?.omitidos || 0);
-  return `Copia recuperada: ${plural(notas, 'nota', 'notas')}, ${plural(nuevos, 'justificativo', 'justificativos')}`
-    + ` y ${plural(casosNuevos, 'caso', 'casos')}.`
+  const entradasNuevas = bitacora?.nuevas || 0;
+  if (!notas && !nuevos && !casosNuevos && !entradasNuevas) return 'Copia revisada: todo ya estaba al día, no hubo nada que recuperar.';
+  const mantenidos = alertas.omitidas + justificativos.omitidos + (casos?.omitidos || 0) + (bitacora?.omitidas || 0);
+  return `Copia recuperada: ${plural(notas, 'nota', 'notas')}, ${plural(nuevos, 'justificativo', 'justificativos')},`
+    + ` ${plural(casosNuevos, 'caso', 'casos')} y ${plural(entradasNuevas, 'entrada de bitácora', 'entradas de bitácora')}.`
     + (mantenidos ? ' Lo que ya estaba más nuevo se mantuvo.' : '');
 }
 

@@ -2,25 +2,12 @@
 // (inspectoria-front/src/components/FichaImpresion.jsx): encabezado, alumno, resumen y las tablas
 // de inasistencias y atrasos. Los datos vienen de datosFicha (routes/asistencia.js).
 const PDFDocument = require('pdfkit');
+// Nombres cortos de los motivos ("Licencia médica"…), los mismos de la ficha en pantalla
+const { motivoCorto } = require('./justificativos');
 
 const MARGEN = 48;
 const ALTO_FILA = 16;
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-
-// Nombres cortos de los motivos: los mismos de motivoCorto en JustifySheet.jsx (front)
-const MOTIVOS_CORTOS = {
-  'EL APODERADO JUSTIFICA CON LICENCIA MÉDICA': 'Licencia médica',
-  'EL APODERADO JUSTIFICA PERSONALMENTE': 'Apoderado en persona',
-  'EL APODERADO JUSTIFICA CON CORREO ELECTRÓNICO': 'Correo electrónico',
-  'EL ALUMNO(A) INGRESA TARDE AL ESTABLECIMIENTO': 'Ingresa tarde',
-  'SUSPENDIDO COMO ACCIÓN DISCIPLINARIA': 'Suspensión',
-};
-const motivoCorto = (tipo) => {
-  if (!tipo) return '';
-  if (MOTIVOS_CORTOS[tipo]) return MOTIVOS_CORTOS[tipo];
-  const t = tipo.toLowerCase();
-  return t.charAt(0).toUpperCase() + t.slice(1);
-};
 
 // Columna "Documento" (documento adjunto como evidencia): solo si alguna fila lo tiene.
 // Igual que en FichaImpresion.jsx. Nunca se incluye el documento mismo.
@@ -85,8 +72,34 @@ function titulo(doc, texto) {
   doc.moveDown(0.4);
 }
 
-// { alumno, resumen, inasistencias, atrasos } → Buffer del PDF
-function generarFichaPdf({ alumno, resumen, inasistencias = [], atrasos = [] }) {
+// Bitácora (solo si se pidió): cada hito con fecha, título y autor en negrita y su detalle debajo,
+// con salto de línea (los textos pueden ser largos). Fechas DD-MM-YYYY, como en la app.
+function seccionBitacora(doc, bitacora, ancho) {
+  titulo(doc, 'Bitácora');
+  if (!bitacora.length) {
+    doc.font('Helvetica').fontSize(10).fillColor('#000').text('Sin registros en la bitácora.', MARGEN, doc.y);
+    return;
+  }
+  for (const h of bitacora) {
+    if (doc.y + 40 > doc.page.height - MARGEN - 20) doc.addPage();
+    const cabecera = `${fechaCorta(h.fecha)}${h.hora ? ` ${h.hora}` : ''} · ${h.titulo}${h.autor ? ` · ${h.autor}` : ''}`;
+    doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#000').text(cabecera, MARGEN, doc.y, { width: ancho });
+    if (h.detalle) {
+      doc.font('Helvetica').fontSize(9.5).fillColor('#222').text(h.detalle, MARGEN + 10, doc.y, { width: ancho - 10 });
+    }
+    if (h.editado) {
+      const d = new Date(h.editado.en);
+      doc.font('Helvetica-Oblique').fontSize(8).fillColor('#666')
+        .text(`Editada el ${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}${h.editado.por ? ` por ${h.editado.por}` : ''}`,
+          MARGEN + 10, doc.y, { width: ancho - 10 });
+    }
+    doc.moveDown(0.6);
+  }
+}
+
+// { alumno, resumen, inasistencias, atrasos, bitacora? } → Buffer del PDF
+// bitacora: línea de tiempo (services/bitacora.js) solo si se pidió incluirla; si no, null
+function generarFichaPdf({ alumno, resumen, inasistencias = [], atrasos = [], bitacora = null }) {
   const doc = new PDFDocument({
     size: 'A4', margin: MARGEN, bufferPages: true,
     info: { Title: `Ficha de ${alumno.nombres} ${alumno.apellidos}`, Author: 'Inspectoría' },
@@ -162,6 +175,8 @@ function generarFichaPdf({ alumno, resumen, inasistencias = [], atrasos = [] }) 
   } else {
     doc.font('Helvetica').fontSize(10).text('Sin atrasos registrados.');
   }
+
+  if (bitacora) seccionBitacora(doc, bitacora, ancho);
 
   // Pie en cada página (margen inferior en 0 mientras se escribe, para que no agregue otra página)
   const { start, count } = doc.bufferedPageRange();

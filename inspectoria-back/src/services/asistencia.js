@@ -143,6 +143,10 @@ function abrirDb(ruta = DB_PATH) {
   if (!columnasJustificativo.some((columna) => columna.name === 'observacion')) {
     db.exec('ALTER TABLE justificativo ADD COLUMN observacion TEXT');
   }
+  // Quién lo registró (para la línea de tiempo de la bitácora); los antiguos e importados quedan en NULL
+  if (!columnasJustificativo.some((columna) => columna.name === 'creado_por')) {
+    db.exec('ALTER TABLE justificativo ADD COLUMN creado_por TEXT');
+  }
   // Las vistas creadas con una regla de justificación anterior se recrean una sola vez
   for (const vista of ['v_asistencia', 'v_atraso']) {
     const fila = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'view' AND name = ?").get(vista);
@@ -241,6 +245,24 @@ function abrirDb(ruta = DB_PATH) {
     );
     CREATE INDEX IF NOT EXISTS idx_citacion_fecha ON citacion(fecha);
     CREATE INDEX IF NOT EXISTS idx_citacion_caso ON citacion(id_caso);
+
+    -- Bitácora del alumno: observaciones, entrevistas y contactos que anota Inspectoría.
+    -- NO se borra al cerrar la app. Sin FK a alumno (esa tabla se vacía). creado_por_id permite
+    -- reconocer al autor aunque cambie su nombre de usuario (solo el autor edita; el admin borra).
+    CREATE TABLE IF NOT EXISTS bitacora (
+      id_bitacora    INTEGER PRIMARY KEY,
+      rut            TEXT NOT NULL,
+      fecha          TEXT NOT NULL,              -- YYYY-MM-DD del hecho
+      tipo           TEXT NOT NULL CHECK (tipo IN
+                     ('observacion','entrevista_alumno','entrevista_apoderado','contacto_apoderado','otro')),
+      texto          TEXT NOT NULL,              -- máx. 2000
+      creado_en      TEXT NOT NULL,
+      creado_por     TEXT,
+      creado_por_id  INTEGER,
+      editado_en     TEXT,
+      editado_por    TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_bitacora_rut ON bitacora(rut, fecha);
 
     -- Documento adjunto a un justificativo (foto o PDF del certificado, correo, etc.).
     -- Va ligado al alumno y a su propio rango de fechas, no a la fila del justificativo:

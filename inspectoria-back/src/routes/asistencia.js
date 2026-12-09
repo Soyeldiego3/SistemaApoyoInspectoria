@@ -7,6 +7,7 @@ const {
 const auditoriaSistema = require('../services/auditoria_sistema');
 const { generarFichaPdf, nombreFichaPdf } = require('../services/ficha_pdf');
 const { riesgoAsistencia } = require('../services/riesgo_asistencia');
+const { lineaDeTiempo } = require('../services/bitacora');
 
 const router = express.Router();
 let dbWritable;
@@ -139,12 +140,16 @@ router.get('/alumnos/:rut', (req, res) => {
   }
 });
 
-// Ficha del alumno en PDF (mismo contenido que la impresión de la ficha)
+// Ficha del alumno en PDF (mismo contenido que la impresión de la ficha).
+// ?bitacora=1 agrega la bitácora (va solo si se pide: puede tener información sensible)
 router.get('/alumnos/:rut/ficha.pdf', async (req, res) => {
   try {
     const ficha = datosFicha(req.params.rut);
     if (!ficha) return res.status(404).json({ error: 'No se encontró el alumno.' });
-    const buffer = await generarFichaPdf(ficha);
+    const bitacora = req.query.bitacora === '1'
+      ? lineaDeTiempo(obtenerDbWritable(), ficha.alumno.rut, req.usuario)
+      : null;
+    const buffer = await generarFichaPdf({ ...ficha, bitacora });
     const nombre = nombreFichaPdf(ficha.alumno);
     const ascii = nombre.normalize('NFD').replace(/[^\x20-\x7E]/g, '').replace(/"/g, '');
     res.set({
@@ -203,15 +208,16 @@ router.post('/alumnos/:rut/justificativos', (req, res) => {
     const dbw = obtenerDbWritable();
     const insertar = dbw.prepare(`
       INSERT INTO justificativo
-        (rut_alumno, tipo_documento, fecha_inicio, fecha_fin, estado_documento, duracion_ms, creado_en, aplica_a)
-      VALUES (?, ?, ?, ?, 'APROBADO', ?, ?, ?)
+        (rut_alumno, tipo_documento, fecha_inicio, fecha_fin, estado_documento, duracion_ms, creado_en, aplica_a, creado_por)
+      VALUES (?, ?, ?, ?, 'APROBADO', ?, ?, ?, ?)
     `);
     const porId = dbw.prepare('SELECT * FROM justificativo WHERE id_justificativo = ?');
     const creadoEn = new Date().toISOString();
     const ids = transaccion(dbw, () => rangos.map((r, i) => {
       // La duración (KPI RTO) va solo en el primero: fue un solo registro del inspector
+      // creado_por: quién lo registró, para la línea de tiempo de la bitácora
       const { lastInsertRowid } = insertar.run(alumno.rut, tipo.trim(), r.desde, r.hasta,
-        i === 0 ? duracionMs ?? null : null, creadoEn, aplicaA ?? null);
+        i === 0 ? duracionMs ?? null : null, creadoEn, aplicaA ?? null, req.usuario?.nombre || null);
       recortarSuperpuestos(dbw, porId.get(lastInsertRowid));
       return Number(lastInsertRowid);
     }));

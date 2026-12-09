@@ -19,6 +19,7 @@ const exportarRouter = require('./routes/exportar');
 const respaldoRouter = require('./routes/respaldo');
 const casosRouter = require('./routes/casos');
 const feriadosRouter = require('./routes/feriados');
+const bitacoraRouter = require('./routes/bitacora');
 const evidenciasRouter = require('./routes/evidencias');
 const { requerirSesion } = require('./middleware/sesion');
 const { requerirRedLocal } = require('./middleware/red_local');
@@ -93,6 +94,7 @@ app.use('/api/exportar', requerirSesion, exportarRouter);
 app.use('/api/respaldo', requerirSesion, respaldoRouter);
 app.use('/api/casos', requerirSesion, casosRouter);
 app.use('/api/feriados', requerirSesion, feriadosRouter);
+app.use('/api/bitacora', requerirSesion, bitacoraRouter);
 app.use('/api/evidencias', requerirSesion, evidenciasRouter);
 app.use('/api/ajustes', requerirSesion, requerirLoopback, ajustesRouter);
 app.get('/api/cursos', requerirSesion, (req, res) => {
