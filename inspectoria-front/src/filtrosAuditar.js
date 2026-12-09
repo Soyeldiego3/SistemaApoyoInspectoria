@@ -9,7 +9,7 @@ export const memoriaAuditar = {
   nivel: 'todos',
   // "Alertas": nuevas | gestionadas | todas
   filtroAlertas: 'nuevas',
-  // "Alertas": todos | mismo_dia | fin_de_semana | licencias | caida
+  // "Alertas": todos | asistencia_riesgo | mismo_dia | fin_de_semana | licencias | caida | falta_bloque
   tipoAlerta: 'todos',
   // "Alertas": todas | alta | media
   prioridadAlerta: 'todas',

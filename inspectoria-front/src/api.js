@@ -147,6 +147,12 @@ export function getAlertas(params = {}, options = {}) {
   return request(`/auditoria/alertas?${new URLSearchParams(params)}`, { signal: options.signal });
 }
 
+// Alerta temprana de asistencia (Inicio): alumnos bajo el 85 % o en riesgo (85–90 %) con la
+// asistencia del año → { alumnos, resumen: { bajo, riesgo }, cobertura: { desde, faltanMeses } }
+export function getRiesgoAsistencia() {
+  return request('/auditoria/riesgo-asistencia');
+}
+
 export function getConteoAlertas(params = {}, options = {}) {
   return request(`/auditoria/alertas/conteo?${new URLSearchParams(params)}`, { signal: options.signal });
 }

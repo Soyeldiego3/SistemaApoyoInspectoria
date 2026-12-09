@@ -25,7 +25,7 @@ const configuracion = require('../services/configuracion');
 const { obtenerRangosFuentes } = require('../services/incidentes');
 const { abrirDb } = require('../services/asistencia');
 const {
-  detectarAlertas, aplicarGestion, TIPOS_ALERTA, ESTADOS_GESTION,
+  detectarAlertas, aplicarGestion, asistenciaEnRiesgo, TIPOS_ALERTA, ESTADOS_GESTION,
 } = require('../services/alertas');
 const auditoriaSistema = require('../services/auditoria_sistema');
 
@@ -80,37 +80,43 @@ function resumirAsistencia(registros) {
   return resultado;
 }
 
-// Nivel de prioridad con reglas explicables. Devuelve el nivel y las razones que lo gatillan.
+// Nivel de prioridad con reglas explicables. Devuelve el nivel, las razones que lo gatillan y
+// las mismas razones en versión corta (motivosCortos, para la tabla de Inicio: "3 faltas seguidas").
 function calcularNivel(alumno, tipo) {
   const c = alumno.componentes;
   const razones = { alta: [], media: [] };
+  const cortos = { alta: [], media: [] };
+  const agregar = (nivel, razon, corto) => {
+    razones[nivel].push(razon);
+    cortos[nivel].push(corto);
+  };
   const miraInasistencias = tipo !== 'atrasos';
   const miraAtrasos = tipo !== 'inasistencias';
   const asistenciaConfiable = alumno.diasRegistrados >= MIN_DIAS_REGISTRADOS;
 
   if (miraInasistencias && asistenciaConfiable && alumno.porcentajeAsistencia != null) {
     if (alumno.porcentajeAsistencia < ASISTENCIA_MINIMA) {
-      razones.alta.push(`Asistencia del año menor a ${ASISTENCIA_MINIMA}%`);
+      agregar('alta', `Asistencia del año menor a ${ASISTENCIA_MINIMA}%`, `Asist. < ${ASISTENCIA_MINIMA} %`);
     } else if (alumno.porcentajeAsistencia < ASISTENCIA_ALERTA) {
-      razones.media.push(`Asistencia del año menor a ${ASISTENCIA_ALERTA}%`);
+      agregar('media', `Asistencia del año menor a ${ASISTENCIA_ALERTA}%`, `Asist. < ${ASISTENCIA_ALERTA} %`);
     }
   }
   if (miraInasistencias && c.ausenciasConsecutivas >= RACHA_ALTA) {
-    razones.alta.push(`${c.ausenciasConsecutivas} faltas seguidas sin justificar`);
+    agregar('alta', `${c.ausenciasConsecutivas} faltas seguidas sin justificar`, `${c.ausenciasConsecutivas} faltas seguidas`);
   }
   if (miraAtrasos && c.atrasosSinJustificar >= ATRASOS_ALTA) {
-    razones.alta.push(`${c.atrasosSinJustificar} atrasos sin justificar`);
+    agregar('alta', `${c.atrasosSinJustificar} atrasos sin justificar`, `${c.atrasosSinJustificar} atrasos s/j`);
   } else if (miraAtrasos && c.atrasosSinJustificar >= ATRASOS_MEDIA) {
-    razones.media.push(`${c.atrasosSinJustificar} atrasos sin justificar`);
+    agregar('media', `${c.atrasosSinJustificar} atrasos sin justificar`, `${c.atrasosSinJustificar} atrasos s/j`);
   }
   if (c.tendenciaReciente >= RECIENTES_MEDIA) {
     const cuando = DIAS_TENDENCIA_RECIENTE === 7 ? 'en la última semana' : `en los últimos ${DIAS_TENDENCIA_RECIENTE} días`;
-    razones.media.push(`${c.tendenciaReciente} faltas o atrasos sin justificar ${cuando}`);
+    agregar('media', `${c.tendenciaReciente} faltas o atrasos sin justificar ${cuando}`, `${c.tendenciaReciente} ${cuando}`);
   }
 
-  if (razones.alta.length) return { nivel: 'alta', razonesNivel: razones.alta };
-  if (razones.media.length) return { nivel: 'media', razonesNivel: razones.media };
-  return { nivel: 'baja', razonesNivel: [] };
+  if (razones.alta.length) return { nivel: 'alta', razonesNivel: razones.alta, motivosCortos: cortos.alta };
+  if (razones.media.length) return { nivel: 'media', razonesNivel: razones.media, motivosCortos: cortos.media };
+  return { nivel: 'baja', razonesNivel: [], motivosCortos: [] };
 }
 
 router.get('/estado', (req, res) => {
@@ -435,6 +441,31 @@ router.get('/alertas/conteo', (req, res) => {
   } catch (error) {
     console.error('Error al contar alertas:', error.message);
     res.status(500).json({ error: 'No se pudieron contar las alertas.' });
+  }
+});
+
+// Alerta temprana para Inicio: alumnos bajo el 85 % (nivel 'bajo') o en riesgo, 85–90 % (nivel
+// 'riesgo'), con la asistencia del año hasta hoy, del % más bajo al más alto.
+// cobertura: desde qué fecha hay asistencia del año y si falta descargar algún mes.
+router.get('/riesgo-asistencia', (req, res) => {
+  try {
+    const ahora = new Date();
+    const hoy = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`;
+    const curso = typeof req.query.curso === 'string' && req.query.curso.length <= 40 ? req.query.curso : undefined;
+    const { alumnos, faltanMeses } = asistenciaEnRiesgo(db, { hasta: hoy, curso });
+    const desde = db.prepare('SELECT MIN(fecha) AS fecha FROM asistencia WHERE fecha >= ?')
+      .get(`${hoy.slice(0, 4)}-01-01`)?.fecha || null;
+    res.json({
+      alumnos: alumnos.map(({ fechasFaltas, riesgo, ...alumno }) => ({ ...alumno, ...riesgo })),
+      resumen: {
+        bajo: alumnos.filter((a) => a.riesgo.nivel === 'bajo').length,
+        riesgo: alumnos.filter((a) => a.riesgo.nivel === 'riesgo').length,
+      },
+      cobertura: { desde, faltanMeses },
+    });
+  } catch (error) {
+    console.error('Error al calcular el riesgo de asistencia:', error.message);
+    res.status(500).json({ error: 'No se pudo calcular el riesgo de asistencia.' });
   }
 });
 

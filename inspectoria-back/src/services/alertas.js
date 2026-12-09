@@ -6,15 +6,18 @@
 // - licencias: muchas licencias médicas aprobadas (o varias de un solo día)
 // - caida: su asistencia de las últimas semanas cayó respecto al resto del rango
 // - falta_bloque: faltó a clases y volvió el mismo día (asistencia por clase)
+// - asistencia_riesgo: alerta temprana, asistencia del año bajo el 90 % o bajo el 85 % (mínimo
+//   para la promoción), con el margen que le queda (services/riesgo_asistencia.js)
 //
 // Las faltas justificadas también cuentan para los patrones de calendario: el patrón
 // existe igual; en el detalle se indica cuántas están justificadas.
 
-const { obtenerRegistrosAsistencia } = require('./incidentes');
+const { obtenerRegistrosAsistencia, resolverRango } = require('./incidentes');
 const { codigoDeTipo, CODIGOS } = require('./justificativos');
-const { ALERTAS } = require('../config/auditoria');
+const { riesgoAsistencia, textoPorcentaje } = require('./riesgo_asistencia');
+const { ALERTAS, ASISTENCIA_MINIMA } = require('../config/auditoria');
 
-const TIPOS_ALERTA = ['mismo_dia', 'fin_de_semana', 'licencias', 'caida', 'falta_bloque'];
+const TIPOS_ALERTA = ['mismo_dia', 'fin_de_semana', 'licencias', 'caida', 'falta_bloque', 'asistencia_riesgo'];
 const ESTADOS_GESTION = ['revisada', 'citado', 'descartada'];
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const DIAS_PLURAL = ['domingos', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados'];
@@ -246,6 +249,71 @@ function detectarFaltasBloque(db, { desde, hasta, curso }) {
   return alertas;
 }
 
+// ---- Alerta temprana de asistencia ----
+const fechaCorta = (iso) => iso.split('-').reverse().join('-');
+
+// Asistencia del año (1 de enero → hasta) de los alumnos en riesgo o bajo el mínimo:
+// { alumnos: [{ rut, nombres, apellidos, curso, dias, faltas, justificadas, desde, fechasFaltas,
+//   riesgo }], faltanMeses } ordenados del % más bajo al más alto. faltanMeses: true si falta
+// descargar algún mes del año escolar (el % es solo de lo descargado). La usan las alertas e Inicio.
+function asistenciaEnRiesgo(db, { hasta, curso }) {
+  const anio = hasta.slice(0, 4);
+  const porAlumno = new Map();
+  for (const registro of obtenerRegistrosAsistencia(db, { desde: `${anio}-01-01`, hasta, curso })) {
+    const k = `${registro.rut}::${registro.curso}`;
+    if (!porAlumno.has(k)) porAlumno.set(k, { rut: registro.rut, curso: registro.curso, filas: [] });
+    porAlumno.get(k).filas.push(registro);
+  }
+  const nombres = new Map(db.prepare('SELECT rut, nombres, apellidos FROM alumno').all().map((a) => [a.rut, a]));
+  const alumnos = [];
+  for (const { rut, curso: cursoAlumno, filas } of porAlumno.values()) {
+    const faltas = filas.filter(esFalta);
+    const riesgo = riesgoAsistencia({ dias: filas.length, presentes: filas.length - faltas.length });
+    if (!riesgo) continue;
+    alumnos.push({
+      rut,
+      curso: cursoAlumno,
+      ...nombreAlumno(nombres, rut),
+      dias: filas.length,
+      faltas: faltas.length,
+      justificadas: faltas.filter((f) => f.justificado).length,
+      desde: filas[0].fecha, // las filas vienen ordenadas por fecha
+      fechasFaltas: faltas.map((f) => f.fecha),
+      riesgo,
+    });
+  }
+  alumnos.sort((a, b) => a.riesgo.porcentaje - b.riesgo.porcentaje || a.apellidos.localeCompare(b.apellidos));
+  const { faltantes } = resolverRango(db, { desde: `${anio}-03-01`, hasta, tipo: 'inasistencias' });
+  return { alumnos, faltanMeses: Boolean(faltantes.asistencia?.meses?.length) };
+}
+
+function detectarAsistenciaRiesgo(db, { hasta, curso }) {
+  const { alumnos, faltanMeses } = asistenciaEnRiesgo(db, { hasta, curso });
+  return alumnos.map((a) => {
+    const { riesgo } = a;
+    const porcentaje = textoPorcentaje(riesgo.porcentaje);
+    const titulo = riesgo.nivel === 'bajo'
+      ? `Asistencia del año ${porcentaje} %, bajo el ${ASISTENCIA_MINIMA} %: necesita ${riesgo.diasParaRecuperar} `
+        + `${riesgo.diasParaRecuperar === 1 ? 'día' : 'días seguidos'} de asistencia para volver al ${ASISTENCIA_MINIMA} %`
+      : `Asistencia del año ${porcentaje} %: con ${riesgo.margen + 1} ${riesgo.margen + 1 === 1 ? 'falta' : 'faltas'} más `
+        + `baja del ${ASISTENCIA_MINIMA} %`;
+    return {
+      clave: clave(a.rut, 'asistencia_riesgo', hasta.slice(0, 4)),
+      tipo: 'asistencia_riesgo',
+      prioridad: riesgo.nivel === 'bajo' ? 'alta' : 'media',
+      rut: a.rut, nombres: a.nombres, apellidos: a.apellidos, curso: a.curso,
+      titulo,
+      detalle: `${a.faltas} ${a.faltas === 1 ? 'falta' : 'faltas'}`
+        + (a.justificadas ? ` (${a.justificadas} justificada${a.justificadas === 1 ? '' : 's'})` : '')
+        + ` en ${a.dias} días con clases desde el ${fechaCorta(a.desde)}`
+        + (faltanMeses ? ' (faltan meses por descargar)' : '')
+        + `. El ${ASISTENCIA_MINIMA} % es el mínimo de asistencia para la promoción.`,
+      // Las faltas del año: si falta de nuevo, la alerta ya atendida vuelve a pendientes
+      evidencia: [...a.fechasFaltas],
+    };
+  });
+}
+
 // Devuelve { alertas, datosSuficientes, diasConDatos }
 function detectarAlertas(db, { desde, hasta, curso }) {
   if (!desde || !hasta) return { alertas: [], datosSuficientes: false, diasConDatos: 0 };
@@ -276,9 +344,11 @@ function detectarAlertas(db, { desde, hasta, curso }) {
       }
     }
   }
-  // Las licencias y la asistencia por clase no dependen del calendario de asistencia diaria
+  // Las licencias, la asistencia por clase y la asistencia del año no dependen del calendario
+  // de asistencia diaria del período
   alertas.push(...detectarLicencias(db, { desde, hasta, curso }));
   alertas.push(...detectarFaltasBloque(db, { desde, hasta, curso }));
+  alertas.push(...detectarAsistenciaRiesgo(db, { hasta, curso }));
 
   for (const alerta of alertas) {
     alerta.evidencia.sort();
@@ -311,4 +381,6 @@ function aplicarGestion(alertas, gestiones) {
     || b.ultimaEvidencia.localeCompare(a.ultimaEvidencia));
 }
 
-module.exports = { detectarAlertas, aplicarGestion, TIPOS_ALERTA, ESTADOS_GESTION };
+module.exports = {
+  detectarAlertas, aplicarGestion, asistenciaEnRiesgo, TIPOS_ALERTA, ESTADOS_GESTION,
+};

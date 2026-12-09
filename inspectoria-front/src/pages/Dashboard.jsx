@@ -11,7 +11,7 @@ import MiniLinea from '../components/MiniLinea.jsx';
 import BarraSegmentada from '../components/BarraSegmentada.jsx';
 import TablaGestion from '../components/TablaGestion.jsx';
 import {
-  getAgendaCasos, getAuditoriaPrioridad, getCasos, getDashboard,
+  getAgendaCasos, getAuditoriaPrioridad, getCasos, getDashboard, getRiesgoAsistencia,
 } from '../api.js';
 import {
   enDias, etiquetaDia, propuestaSegunFaltas, textoReincide,
@@ -37,6 +37,53 @@ const sinJustificar = (a) => a.componentes.inasistenciasSinJustificar + a.compon
 const valores = (lista, campo) => (lista || []).map((f) => f[campo]).filter((v) => v != null);
 const MAX_CITAS = 5;
 const MAX_REINCIDEN = 3;
+const MAX_RIESGO = 5;
+
+// Alerta temprana de asistencia: alumnos bajo el 85 % (mínimo para la promoción) y en riesgo
+// (85–90 %) con la asistencia del año, del % más bajo al más alto (services/riesgo_asistencia.js).
+// riesgo: respuesta de getRiesgoAsistencia, o null mientras carga.
+const textoPct = (porcentaje) => String(porcentaje).replace('.', ',');
+const margenCorto = (a) => (a.nivel === 'bajo'
+  ? `necesita ${plural(a.diasParaRecuperar, 'día seguido', 'días seguidos')}`
+  : `baja con ${plural(a.margen + 1, 'falta más', 'faltas más')}`);
+
+function RiesgoAsistencia({ riesgo, onVerTodos }) {
+  return (
+    <section className="card inicio-riesgo">
+      <div className="card-cab">
+        <div><h2>Riesgo por asistencia</h2><p className="muted">Asistencia del año · mínimo 85 %</p></div>
+        <button type="button" className="linkbtn" onClick={onVerTodos}>Ver en Auditoría <ArrowRight size={14} /></button>
+      </div>
+      {!riesgo ? <p className="muted">Cargando…</p> : (
+        <>
+          <div className="tags start">
+            <span className="tag bad">Bajo 85 %: {riesgo.resumen.bajo}</span>
+            <span className="tag warn">En riesgo 85–90 %: {riesgo.resumen.riesgo}</span>
+          </div>
+          {riesgo.alumnos.length ? (
+            <ul className="inicio-riesgo-lista">
+              {riesgo.alumnos.slice(0, MAX_RIESGO).map((a) => (
+                <li key={`${a.rut}::${a.curso}`}>
+                  <Link to={fichaDe(a.rut, '?vista=inasistencias&ver=todas')} state={RETORNO} className="tabla-enlace">
+                    <b>{a.nombres} {a.apellidos}</b>
+                    <span className="muted">{a.curso} · {margenCorto(a)}</span>
+                  </Link>
+                  <span className={`tag ${a.nivel === 'bajo' ? 'bad' : 'warn'}`}>{textoPct(a.porcentaje)} %</span>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="muted">Ningún alumno bajo el 90 % de asistencia.</p>}
+          {riesgo.alumnos.length > MAX_RIESGO && (
+            <p className="muted">Y {plural(riesgo.alumnos.length - MAX_RIESGO, 'alumno más', 'alumnos más')}.</p>
+          )}
+          {riesgo.cobertura?.faltanMeses && riesgo.cobertura.desde && (
+            <p className="muted">Calculado desde el {fechaCorta(riesgo.cobertura.desde)}; faltan meses por descargar.</p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
 
 // Próximas citaciones (Fase 4): avisos de casos que reinciden, citaciones pasadas sin registrar
 // y las citaciones de los próximos 7 días. citas: { citaciones, vencidas, reincidentes } | null.
@@ -90,6 +137,8 @@ export default function Dashboard() {
   const [datos, setDatos] = useState(null);
   const [error, setError] = useState('');
   const [prioridad, setPrioridad] = useState(null);
+  // Alerta temprana de asistencia (alumnos bajo el 85 % o en riesgo)
+  const [riesgo, setRiesgo] = useState(null);
   // Próximas citaciones y casos que reinciden; se recargan después de citar desde la tabla
   const [citas, setCitas] = useState(null);
   const [recargaCasos, setRecargaCasos] = useState(0);
@@ -120,8 +169,20 @@ export default function Dashboard() {
     getAuditoriaPrioridad({ tipo: 'ambos', ...rangoPeriodo('mes') })
       .then((respuesta) => { if (activo) setPrioridad(respuesta); })
       .catch(() => { if (activo) setPrioridad({ alumnos: [] }); });
+    // Si falla, la tarjeta queda vacía sin afectar al resto de Inicio
+    getRiesgoAsistencia()
+      .then((respuesta) => { if (activo) setRiesgo(respuesta); })
+      .catch(() => { if (activo) setRiesgo({ alumnos: [], resumen: { bajo: 0, riesgo: 0 }, cobertura: {} }); });
     return () => { activo = false; };
   }, []);
+
+  // "Ver en Auditoría" de la tarjeta de riesgo: Alertas con solo este tipo, atendidas incluidas
+  const verRiesgoEnAuditoria = () => {
+    memoriaAuditar.filtroAlertas = 'todas';
+    memoriaAuditar.tipoAlerta = 'asistencia_riesgo';
+    memoriaAuditar.prioridadAlerta = 'todas';
+    navigate('/auditar?tab=alertas&periodo=30dias');
+  };
 
   // "Ver patrones": Auditoría → Alertas con todas las alertas del alumno (igual que en la ficha)
   const verPatrones = (rut) => {
@@ -205,7 +266,21 @@ export default function Dashboard() {
               { id: 'curso', titulo: 'Curso', ordenable: true, valor: (a) => a.curso },
               {
                 id: 'nivel', titulo: 'Prioridad', ordenable: true, valor: (a) => NIVELES[a.nivel]?.orden ?? 3,
-                render: (a) => <span className={`tag ${NIVELES[a.nivel]?.clase || ''}`}>{NIVELES[a.nivel]?.label || a.nivel}</span>,
+                // Bajo la etiqueta, el motivo principal en corto ("3 faltas seguidas"); todos los
+                // motivos completos al pasar el mouse (los calcula el back junto con la prioridad)
+                render: (a) => {
+                  const cortos = a.motivosCortos || [];
+                  return (
+                    <span className="prioridad-celda" title={a.razonesNivel?.length ? a.razonesNivel.join(' · ') : undefined}>
+                      <span className={`tag ${NIVELES[a.nivel]?.clase || ''}`}>{NIVELES[a.nivel]?.label || a.nivel}</span>
+                      {cortos.length > 0 && (
+                        <span className="prioridad-motivo">
+                          {cortos[0]}{cortos.length > 1 ? ` +${cortos.length - 1}` : ''}
+                        </span>
+                      )}
+                    </span>
+                  );
+                },
               },
               { id: 'inas', titulo: 'Inasist. s/j', ordenable: true, alinear: 'derecha', valor: (a) => a.componentes.inasistenciasSinJustificar },
               { id: 'atr', titulo: 'Atrasos s/j', ordenable: true, alinear: 'derecha', valor: (a) => a.componentes.atrasosSinJustificar },
@@ -237,7 +312,7 @@ export default function Dashboard() {
           />
         </section>
 
-        {/* Columna derecha: pendientes del mes y próximas citaciones */}
+        {/* Columna derecha: pendientes del mes, riesgo por asistencia y próximas citaciones */}
         <div className="inicio-lateral">
           {/* ── Qué falta justificar este mes ── */}
           <section className="card inicio-pendientes">
@@ -252,6 +327,9 @@ export default function Dashboard() {
               <Link to="/alumnos?filtro=atrasos" className="linkbtn">Ver atrasos pendientes <ArrowRight size={14} /></Link>
             </div>
           </section>
+
+          {/* ── Alerta temprana de asistencia (85 %) ── */}
+          <RiesgoAsistencia riesgo={riesgo} onVerTodos={verRiesgoEnAuditoria} />
 
           {/* ── Casos y citaciones (Fase 4) ── */}
           <ProximasCitaciones citas={citas} />

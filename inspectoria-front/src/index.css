@@ -1017,6 +1017,21 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 .inicio-cita-hora { display: grid; font-variant-numeric: tabular-nums; }
 .inicio-cita-hora .muted { font-size: .78rem; }
 
+/* Inicio → "Requiere atención": etiqueta de prioridad con el motivo corto debajo */
+.prioridad-celda { display: inline-grid; justify-items: start; gap: 3px; }
+.prioridad-motivo { font-size: .75rem; color: var(--muted); white-space: nowrap; }
+@media (max-width: 599px) { .prioridad-celda { justify-items: end; } }
+
+/* Inicio: "Riesgo por asistencia" (alerta temprana del 85 %) */
+.inicio-riesgo { display: grid; gap: 10px; }
+.inicio-riesgo .card-cab { margin-bottom: 0; }
+.inicio-riesgo-lista { list-style: none; margin: 0; padding: 0; display: grid; }
+.inicio-riesgo-lista li { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 0; border-bottom: 1px dashed var(--borde); }
+.inicio-riesgo-lista li:last-child { border-bottom: 0; padding-bottom: 0; }
+.inicio-riesgo-lista .tabla-enlace { min-width: 0; }
+.inicio-riesgo-lista .tag { flex: none; font-variant-numeric: tabular-nums; }
+
 /* Casos → Agenda: un bloque por día; cada citación con hora, alumno y acciones */
 .agenda-grupo .card-cab { align-items: flex-start; }
 .agenda-grupo .card-cab .muted { margin-top: 2px; }

@@ -6,6 +6,7 @@ const {
 } = require('../services/justificativos');
 const auditoriaSistema = require('../services/auditoria_sistema');
 const { generarFichaPdf, nombreFichaPdf } = require('../services/ficha_pdf');
+const { riesgoAsistencia } = require('../services/riesgo_asistencia');
 
 const router = express.Router();
 let dbWritable;
@@ -119,6 +120,8 @@ function datosFicha(rutUrl) {
     porcentajeAsistencia: diasRegistrados
       ? (diasRegistrados - inasistencias.length) / diasRegistrados
       : null,
+    // Alerta temprana: bajo el 85 % o en riesgo (85–90 %), con su margen (services/riesgo_asistencia.js)
+    riesgo: riesgoAsistencia({ dias: diasRegistrados, presentes: diasRegistrados - inasistencias.length }),
   };
 
   delete alumno.id_matricula;

@@ -372,6 +372,8 @@ function Cursos({ datos, q, hayFiltros, onLimpiar, periodoAlumnos }) {
 // ---- Alertas de patrones ----
 
 const TIPOS_ALERTA = [
+  // Alerta temprana: asistencia del año bajo el 90 % o bajo el 85 % (mínimo para la promoción)
+  { id: 'asistencia_riesgo', label: 'Asistencia bajo o cerca del 85 %' },
   { id: 'mismo_dia', label: 'Falta siempre el mismo día' },
   { id: 'fin_de_semana', label: 'Falta junto a fines de semana o feriados' },
   { id: 'licencias', label: 'Muchas licencias médicas' },
@@ -670,7 +672,8 @@ export default function Audit() {
   const abrirCasoDesdeAlerta = (alerta) => setSolicitudCita({
     alumno: { rut: alerta.rut, nombres: alerta.nombres, apellidos: alerta.apellidos, curso: alerta.curso },
     inicial: {
-      motivo: 'patron',
+      // La alerta de asistencia del año se cita por inasistencias; las demás son patrones
+      motivo: alerta.tipo === 'asistencia_riesgo' ? 'inasistencias' : 'patron',
       descripcion: [alerta.titulo, alerta.detalle].filter(Boolean).join('. ').slice(0, 1000),
       clave_alerta: alerta.clave,
     },

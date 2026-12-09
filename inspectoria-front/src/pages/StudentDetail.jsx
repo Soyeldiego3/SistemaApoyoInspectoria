@@ -112,6 +112,27 @@ function CasosAlumno({ casos, retorno }) {
   );
 }
 
+// Alerta temprana de asistencia (resumen.riesgo, lo calcula el back): bajo el 85 % del año
+// (mínimo para la promoción) o en riesgo (85–90 %), con el margen que le queda
+function AvisoRiesgo({ riesgo }) {
+  if (!riesgo) return null;
+  const pct = String(riesgo.porcentaje).replace('.', ',');
+  if (riesgo.nivel === 'bajo') {
+    return (
+      <p className="msg error" role="status">
+        <b>Asistencia del año {pct} %, bajo el 85 %</b> (mínimo para la promoción). Necesita {riesgo.diasParaRecuperar}{' '}
+        {riesgo.diasParaRecuperar === 1 ? 'día' : 'días seguidos'} de asistencia para volver al 85 %.
+      </p>
+    );
+  }
+  const faltas = riesgo.margen + 1;
+  return (
+    <p className="msg aviso" role="status">
+      <span><b>Asistencia del año {pct} %:</b> con {faltas} {faltas === 1 ? 'falta' : 'faltas'} más baja del 85 % (mínimo para la promoción).</span>
+    </p>
+  );
+}
+
 function Resumen({ resumen }) {
   const pct = resumen?.porcentajeAsistencia;
   const reincidente = (resumen?.atrasosSinJustificar ?? 0) >= 3;
@@ -492,6 +513,7 @@ export default function StudentDetail() {
         )} />
 
       <Resumen resumen={resumen} />
+      <AvisoRiesgo riesgo={resumen?.riesgo} />
 
       <CasosAlumno casos={casos} retorno={`${location.pathname}${location.search}`} />
 

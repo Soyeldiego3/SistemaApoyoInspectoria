@@ -29,5 +29,8 @@ module.exports = {
     // Faltó a un bloque y volvió a clases el mismo día (asistencia por clase).
     // minDias: días con ese patrón para alertar; alta: días para prioridad alta
     faltaBloque: { minDias: 2, alta: 4 },
+    // Alerta temprana de asistencia del año (bajo ASISTENCIA_MINIMA o bajo ASISTENCIA_ALERTA).
+    // minDias: días con clases registrados en el año para considerarla (con menos no es confiable)
+    asistencia: { minDias: 15 },
   },
 };
