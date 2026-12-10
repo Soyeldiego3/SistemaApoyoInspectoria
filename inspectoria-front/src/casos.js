@@ -12,6 +12,11 @@ export const MOTIVOS = [
 ];
 export const etiquetaMotivo = (motivo) => MOTIVOS.find((m) => m.valor === motivo)?.label || motivo;
 
+// Caso cuyo alumno ya no figura en los datos sincronizados (caso.enDatos === false, lo calcula el
+// back; null = sin datos sincronizados, no se marca). No se agendan nuevas citaciones.
+export const ETIQUETA_SIN_ALUMNO = 'No figura en los datos';
+export const AVISO_SIN_ALUMNO = 'El alumno no figura matriculado en los datos sincronizados del año (puede haberse retirado).';
+
 // Estados del caso: texto y color de la etiqueta
 export const ESTADOS_CASO = {
   abierto: { label: 'Sin citar', clase: 'warn' },

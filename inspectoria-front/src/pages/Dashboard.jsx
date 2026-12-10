@@ -14,7 +14,7 @@ import {
   getAgendaCasos, getAuditoriaPrioridad, getCasos, getDashboard, getRiesgoAsistencia,
 } from '../api.js';
 import {
-  enDias, etiquetaDia, propuestaSegunFaltas, textoReincide,
+  AVISO_SIN_ALUMNO, ETIQUETA_SIN_ALUMNO, enDias, etiquetaDia, propuestaSegunFaltas, textoReincide,
 } from '../casos.js';
 import { diaSemana, fechaCorta } from '../fechas.js';
 import { memoriaAuditar } from '../filtrosAuditar.js';
@@ -118,6 +118,9 @@ function ProximasCitaciones({ citas }) {
                   <Link {...casoDe(cit.id_caso)} className="tabla-enlace">
                     <b>{cit.nombres} {cit.apellidos}</b>
                     <span className="muted">{cit.curso} · {cit.lugar}</span>
+                    {cit.enDatos === false && (
+                      <span className="tag warn etiqueta-sin-alumno" title={AVISO_SIN_ALUMNO}>{ETIQUETA_SIN_ALUMNO}</span>
+                    )}
                   </Link>
                 </li>
               ))}

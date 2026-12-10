@@ -11,7 +11,8 @@ import VistaCarta from '../components/CartaCitacion.jsx';
 import { getAgendaCasos, getCasos } from '../api.js';
 import { useAvisos } from '../avisos.jsx';
 import {
-  ESTADOS_CASO, enDias, etiquetaMotivo, fechaDeIso, fechaHora, textoReincide, useVistaCarta,
+  AVISO_SIN_ALUMNO, ESTADOS_CASO, ETIQUETA_SIN_ALUMNO, enDias, etiquetaMotivo, fechaDeIso, fechaHora, textoReincide,
+  useVistaCarta,
 } from '../casos.js';
 import { diaSemana, fechaCorta } from '../fechas.js';
 import { formatearRut } from '../texto.js';
@@ -26,12 +27,16 @@ const SECCIONES = [
 
 const nombreDe = (fila) => `${fila.nombres} ${fila.apellidos}`;
 
-// Nombre del alumno que abre el caso (con curso y RUT debajo)
+// Nombre del alumno que abre el caso (con curso y RUT debajo). Si el alumno ya no figura en los
+// datos sincronizados (enDatos === false), se marca (no en los casos cerrados: ya no importa)
 function EnlaceCaso({ fila, idCaso }) {
   return (
     <Link to={`/casos/${idCaso}`} className="tabla-enlace">
       <b>{nombreDe(fila)}</b>
       <span className="muted">{fila.curso} · {formatearRut(fila.rut)}</span>
+      {fila.enDatos === false && fila.estado !== 'cerrado' && (
+        <span className="tag warn etiqueta-sin-alumno" title={AVISO_SIN_ALUMNO}>{ETIQUETA_SIN_ALUMNO}</span>
+      )}
     </Link>
   );
 }
@@ -244,7 +249,11 @@ export default function Cases() {
               ]}
               accionesFila={(c) => [
                 { id: 'caso', label: 'Ver caso', Icono: FileText, onClick: () => navigate(`/casos/${c.id_caso}`) },
-                !c.proximaCitacion && { id: 'citar', label: 'Nueva citación', Icono: CalendarPlus, onClick: () => setPanel({ modo: 'nueva', caso: c }) },
+                // Si el alumno ya no figura en los datos, no se agendan citaciones (el back también lo impide)
+                !c.proximaCitacion && {
+                  id: 'citar', label: 'Nueva citación', Icono: CalendarPlus, disabled: c.enDatos === false,
+                  onClick: () => setPanel({ modo: 'nueva', caso: c }),
+                },
                 c.proximaCitacion && { id: 'carta', label: 'Ver carta', Icono: FileText, onClick: () => verCarta(c.proximaCitacion) },
                 c.proximaCitacion && { id: 'resultado', label: 'Registrar resultado', Icono: ClipboardCheck, onClick: () => registrarResultado(c.proximaCitacion, c) },
                 { id: 'ficha', label: 'Ver ficha del alumno', Icono: UserRound, onClick: () => verFicha(c) },

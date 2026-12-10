@@ -11,7 +11,8 @@ import VistaCarta from '../components/CartaCitacion.jsx';
 import { actualizarCaso, getCaso } from '../api.js';
 import { useAvisos } from '../avisos.jsx';
 import {
-  ESTADOS_CASO, ESTADOS_CITACION, etiquetaMotivo, fechaDeIso, fechaHora, textoReincide, useVistaCarta,
+  AVISO_SIN_ALUMNO, ESTADOS_CASO, ESTADOS_CITACION, ETIQUETA_SIN_ALUMNO, etiquetaMotivo, fechaDeIso, fechaHora,
+  textoReincide, useVistaCarta,
 } from '../casos.js';
 import { fechaCorta } from '../fechas.js';
 import { formatearRut } from '../texto.js';
@@ -45,6 +46,10 @@ export default function CaseDetail() {
   const nombre = caso ? `${caso.nombres} ${caso.apellidos}` : 'Caso';
   const cerrado = caso?.estado === 'cerrado';
   const estado = caso && ESTADOS_CASO[caso.estado];
+  // El alumno ya no figura en los datos sincronizados: no se agendan nuevas citaciones (el back
+  // también lo impide); sí se registran resultados y se cierra el caso
+  const sinAlumno = caso?.enDatos === false;
+  const puedeCitar = !cerrado && !sinAlumno;
   // La ficha vuelve a este caso (y el menú sigue resaltando "Casos")
   const ficha = caso && {
     to: `/alumnos/${encodeURIComponent(caso.rut)}`,
@@ -88,7 +93,7 @@ export default function CaseDetail() {
         subtitulo={caso ? `${caso.curso || 'Sin curso'} · ${formatearRut(caso.rut)} · Caso N° ${caso.id_caso}` : undefined}
         acciones={caso && (
           <>
-            {!cerrado && !caso.proximaCitacion && (
+            {puedeCitar && !caso.proximaCitacion && (
               <button type="button" className="btn" onClick={() => setPanel({ modo: 'nueva' })}>
                 <CalendarPlus size={16} aria-hidden="true" /> Nueva citación
               </button>
@@ -105,12 +110,20 @@ export default function CaseDetail() {
 
       {caso && (
         <>
+          {sinAlumno && !cerrado && (
+            <p className="msg aviso" role="status">
+              <span>
+                <b>{AVISO_SIN_ALUMNO}</b> No se pueden agendar nuevas citaciones: registra el resultado de las pendientes o cierra el caso.
+              </span>
+            </p>
+          )}
+
           {caso.reincide && !cerrado && (
             <div className="msg aviso" role="status">
               <p>
                 <b>Reincide:</b> {textoReincide(caso.reincide)} del {fechaCorta(caso.ultimaReunion.fecha)}, según los datos sincronizados.
               </p>
-              {!caso.proximaCitacion && (
+              {puedeCitar && !caso.proximaCitacion && (
                 <button type="button" className="btn" onClick={() => setPanel({ modo: 'nueva' })}>Nueva citación</button>
               )}
             </div>
@@ -146,6 +159,7 @@ export default function CaseDetail() {
                 <span className="tags start">
                   <span className={`tag ${estado?.clase || ''}`}>{estado?.label || caso.estado}</span>
                   {caso.reincide && !cerrado && <span className="tag bad">Reincide</span>}
+                  {sinAlumno && !cerrado && <span className="tag warn" title={AVISO_SIN_ALUMNO}>{ETIQUETA_SIN_ALUMNO}</span>}
                 </span>
               </div>
               <div className="caso-dato">

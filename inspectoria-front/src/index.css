@@ -858,6 +858,8 @@ button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 
 .tabla-enlace { display: grid; color: inherit; }
 .tabla-enlace .muted { font-size: .78rem; }
 .tabla-enlace:hover b, .tabla-enlace:focus-visible b { color: var(--accent); text-decoration: underline; }
+/* "No figura en los datos" bajo el nombre (caso cuyo alumno ya no está en los datos sincronizados) */
+.tabla-enlace .etiqueta-sin-alumno { justify-self: start; margin-top: 4px; }
 
 /* Entrega C: encabezados de página en el teléfono. Si hay botones con texto (Exportar, Imprimir…),
    van debajo del título para no apretarlo; un menú ⋮ solo se queda a la derecha. */

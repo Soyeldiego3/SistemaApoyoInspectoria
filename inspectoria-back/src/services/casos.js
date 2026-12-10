@@ -71,6 +71,26 @@ function obtenerFilaCaso(db, idCaso) {
   return caso;
 }
 
+// ¿El alumno figura en los datos sincronizados? Sí, si tiene matrícula en el año más reciente
+// (la misma regla que las exportaciones). Al cerrar la app se borran las matrículas: sin datos
+// sincronizados no se puede saber, y se devuelve null (no se marca ni se bloquea nada).
+const anioDatos = (db) => db.prepare('SELECT MAX(anio) AS anio FROM matricula').get().anio ?? null;
+
+function alumnoEnDatos(db, rut) {
+  const anio = anioDatos(db);
+  if (anio === null) return null;
+  return Boolean(db.prepare('SELECT 1 FROM matricula WHERE rut_alumno = ? AND anio = ?').get(rut, anio));
+}
+
+// Para las listas: los RUT matriculados en el año (una sola consulta), o null sin datos
+function rutsMatriculados(db) {
+  const anio = anioDatos(db);
+  if (anio === null) return null;
+  return new Set(db.prepare('SELECT DISTINCT rut_alumno FROM matricula WHERE anio = ?').all(anio).map((f) => f.rut_alumno));
+}
+const enDatosDe = (matriculados, rut) => (matriculados ? matriculados.has(rut) : null);
+const SIN_ALUMNO = 'El alumno no figura en los datos sincronizados del año (puede haberse retirado).';
+
 // Reincidencia: inasistencias y atrasos sin justificar POSTERIORES a la última reunión realizada,
 // para los casos en seguimiento. Una sola consulta para todos (desde la reunión más antigua).
 // Solo ve lo que está sincronizado en la base.
@@ -91,8 +111,10 @@ function calcularReincidencia(db, casos) {
   return resultado;
 }
 
-// Agrega a cada caso sus citaciones, la próxima agendada, la última reunión y la reincidencia
+// Agrega a cada caso sus citaciones, la próxima agendada, la última reunión, la reincidencia y
+// enDatos (si el alumno figura en los datos sincronizados: true | false | null sin datos)
 function completarCasos(db, casos, citaciones) {
+  const matriculados = rutsMatriculados(db);
   const porCaso = new Map();
   for (const cit of citaciones) {
     if (!porCaso.has(cit.id_caso)) porCaso.set(cit.id_caso, []);
@@ -110,7 +132,11 @@ function completarCasos(db, casos, citaciones) {
     };
   });
   const reincidencia = calcularReincidencia(db, conCitaciones);
-  return conCitaciones.map((caso) => ({ ...caso, reincide: reincidencia.get(caso.id_caso) || null }));
+  return conCitaciones.map((caso) => ({
+    ...caso,
+    reincide: reincidencia.get(caso.id_caso) || null,
+    enDatos: enDatosDe(matriculados, caso.rut),
+  }));
 }
 
 // ---- Consultas ----
@@ -146,28 +172,30 @@ function obtenerCaso(db, idCaso) {
 }
 
 // Citaciones agendadas del rango (por defecto, de hoy a 14 días) y las vencidas: agendadas con
-// fecha pasada a las que aún no se les registra el resultado de la reunión
+// fecha pasada a las que aún no se les registra el resultado de la reunión. Cada fila lleva enDatos.
 function agenda(db, { desde, hasta } = {}) {
   const hoy = fechaLocal();
   const inicio = desde ? fechaValida(desde, 'La fecha de inicio') : hoy;
   const fin = hasta ? fechaValida(hasta, 'La fecha de término') : sumarDias(hoy, DIAS_AGENDA);
-  const consulta = (condicion) => db.prepare(`
+  const matriculados = rutsMatriculados(db);
+  const consulta = (condicion, parametros) => db.prepare(`
     SELECT ci.*, c.rut, c.nombres, c.apellidos, c.curso, c.motivo
     FROM citacion ci JOIN caso c ON c.id_caso = ci.id_caso
     WHERE ci.estado = 'agendada' AND ${condicion}
     ORDER BY ci.fecha, ci.hora
-  `);
+  `).all(parametros).map((fila) => ({ ...fila, enDatos: enDatosDe(matriculados, fila.rut) }));
   return {
     desde: inicio,
     hasta: fin,
-    citaciones: consulta('ci.fecha BETWEEN @inicio AND @fin').all({ inicio, fin }),
-    vencidas: consulta('ci.fecha < @hoy').all({ hoy }),
+    citaciones: consulta('ci.fecha BETWEEN @inicio AND @fin', { inicio, fin }),
+    vencidas: consulta('ci.fecha < @hoy', { hoy }),
   };
 }
 
 // ---- Cambios ----
 
-// Copia el nombre y el curso del alumno (año más reciente) al abrir el caso
+// Copia el nombre y el curso del alumno al abrir el caso. El alumno debe figurar en los datos
+// sincronizados (matriculado en el año más reciente): no se cita a quien se retiró.
 function crearCaso(db, { rut, motivo, descripcion, clave_alerta: claveAlerta } = {}, usuario = null) {
   if (typeof rut !== 'string' || !RUT.test(rut)) throw new ErrorCaso(400, 'RUT no válido.');
   if (!MOTIVOS.includes(motivo)) throw new ErrorCaso(400, 'Motivo no válido.');
@@ -176,16 +204,17 @@ function crearCaso(db, { rut, motivo, descripcion, clave_alerta: claveAlerta } =
     if (typeof claveAlerta !== 'string' || !CLAVE_ALERTA.test(claveAlerta)) throw new ErrorCaso(400, 'Alerta no válida.');
     clave = claveAlerta;
   }
+  const anio = anioDatos(db);
+  if (anio === null) throw new ErrorCaso(409, 'Todavía no hay datos sincronizados. Sincroniza primero.');
   const alumno = db.prepare(`
     SELECT a.rut, a.nombres, a.apellidos, c.nombre AS curso
     FROM alumno a
-    LEFT JOIN matricula m ON m.rut_alumno = a.rut
-    LEFT JOIN curso c ON c.id_curso = m.id_curso
+    JOIN matricula m ON m.rut_alumno = a.rut AND m.anio = ?
+    JOIN curso c ON c.id_curso = m.id_curso
     WHERE a.rut = ?
-    ORDER BY m.anio DESC
     LIMIT 1
-  `).get(normalizarRut(rut));
-  if (!alumno) throw new ErrorCaso(404, 'El alumno no está en los datos sincronizados. Sincroniza primero.');
+  `).get(anio, normalizarRut(rut));
+  if (!alumno) throw new ErrorCaso(404, `${SIN_ALUMNO} Si es un alumno nuevo, sincroniza primero.`);
   const momento = ahora();
   const { lastInsertRowid } = db.prepare(`
     INSERT INTO caso (rut, nombres, apellidos, curso, motivo, descripcion, estado, clave_alerta,
@@ -239,6 +268,8 @@ function actualizarCaso(db, idCaso, { descripcion, estado, cierre } = {}) {
 function crearCitacion(db, idCaso, { fecha, hora, lugar } = {}, usuario = null) {
   const caso = obtenerFilaCaso(db, idCaso);
   if (caso.estado === 'cerrado') throw new ErrorCaso(409, 'El caso está cerrado. Reábrelo para citar al apoderado.');
+  // Sin datos sincronizados (null) no se puede saber: se permite
+  if (alumnoEnDatos(db, caso.rut) === false) throw new ErrorCaso(409, `${SIN_ALUMNO} Sincroniza o cierra el caso.`);
   fechaValida(fecha, 'La fecha de la citación');
   // Solo de lunes a viernes (la fecha se arma en hora local para no cambiar de día por UTC)
   const [anio, mes, dia] = fecha.split('-').map(Number);
