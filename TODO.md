@@ -1,32 +1,38 @@
 # TODO — Sistema de Apoyo a Inspectoría
 
 ## Pendiente
+-Imprimir calendario (2 vistas(calendario rapido, informe completo))
 
-- revisar que los alumnos citados existan en la base de datos
+-arreglar asistencia por alumno (no se registra bien la asistencia)
 
-- Quitar código sin uso: KpiCard.jsx y clases CSS antiguas (.inicio-*, .kpis.ficha, .alumnos-exportar).
+
+
+- abrir Gmail desde telefono al seleccionar opcion "Gmail" en carta de citacion
+
+- al generar informe mensual, ser capaz de cambiar entre  cursos
 
 - imprimir ficha de citacion
 
 - Eliminación automática anual de los documentos adjuntos (opcional): por ahora se borran a mano desde la ficha. Evaluar si conviene borrarlos al cerrar el año escolar o dejarlos hasta que el colegio decida.
 
-- KPI de +3 inasistencias no esta funcionando correctamente. 
-
-- Linea de tiempo con las justificaciones realizadas en el año. casos, etc.
+- Dejar mas claro el KPI de +3 atrasos. 
 
 - Mapa visual interactivo con burbujas que agrupe estudiantes y cursos. y cresca segun la cantidad de faltas e inasistencias acumuladas.
 
-- Imprimir ficha de citacion
-
+- Quitar código sin uso: KpiCard.jsx y clases CSS antiguas (.inicio-*, .kpis.ficha, .alumnos-exportar).
 
 ## En progreso
  
- - Informe mensual: resumen del mes en PDF para la dirección (asistencia, atrasos, casos y citaciones).
-
- - Vista previa de PDF en "Exportar" no se ve (la de la carta de citación sí).
-
 
 ## Completado
+- Linea de tiempo con las justificaciones realizadas en el año. casos, etc.
+
+- revisar que los alumnos citados existan en la base de datos
+
+- Informe mensual: resumen del mes en PDF para la dirección (asistencia, atrasos, casos y citaciones).
+
+- Vista previa de PDF en "Exportar" no se ve (la de la carta de citación sí).
+
 - Bitácora del alumno: registrar en la ficha observaciones y entrevistas (fecha, quién, qué se conversó), además de los casos y citaciones.
 
 - Alerta temprana de asistencia: avisar cuando un alumno baja (o está por bajar) del 85 % de asistencia, mínimo para la promoción, antes de que sea tarde.
