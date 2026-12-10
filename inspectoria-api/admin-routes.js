@@ -9,6 +9,8 @@ function quoteIdentifier(identifier) {
 
 function createAdminRouter(db) {
   const router = express.Router();
+  const gen = createGenerador(db);
+  const tx = gen.tx;
 
   const tableNames = () => db.prepare(`
     SELECT name
@@ -205,42 +207,132 @@ function createAdminRouter(db) {
     }
   });
 
+  /* ---------- Claves foráneas: borrado y cambio de clave en cascada ----------
+   * Las tablas no declaran ON DELETE/UPDATE CASCADE y la conexión usa foreign_keys = ON,
+   * así que borrar o cambiar la clave de una fila referenciada fallaría. Estas funciones
+   * recorren PRAGMA foreign_key_list y tratan primero las filas hijas, dentro de una transacción. */
+  const referenciasA = table => {
+    const out = [];
+    const pk = getSchema(table).primaryKey;
+    for (const name of tableNames()) {
+      const grupos = new Map();
+      db.prepare(`PRAGMA foreign_key_list(${quoteIdentifier(name)})`).all()
+        .filter(fk => String(fk.table).toLowerCase() === table.toLowerCase())
+        .forEach(fk => { if (!grupos.has(fk.id)) grupos.set(fk.id, []); grupos.get(fk.id).push(fk); });
+      for (const fks of grupos.values()) {
+        fks.sort((a, b) => a.seq - b.seq);
+        out.push({ table: name, from: fks.map(fk => fk.from), to: fks.map((fk, i) => fk.to || pk[i]) });
+      }
+    }
+    return out;
+  };
+  const listaCols = names => names.map(quoteIdentifier).join(', ');
+  const tupla = names => (names.length === 1 ? quoteIdentifier(names[0]) : `(${listaCols(names)})`);
+
+  // Cuenta (borrar = false) o elimina (borrar = true) las filas de `table` que cumplen `where`
+  // junto con todas sus dependientes, de hijas a padre. Devuelve { tabla: filas }.
+  const cascada = (table, where, values, borrar, conteo = {}, ruta = [table]) => {
+    for (const ref of referenciasA(table)) {
+      if (ruta.includes(ref.table)) continue;
+      const whereHija = `${tupla(ref.from)} IN (SELECT ${listaCols(ref.to)} FROM ${quoteIdentifier(table)} WHERE ${where})`;
+      cascada(ref.table, whereHija, values, borrar, conteo, [...ruta, ref.table]);
+    }
+    const n = borrar
+      ? Number(db.prepare(`DELETE FROM ${quoteIdentifier(table)} WHERE ${where}`).run(...values).changes)
+      : db.prepare(`SELECT COUNT(*) AS n FROM ${quoteIdentifier(table)} WHERE ${where}`).get(...values).n;
+    if (n) conteo[table] = (conteo[table] || 0) + n;
+    return conteo;
+  };
+  // Une varias claves primarias en un solo WHERE: (k1) OR (k2) …
+  const whereDeClaves = (table, keys) => {
+    const partes = keys.map(key => primaryKeyWhere(table, key));
+    return { clause: partes.map(p => `(${p.clause})`).join(' OR '), values: partes.flatMap(p => p.values) };
+  };
+
+  // Lleva el cambio de clave de una fila a las tablas que la referencian (y a las de éstas).
+  const propagarClave = (table, antes, despues, ruta = [table]) => {
+    for (const ref of referenciasA(table)) {
+      if (ruta.includes(ref.table)) continue;
+      const cambia = ref.to.some(col => col in despues && despues[col] !== antes[col]);
+      if (!cambia) continue;
+      if (ref.to.some(col => !(col in antes))) throw bad(`No se puede propagar el cambio de clave hasta la tabla ${ref.table}.`);
+      const viejo = {}, nuevo = {};
+      ref.from.forEach((col, i) => {
+        viejo[col] = antes[ref.to[i]];
+        if (ref.to[i] in despues && despues[ref.to[i]] !== antes[ref.to[i]]) nuevo[col] = despues[ref.to[i]];
+      });
+      db.prepare(`UPDATE ${quoteIdentifier(ref.table)} SET ${Object.keys(nuevo).map(c => `${quoteIdentifier(c)} = ?`).join(', ')}
+                  WHERE ${Object.keys(viejo).map(c => `${quoteIdentifier(c)} = ?`).join(' AND ')}`).run(...Object.values(nuevo), ...Object.values(viejo));
+      propagarClave(ref.table, viejo, nuevo, [...ruta, ref.table]);
+    }
+  };
+
+  // Actualiza una fila; si cambia una columna referenciada (p. ej. alumnos.id), actualiza también las filas hijas.
+  // Las FK se difieren hasta el COMMIT para poder cambiar padre e hijas en cualquier orden.
+  const actualizarFila = (table, pk, data) => tx(() => {
+    db.exec('PRAGMA defer_foreign_keys = ON');
+    const names = Object.keys(data);
+    const where = primaryKeyWhere(table, pk);
+    const quoted = quoteIdentifier(table);
+    const antes = db.prepare(`SELECT * FROM ${quoted} WHERE ${where.clause}`).get(...where.values);
+    if (!antes) {
+      const error = new Error('No se encontró el registro indicado.');
+      error.statusCode = 404;
+      throw error;
+    }
+    db.prepare(`UPDATE ${quoted} SET ${names.map(name => `${quoteIdentifier(name)} = ?`).join(', ')} WHERE ${where.clause}`).run(...names.map(name => data[name]), ...where.values);
+    const { primaryKey } = getSchema(table);
+    const nuevaClave = primaryKey.length ? Object.fromEntries(primaryKey.map(col => [col, col in data ? data[col] : antes[col]])) : pk;
+    const nueva = primaryKeyWhere(table, nuevaClave);
+    const despues = db.prepare(`SELECT * FROM ${quoted} WHERE ${nueva.clause}`).get(...nueva.values) || antes;
+    propagarClave(table, { ...antes }, { ...despues });
+    return 1;
+  });
+
   router.put('/tablas/:tabla', (req, res) => {
     try {
       const table = getTable(req.params.tabla);
       const body = req.body || {};
       const data = normalizeData(table, body.data);
-      const { columns } = getSchema(table);
-      const names = Object.keys(data);
-      if (!names.length) {
+      if (!Object.keys(data).length) {
         const error = new Error('No hay columnas editables.');
         error.statusCode = 400;
         throw error;
       }
-      const where = primaryKeyWhere(table, body.pk);
-      const result = db.prepare(`UPDATE ${quoteIdentifier(table)} SET ${names.map(name => `${quoteIdentifier(name)} = ?`).join(', ')} WHERE ${where.clause}`).run(...names.map(name => data[name]), ...where.values);
-      if (!Number(result.changes)) {
-        const error = new Error('No se encontró el registro indicado.');
-        error.statusCode = 404;
-        throw error;
-      }
-      res.json({ changes: Number(result.changes) });
+      res.json({ changes: actualizarFila(table, body.pk, data) });
     } catch (error) {
       sendError(res, sqliteError(error));
     }
   });
 
+  // Vista previa: cuántas filas se borrarían en cada tabla (incluidas las dependientes).
+  router.post('/tablas/:tabla/dependencias', (req, res) => {
+    try {
+      const table = getTable(req.params.tabla);
+      const keys = Array.isArray(req.body && req.body.keys) ? req.body.keys : [];
+      if (!keys.length) throw bad('Debe seleccionar al menos un registro.');
+      const where = whereDeClaves(table, keys);
+      res.json({ conteo: cascada(table, where.clause, where.values, false) });
+    } catch (error) {
+      sendError(res, error);
+    }
+  });
+
+  const borrarClaves = (table, keys) => {
+    const where = whereDeClaves(table, keys);
+    const conteo = tx(() => cascada(table, where.clause, where.values, true));
+    if (!conteo[table]) {
+      const error = new Error('No se encontró el registro indicado.');
+      error.statusCode = 404;
+      throw error;
+    }
+    return { changes: conteo[table], conteo };
+  };
+
   router.delete('/tablas/:tabla', (req, res) => {
     try {
       const table = getTable(req.params.tabla);
-      const where = primaryKeyWhere(table, req.body && (req.body.pk || req.body));
-      const result = db.prepare(`DELETE FROM ${quoteIdentifier(table)} WHERE ${where.clause}`).run(...where.values);
-      if (!Number(result.changes)) {
-        const error = new Error('No se encontró el registro indicado.');
-        error.statusCode = 404;
-        throw error;
-      }
-      res.json({ changes: Number(result.changes) });
+      res.json(borrarClaves(table, [req.body && (req.body.pk || req.body)]));
     } catch (error) {
       sendError(res, sqliteError(error));
     }
@@ -249,29 +341,70 @@ function createAdminRouter(db) {
   router.post('/tablas/:tabla/eliminar-multiple', (req, res) => {
     try {
       const table = getTable(req.params.tabla);
-      if (!Array.isArray(req.body && req.body.keys) || !req.body.keys.length) {
-        const error = new Error('Debe seleccionar al menos un registro.');
-        error.statusCode = 400;
-        throw error;
-      }
-      const transaction = db.prepare('BEGIN');
-      transaction.run();
-      let deleted = 0;
-      try {
-        for (const key of req.body.keys) {
-          const where = primaryKeyWhere(table, key);
-          const result = db.prepare(`DELETE FROM ${quoteIdentifier(table)} WHERE ${where.clause}`).run(...where.values);
-          deleted += Number(result.changes);
-        }
-        db.prepare('COMMIT').run();
-      } catch (error) {
-        db.prepare('ROLLBACK').run();
-        throw error;
-      }
-      res.json({ changes: deleted });
+      if (!Array.isArray(req.body && req.body.keys) || !req.body.keys.length) throw bad('Debe seleccionar al menos un registro.');
+      res.json(borrarClaves(table, req.body.keys));
     } catch (error) {
       sendError(res, sqliteError(error));
     }
+  });
+
+  /* ---------- Alumnos: listar, crear, editar y eliminar con todos sus datos ---------- */
+  const RUT = /^(\d{1,2})\.?(\d{3})\.?(\d{3})-?([\dkK])$/;
+  const datosAlumno = body => {
+    const b = body || {};
+    const m = RUT.exec(String(b.rut || '').trim().replace(/\s/g, ''));
+    if (!m) throw bad('RUT no válido. Usa el formato 12.345.678-9.');
+    const nombres = String(b.nombres || '').trim().replace(/\s+/g, ' ');
+    const apellidos = String(b.apellidos || '').trim().replace(/\s+/g, ' ');
+    if (!nombres || !apellidos) throw bad('Nombres y apellidos son obligatorios.');
+    const curso = Number(b.curso_id);
+    if (!curso || !db.prepare('SELECT 1 FROM cursos WHERE id = ?').get(curso)) throw bad('Curso no válido.');
+    return { rut: `${m[1]}.${m[2]}.${m[3]}-${m[4].toUpperCase()}`, nombres, apellidos, curso_id: curso };
+  };
+  const rutOcupado = (rut, exceptoId) => db.prepare('SELECT 1 FROM alumnos WHERE rut = ? AND id IS NOT ?').get(rut, exceptoId ?? null);
+  const idsAlumnos = body => {
+    const ids = (Array.isArray(body && body.ids) ? body.ids : []).map(Number).filter(Number.isInteger);
+    if (!ids.length) throw bad('Selecciona al menos un alumno.');
+    return ids;
+  };
+
+  router.get('/alumnos', (req, res) => {
+    try {
+      const cuenta = t => `(SELECT COUNT(*) FROM ${t} WHERE alumno_id = a.id) AS ${t}`;
+      res.json(db.prepare(`SELECT a.id, a.rut, a.nombres, a.apellidos, a.curso_id, c.nombre AS curso,
+          ${ACT.map(cuenta).join(', ')}, (SELECT COUNT(*) FROM asistencia WHERE alumno_id = a.id AND estado = 'A') AS ausencias
+        FROM alumnos a JOIN cursos c ON c.id = a.curso_id ORDER BY c.id, a.apellidos, a.nombres`).all());
+    } catch (error) { sendError(res, error); }
+  });
+
+  router.post('/alumnos', (req, res) => {
+    try {
+      const d = datosAlumno(req.body);
+      if (rutOcupado(d.rut)) throw bad(`Ya existe un alumno con el RUT ${d.rut}.`);
+      const r = db.prepare('INSERT INTO alumnos (rut, nombres, apellidos, curso_id) VALUES (?, ?, ?, ?)').run(d.rut, d.nombres, d.apellidos, d.curso_id);
+      res.status(201).json({ id: Number(r.lastInsertRowid), ...d });
+    } catch (error) { sendError(res, sqliteError(error)); }
+  });
+
+  router.put('/alumnos/:id', (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      if (!db.prepare('SELECT 1 FROM alumnos WHERE id = ?').get(id)) throw Object.assign(new Error('No se encontró el alumno.'), { statusCode: 404 });
+      const d = datosAlumno(req.body);
+      if (rutOcupado(d.rut, id)) throw bad(`Ya existe otro alumno con el RUT ${d.rut}.`);
+      actualizarFila('alumnos', { id }, d);
+      res.json({ id, ...d });
+    } catch (error) { sendError(res, sqliteError(error)); }
+  });
+
+  // { ids, preview }: con preview solo cuenta lo que se borraría.
+  router.post('/alumnos/eliminar', (req, res) => {
+    try {
+      const ids = idsAlumnos(req.body);
+      const where = { clause: `id IN (${ids.map(() => '?').join(', ')})`, values: ids };
+      if (req.body.preview) return res.json({ preview: true, conteo: cascada('alumnos', where.clause, where.values, false) });
+      res.json({ conteo: tx(() => cascada('alumnos', where.clause, where.values, true)) });
+    } catch (error) { sendError(res, sqliteError(error)); }
   });
 
   const parseCsv = text => {
@@ -301,9 +434,7 @@ function createAdminRouter(db) {
    * Todas tienen PK (alumno_id, fecha) y FK alumno_id -> alumnos.id;
    * ninguna tabla las referencia, así que borrar filas de ellas es seguro.
    * ================================================================ */
-  const gen = createGenerador(db);
   const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
-  const tx = gen.tx;
 
   // Filtro común (rango, curso, alumno) sobre la unión de claves (alumno_id, fecha) de las 4 tablas.
   const filtroDias = query => {

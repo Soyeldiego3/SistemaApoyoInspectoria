@@ -44,6 +44,7 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
     <button class="table-btn" data-view="lista">Pasar lista</button>
     <button class="table-btn" data-view="grilla">Grilla mensual</button>
     <button class="table-btn" data-view="registros">Registros por día</button>
+    <button class="table-btn" data-view="alumnos">Alumnos</button>
     <button class="table-btn" data-view="resumen">Resumen por mes</button>
     <button class="table-btn" data-view="coherencia">Coherencia <span id="cohCount"></span></button>
   </nav>
@@ -85,10 +86,15 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
     backdrop.addEventListener('click', event => { if (event.target === backdrop || event.target.closest('[data-close]')) backdrop.remove(); });
     return backdrop;
   };
+  // Espera a que se deje de escribir antes de buscar (evita una consulta por tecla).
+  const debounce = (fn, ms = 300) => { let t; return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); }; };
+  const sinTildes = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const listaConteo = conteo => Object.entries(conteo).map(([t, n]) => `  • ${t}: ${n}`).join('\n');
 
   let META = { cursos: [], alumnos: [], feriados: [], rango: {} };
   let view = 'registros';
   const R = { desde: '', hasta: '', curso: '', alumno: '', tipo: '', q: '', page: 1, limit: 50, selected: new Set() };
+  const A = { q: '', curso: '', selected: new Set() };
   const nombreAl = a => `${a.apellidos}, ${a.nombres}`;
   const loadMeta = async () => { META = await get('/admin/api/meta'); };
 
@@ -98,6 +104,7 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
     if (view === 'registros') Object.entries({ desde: R.desde, hasta: R.hasta, curso: R.curso, alumno: R.alumno, tipo: R.tipo, q: R.q, pagina: R.page }).forEach(([k, v]) => v && p.set(k, v));
     if (view === 'lista') { p.set('curso', L.curso); p.set('fecha', L.fecha); }
     if (view === 'grilla') { p.set('curso', G.curso); p.set('mes', G.mes); }
+    if (view === 'alumnos') { if (A.q) p.set('q', A.q); if (A.curso) p.set('curso', A.curso); }
     if (view === 'tabla') { p.set('tabla', T.table); p.set('pagina', T.page); if (T.q) p.set('q', T.q); p.set('orden', T.order); p.set('dir', T.dir); }
     history.replaceState(null, '', `${location.pathname}?${p}`);
   }
@@ -111,6 +118,7 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
       if (name === 'lista') await vLista();
       else if (name === 'grilla') await vGrilla();
       else if (name === 'registros') await vRegistros();
+      else if (name === 'alumnos') await vAlumnos();
       else if (name === 'resumen') await vResumen();
       else if (name === 'coherencia') await vCoherencia();
       saveView();
@@ -143,7 +151,8 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
     </div>
     <div class="filters" style="margin-bottom:12px"><button class="btn" id="newDay">Nuevo registro de día</button><button class="btn secondary" id="delSel">Eliminar seleccionados</button><button class="btn secondary" id="allRange">Todo el rango con datos</button></div>
     <div id="rStats"></div><div id="rTable"></div></div>`;
-    const bind = (id, key, reset) => { const el = $(id); el.addEventListener(el.tagName === 'INPUT' && el.type === 'search' ? 'input' : 'change', () => { R[key] = el.value; R.page = 1; if (reset) { R.alumno = ''; return vRegistros().then(saveView); } loadRegistros(); }); };
+    const buscar = debounce(() => loadRegistros());
+    const bind = (id, key, reset) => { const el = $(id); const texto = el.tagName === 'INPUT' && el.type === 'search'; el.addEventListener(texto ? 'input' : 'change', () => { R[key] = el.value; R.page = 1; if (reset) { R.alumno = ''; return vRegistros().then(saveView); } if (texto) buscar(); else loadRegistros(); }); };
     bind('#rDesde', 'desde'); bind('#rHasta', 'hasta'); bind('#rCurso', 'curso', true); bind('#rAlumno', 'alumno'); bind('#rTipo', 'tipo'); bind('#rQ', 'q');
     $('#newDay').addEventListener('click', () => openDay(null));
     $('#delSel').addEventListener('click', deleteSelected);
@@ -243,6 +252,101 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
         b.remove(); await refreshAll();
       } catch (error) { alert(error.message); }
     });
+  }
+
+  /* ---------- Alumnos: crear, editar y eliminar (con todos sus registros) ---------- */
+  let alumnosData = [];
+  async function vAlumnos() {
+    $('#title').textContent = 'Alumnos';
+    $('#subtitle').textContent = 'Crea, edita o elimina alumnos. Eliminar un alumno borra también su asistencia, atrasos, retiros y reingresos.';
+    $('#content').innerHTML = `<div class="card"><div class="filters">
+      <div class="field" style="flex:2"><label for="aQ">Buscar</label><input id="aQ" type="search" value="${esc(A.q)}" placeholder="Nombre, apellido o RUT"></div>
+      <div class="field"><label for="aCurso">Curso</label><select id="aCurso">${options([['', 'Todos'], ...META.cursos.map(c => [c.id, c.nombre])], A.curso)}</select></div>
+    </div>
+    <div class="filters" style="margin-bottom:12px"><button class="btn" id="aNew">Nuevo alumno</button><button class="btn secondary" id="aDelSel">Eliminar seleccionados</button></div>
+    <div id="aMsg"></div><div id="aTable"><div class="empty">Cargando…</div></div></div>`;
+    const buscar = debounce(() => { renderAlumnos(); saveView(); }, 150);
+    $('#aQ').addEventListener('input', e => { A.q = e.target.value; buscar(); });
+    $('#aCurso').addEventListener('change', e => { A.curso = e.target.value; renderAlumnos(); saveView(); });
+    $('#aNew').addEventListener('click', () => openAlumno(null));
+    $('#aDelSel').addEventListener('click', () => eliminarAlumnos([...A.selected]));
+    $('#aTable').addEventListener('change', e => {
+      if (e.target.id === 'aAll') { alumnosFiltrados().forEach(a => e.target.checked ? A.selected.add(a.id) : A.selected.delete(a.id)); return renderAlumnos(); }
+      if (e.target.dataset.sel) { const id = Number(e.target.dataset.sel); e.target.checked ? A.selected.add(id) : A.selected.delete(id); renderAlumnos(); }
+    });
+    $('#aTable').addEventListener('click', e => {
+      const b = e.target.closest('button[data-acc]');
+      if (!b) return;
+      const a = alumnosData.find(x => x.id === Number(b.dataset.id));
+      if (b.dataset.acc === 'editar') openAlumno(a);
+      else if (b.dataset.acc === 'eliminar') eliminarAlumnos([a.id]);
+      else if (b.dataset.acc === 'registros') { Object.assign(R, { desde: META.rango.min || R.desde, hasta: META.rango.max || R.hasta, curso: '', alumno: String(a.id), tipo: '', q: '', page: 1 }); show('registros'); }
+    });
+    await loadAlumnos();
+  }
+  async function loadAlumnos() {
+    alumnosData = await get('/admin/api/alumnos');
+    const ids = new Set(alumnosData.map(a => a.id));
+    [...A.selected].forEach(id => { if (!ids.has(id)) A.selected.delete(id); });
+    if (view === 'alumnos') renderAlumnos();
+  }
+  const alumnosFiltrados = () => {
+    const q = sinTildes(A.q).trim();
+    return alumnosData.filter(a => (!A.curso || a.curso_id === Number(A.curso))
+      && (!q || sinTildes(`${a.nombres} ${a.apellidos} | ${a.apellidos} ${a.nombres} | ${a.rut} | ${a.rut.replace(/[.-]/g, '')}`).includes(q)));
+  };
+  function renderAlumnos() {
+    if (!$('#aTable')) return;
+    const lista = alumnosFiltrados();
+    const todos = lista.length && lista.every(a => A.selected.has(a.id));
+    const filas = lista.map(a => `<tr><td><input class="check" type="checkbox" data-sel="${a.id}" ${A.selected.has(a.id) ? 'checked' : ''}></td>
+      <td>${esc(a.apellidos)}, ${esc(a.nombres)}</td><td class="muted">${esc(a.rut)}</td><td>${esc(a.curso)}</td>
+      <td class="num">${a.asistencia}</td><td class="num">${a.ausencias}</td><td class="num">${a.atrasos}</td><td class="num">${a.retiros}</td><td class="num">${a.reingresos}</td>
+      <td><div class="row-actions"><button data-acc="registros" data-id="${a.id}">Registros</button><button data-acc="editar" data-id="${a.id}">Editar</button><button class="danger" data-acc="eliminar" data-id="${a.id}">Eliminar</button></div></td></tr>`).join('');
+    $('#aTable').innerHTML = `<div class="table-wrap"><table><thead><tr><th><input class="check" id="aAll" type="checkbox" title="Seleccionar los mostrados" ${todos ? 'checked' : ''}></th><th>Alumno</th><th>RUT</th><th>Curso</th><th class="num">Días con asistencia</th><th class="num">Ausencias</th><th class="num">Atrasos</th><th class="num">Retiros</th><th class="num">Reingresos</th><th>Acciones</th></tr></thead>
+      <tbody>${filas || '<tr><td colspan="10" class="empty">No hay alumnos con estos filtros.</td></tr>'}</tbody></table></div>
+      <div class="pager"><span>${lista.length} de ${alumnosData.length} alumno(s)${A.selected.size ? ` · ${A.selected.size} seleccionado(s)` : ''}</span></div>`;
+  }
+  const trasCambioAlumnos = async () => {
+    await loadMeta();
+    if (R.alumno && !META.alumnos.some(a => String(a.id) === String(R.alumno))) R.alumno = '';
+    await refreshSide();
+    await loadAlumnos();
+  };
+  function openAlumno(a) {
+    const edit = Boolean(a);
+    const b = modal(`<form class="modal" id="alForm"><h3>${edit ? 'Editar alumno' : 'Nuevo alumno'}</h3><div class="modal-grid">
+      <div class="modal-field"><label>RUT *</label><input name="rut" required value="${esc(edit ? a.rut : '')}" placeholder="12.345.678-9"></div>
+      <div class="modal-field"><label>Curso *</label><select name="curso_id" required>${options([['', 'Selecciona…'], ...META.cursos.map(c => [c.id, c.nombre])], edit ? a.curso_id : A.curso)}</select></div>
+      <div class="modal-field"><label>Nombres *</label><input name="nombres" required value="${esc(edit ? a.nombres : '')}"></div>
+      <div class="modal-field"><label>Apellidos *</label><input name="apellidos" required value="${esc(edit ? a.apellidos : '')}"></div></div>
+      ${edit ? `<p class="hint">Sus ${a.asistencia} día(s) de asistencia y demás registros se mantienen; si cambias el curso, pasan con él al nuevo curso.</p>` : ''}
+      <div class="modal-actions"><button type="button" class="btn secondary" data-close>Cancelar</button><button class="btn">${edit ? 'Guardar cambios' : 'Crear alumno'}</button></div></form>`);
+    b.querySelector('#alForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const data = Object.fromEntries(new FormData(event.currentTarget).entries());
+      try {
+        const r = await send(edit ? `/admin/api/alumnos/${a.id}` : '/admin/api/alumnos', { method: edit ? 'PUT' : 'POST', body: JSON.stringify(data) });
+        b.remove();
+        await trasCambioAlumnos();
+        $('#aMsg').innerHTML = `<div class="success">${edit ? 'Cambios guardados' : 'Alumno creado'}: ${esc(r.apellidos)}, ${esc(r.nombres)} (${esc(r.rut)}).</div>`;
+      } catch (error) { alert(error.message); }
+    });
+  }
+  async function eliminarAlumnos(ids) {
+    if (!ids.length) return alert('Selecciona al menos un alumno.');
+    try {
+      const { conteo } = await send('/admin/api/alumnos/eliminar', { method: 'POST', body: JSON.stringify({ ids, preview: true }) });
+      const uno = ids.length === 1 && alumnosData.find(x => x.id === ids[0]);
+      const quien = uno ? `a ${uno.apellidos}, ${uno.nombres} (${uno.rut})` : `${ids.length} alumnos`;
+      const extra = Object.fromEntries(Object.entries(conteo).filter(([t]) => t !== 'alumnos'));
+      const detalle = Object.keys(extra).length ? `\n\nSe borrarán también todos sus datos:\n${listaConteo(extra)}` : '\n\nNo tiene registros asociados.';
+      if (!confirm(`¿Eliminar ${quien}?${detalle}\n\nEsta acción no se puede deshacer.`)) return;
+      const r = await send('/admin/api/alumnos/eliminar', { method: 'POST', body: JSON.stringify({ ids }) });
+      ids.forEach(id => A.selected.delete(id));
+      await trasCambioAlumnos();
+      $('#aMsg').innerHTML = `<div class="success">Eliminado: ${esc(Object.entries(r.conteo).map(([t, n]) => `${t} ${n}`).join(' · '))}</div>`;
+    } catch (error) { alert(error.message); }
   }
 
   /* ---------- Resumen por mes ---------- */
@@ -601,7 +705,23 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
     T.page = saved.page || 1; T.q = saved.q || ''; T.order = saved.order || T.schema.columns[0]?.name || ''; T.dir = saved.dir || 'asc'; T.selected.clear();
     markNav();
     $('#title').textContent = table; $('#subtitle').textContent = 'Vista avanzada: edita las filas de esta tabla directamente.';
+    renderTablaShell();
     await loadRows();
+  }
+
+  // Filtros y botones se dibujan una sola vez por tabla; loadRows solo redibuja #tRows,
+  // así el buscador no se reemplaza (ni pierde el foco) al escribir.
+  function renderTablaShell() {
+    const actividad = ['asistencia', 'atrasos', 'retiros', 'reingresos'].includes(T.table);
+    const aviso = actividad ? '<div class="warn">Para asistencia, atrasos, retiros y reingresos es más seguro usar «Registros por día»: guarda las cuatro tablas de forma coherente.</div>'
+      : T.table === 'alumnos' ? '<div class="warn">Para alumnos es más cómodo usar la vista «Alumnos». Aquí también se puede: al eliminar se borran sus registros y al cambiar su id se actualizan.</div>' : '';
+    $('#content').innerHTML = `<div class="card">${aviso}<div class="filters"><div class="field"><label for="search">Buscar</label><input id="search" type="search" value="${esc(T.q)}" placeholder="Texto en cualquier columna" autocomplete="off"></div><button class="btn secondary" id="clear">Limpiar</button><button class="btn" id="newRow">Nuevo registro</button><button class="btn secondary" id="deleteSelected">Eliminar seleccionados</button><button class="btn secondary" id="importCsv">Importar CSV</button></div><div id="tRows"><div class="empty">Cargando…</div></div></div>`;
+    const buscar = debounce(() => loadRows());
+    $('#search').addEventListener('input', event => { T.q = event.target.value; T.page = 1; buscar(); });
+    $('#clear').addEventListener('click', () => { T.q = ''; $('#search').value = ''; T.page = 1; loadRows(); });
+    $('#newRow').addEventListener('click', () => openForm().catch(notifyError));
+    $('#deleteSelected').addEventListener('click', removeSelected);
+    $('#importCsv').addEventListener('click', openCsvImport);
   }
 
   function fieldType(column) {
@@ -609,14 +729,20 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
     if (/INT/i.test(column.type)) return 'number';
     return 'text';
   }
-  async function foreignOptions(column) {
+  // Opciones de una columna con FK. Alumnos y cursos salen completos de META (la API de tablas pagina de a 100).
+  async function foreignOptions(column, current) {
     const relation = T.schema.foreignKeys.find(fk => fk.from === column.name);
     if (!relation) return null;
-    const data = await get(`/admin/api/tablas/${encodeURIComponent(relation.table)}?limit=100&orden=${encodeURIComponent(relation.to)}`);
-    return data.rows.map(row => {
-      const label = row.nombres && row.apellidos ? `${row.nombres} ${row.apellidos}` : (row.nombre || row[relation.to]);
-      return `<option value="${esc(row[relation.to])}">${esc(label)}</option>`;
-    }).join('');
+    const to = relation.to || 'id';
+    let list;
+    if (relation.table === 'alumnos' && to === 'id') list = META.alumnos.map(a => [a.id, `${nombreAl(a)} · ${a.curso} · ${a.rut}`]);
+    else if (relation.table === 'cursos' && to === 'id') list = META.cursos.map(c => [c.id, c.nombre]);
+    else {
+      const data = await get(`/admin/api/tablas/${encodeURIComponent(relation.table)}?limit=100&orden=${encodeURIComponent(to)}`);
+      list = data.rows.map(row => [row[to], row.nombres && row.apellidos ? `${row.nombres} ${row.apellidos}` : (row.nombre || row[to])]);
+    }
+    if (current != null && current !== '' && !list.some(([value]) => String(value) === String(current))) list.unshift([current, `${current} (actual)`]);
+    return list.map(([value, label]) => `<option value="${esc(value)}">${esc(label)}</option>`).join('');
   }
   async function distinctOptions(column) {
     if (T.table !== 'asistencia' || column.name !== 'estado') return null;
@@ -628,7 +754,7 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
       const required = column.notnull ? 'required' : '';
       const value = row ? row[column.name] : '';
       const label = `<label>${esc(column.name)}${column.notnull ? ' *' : ''}</label>`;
-      const opts = (await foreignOptions(column)) ?? (await distinctOptions(column));
+      const opts = (await foreignOptions(column, value)) ?? (await distinctOptions(column));
       if (opts !== null) return `<div class="modal-field">${label}<select name="${esc(column.name)}" ${required}><option value="">Selecciona…</option>${opts}</select></div>`;
       return `<div class="modal-field">${label}<input name="${esc(column.name)}" type="${fieldType(column)}" value="${esc(value)}" ${required}></div>`;
     }));
@@ -644,17 +770,26 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
       } catch (error) { alert(error.message); }
     });
   }
+  // Pregunta antes de borrar mostrando lo que se iría en cascada por las claves foráneas.
+  async function confirmarBorrado(keys, texto) {
+    const { conteo } = await send(`/admin/api/tablas/${encodeURIComponent(T.table)}/dependencias`, { method: 'POST', body: JSON.stringify({ keys }) });
+    const extra = Object.fromEntries(Object.entries(conteo).filter(([t]) => t !== T.table));
+    const detalle = Object.keys(extra).length ? `\n\nSe borrarán también los registros que dependen de ${keys.length === 1 ? 'él' : 'ellos'}:\n${listaConteo(extra)}` : '';
+    return confirm(`${texto}${detalle}\n\nEsta acción no se puede deshacer.`);
+  }
   async function removeRow(row) {
-    if (!confirm(`¿Eliminar este registro de ${T.table}?`)) return;
-    try { await send(`/admin/api/tablas/${encodeURIComponent(T.table)}`, { method: 'DELETE', body: JSON.stringify({ pk: keyObject(row) }) }); T.selected.delete(keyOf(row)); await refreshAll(); }
-    catch (error) { alert(error.message); }
+    try {
+      if (!await confirmarBorrado([keyObject(row)], `¿Eliminar este registro de ${T.table}?`)) return;
+      await send(`/admin/api/tablas/${encodeURIComponent(T.table)}`, { method: 'DELETE', body: JSON.stringify({ pk: keyObject(row) }) }); T.selected.delete(keyOf(row)); await refreshAll();
+    } catch (error) { alert(error.message); }
   }
   async function removeSelected() {
     const keys = [...T.selected].map(value => JSON.parse(value)).map(values => (T.schema.primaryKey || []).length ? Object.fromEntries(T.schema.primaryKey.map((name, i) => [name, values[i]])) : { __rowid: values[0] });
     if (!keys.length) return alert('Selecciona al menos un registro.');
-    if (!confirm(`¿Eliminar ${keys.length} registro(s) de ${T.table}? Esta acción no se puede deshacer.`)) return;
-    try { await send(`/admin/api/tablas/${encodeURIComponent(T.table)}/eliminar-multiple`, { method: 'POST', body: JSON.stringify({ keys }) }); T.selected.clear(); await refreshAll(); }
-    catch (error) { alert(error.message); }
+    try {
+      if (!await confirmarBorrado(keys, `¿Eliminar ${keys.length} registro(s) de ${T.table}?`)) return;
+      await send(`/admin/api/tablas/${encodeURIComponent(T.table)}/eliminar-multiple`, { method: 'POST', body: JSON.stringify({ keys }) }); T.selected.clear(); await refreshAll();
+    } catch (error) { alert(error.message); }
   }
   function openCsvImport() {
     const b = modal(`<form class="modal" id="csvForm"><h3>Importar CSV: ${esc(T.table)}</h3><p class="hint">La primera fila debe contener los nombres exactos de las columnas.</p><textarea name="csv" rows="12" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:5px" placeholder="columna1,columna2&#10;valor1,valor2" required></textarea><p><label><input name="duplicateMode" type="checkbox"> Ignorar duplicados</label></p><div class="modal-actions"><button type="button" class="btn secondary" data-close>Cancelar</button><button class="btn">Importar CSV</button></div></form>`);
@@ -668,10 +803,8 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
       if (request !== rowsRequest) return;
       const headers = `<th><input class="check" id="selectAll" type="checkbox" title="Seleccionar página"></th>${data.columns.map(column => `<th><button data-order="${esc(column.name)}">${esc(column.name)}${T.order === column.name ? (T.dir === 'asc' ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}<th>Acciones</th>`;
       const rows = data.rows.map(row => { const key = keyOf(row); return `<tr><td><input class="check select-row" data-key="${esc(key)}" type="checkbox" ${T.selected.has(key) ? 'checked' : ''}></td>${data.columns.map(column => `<td>${esc(row[column.name])}</td>`).join('')}<td><div class="row-actions"><button class="edit-row" data-key="${esc(key)}">Editar</button><button class="danger delete-row" data-key="${esc(key)}">Eliminar</button></div></td></tr>`; }).join('');
-      const actividad = ['asistencia', 'atrasos', 'retiros', 'reingresos'].includes(T.table);
-      $('#content').innerHTML = `<div class="card">${actividad ? '<div class="success" style="background:var(--warn-soft);color:var(--warn)">Para asistencia, atrasos, retiros y reingresos es más seguro usar «Registros por día»: guarda las cuatro tablas de forma coherente.</div>' : ''}<div class="filters"><div class="field"><label for="search">Buscar</label><input id="search" value="${esc(T.q)}" placeholder="Texto en cualquier columna"></div><button class="btn secondary" id="clear">Limpiar</button><button class="btn" id="newRow">Nuevo registro</button><button class="btn secondary" id="deleteSelected">Eliminar seleccionados</button><button class="btn secondary" id="importCsv">Importar CSV</button></div><div class="table-wrap"><table><thead><tr>${headers}</tr></thead><tbody>${rows || `<tr><td colspan="${data.columns.length + 2}" class="empty">No hay registros para mostrar.</td></tr>`}</tbody></table></div><div class="pager"><span>${data.total} registro(s) · página ${data.page} de ${data.pages}</span><div class="buttons"><button id="prev" ${data.page <= 1 ? 'disabled' : ''}>Anterior</button><button id="next" ${data.page >= data.pages ? 'disabled' : ''}>Siguiente</button></div></div></div>`;
-      $('#search').addEventListener('input', event => { T.q = event.target.value; T.page = 1; loadRows(); });
-      $('#clear').addEventListener('click', () => { T.q = ''; T.page = 1; loadRows(); }); $('#newRow').addEventListener('click', () => openForm().catch(notifyError)); $('#deleteSelected').addEventListener('click', removeSelected); $('#importCsv').addEventListener('click', openCsvImport);
+      if (!$('#tRows')) renderTablaShell();
+      $('#tRows').innerHTML = `<div class="table-wrap"><table><thead><tr>${headers}</tr></thead><tbody>${rows || `<tr><td colspan="${data.columns.length + 2}" class="empty">No hay registros para mostrar.</td></tr>`}</tbody></table></div><div class="pager"><span>${data.total} registro(s) · página ${data.page} de ${data.pages}</span><div class="buttons"><button id="prev" ${data.page <= 1 ? 'disabled' : ''}>Anterior</button><button id="next" ${data.page >= data.pages ? 'disabled' : ''}>Siguiente</button></div></div>`;
       $('#prev').addEventListener('click', () => { T.page--; loadRows(); }); $('#next').addEventListener('click', () => { T.page++; loadRows(); });
       $('#selectAll').addEventListener('change', event => { data.rows.forEach(row => event.target.checked ? T.selected.add(keyOf(row)) : T.selected.delete(keyOf(row))); loadRows(); });
       document.querySelectorAll('.select-row').forEach(input => input.addEventListener('change', event => { const key = event.target.dataset.key; event.target.checked ? T.selected.add(key) : T.selected.delete(key); }));
@@ -696,7 +829,8 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
       R.page = Number(p.get('pagina')) || 1;
       if (p.get('vista') === 'lista') { L.curso = p.get('curso') || ''; L.fecha = p.get('fecha') || ''; }
       if (p.get('vista') === 'grilla') { G.curso = p.get('curso') || ''; G.mes = p.get('mes') || ''; }
-      await show(['lista', 'grilla', 'registros', 'resumen', 'coherencia'].includes(p.get('vista')) ? p.get('vista') : 'lista');
+      if (p.get('vista') === 'alumnos') { A.q = p.get('q') || ''; A.curso = p.get('curso') || ''; }
+      await show(['lista', 'grilla', 'registros', 'alumnos', 'resumen', 'coherencia'].includes(p.get('vista')) ? p.get('vista') : 'lista');
     } catch (error) { notifyError(error); }
   })();
 })();
