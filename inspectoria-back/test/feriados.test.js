@@ -4,7 +4,7 @@ require('./entorno');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  esFeriado, feriadosEntre, esFutura, diaNoCuenta, quitarRegistrosFuturos,
+  esFeriado, feriadosEntre, esFutura, diaNoCuenta, quitarRegistrosFuturos, diasDeClase,
 } = require('../src/services/feriados');
 const { abrirDb, guardar } = require('../src/services/asistencia');
 
@@ -70,4 +70,14 @@ test('guardar omite los días futuros y quitarRegistrosFuturos borra los ya guar
   assert.deepEqual(fechas(), ['2026-03-10']);
   assert.equal(quitarRegistrosFuturos(db, '2026-12-06'), 0);
   db.close();
+});
+
+test('diasDeClase: lunes a viernes, sin feriados ni días futuros', () => {
+  // Semana del 14 al 20 de septiembre de 2026: el 18 y 19 son feriado
+  assert.deepEqual(diasDeClase('2026-09-14', '2026-09-20', '2026-12-31'),
+    ['2026-09-14', '2026-09-15', '2026-09-16', '2026-09-17']);
+  // Lo que viene después de "hoy" no cuenta
+  assert.deepEqual(diasDeClase('2026-11-23', '2026-11-27', '2026-11-25'),
+    ['2026-11-23', '2026-11-24', '2026-11-25']);
+  assert.deepEqual(diasDeClase('2026-11-28', '2026-11-29', '2026-12-31'), []);
 });

@@ -8,6 +8,7 @@ const auditoriaSistema = require('../services/auditoria_sistema');
 const { generarFichaPdf, nombreFichaPdf } = require('../services/ficha_pdf');
 const { riesgoAsistencia } = require('../services/riesgo_asistencia');
 const { lineaDeTiempo } = require('../services/bitacora');
+const { diasDeClase } = require('../services/feriados');
 
 const router = express.Router();
 let dbWritable;
@@ -268,13 +269,61 @@ function agruparBloques(filas) {
   return bloques;
 }
 
+// Varios días (vista semanal): [{ curso, alumnos: [{ rut, apellidos, nombres, dias: { fecha: [bloques] } }] }]
+// a partir de filas ordenadas por curso, alumno, fecha y hora.
+function agruparSemana(filas) {
+  const cursos = new Map();
+  for (const { curso, rut, apellidos, nombres, fecha, ...bloque } of filas) {
+    if (!cursos.has(curso)) cursos.set(curso, new Map());
+    const alumnos = cursos.get(curso);
+    if (!alumnos.has(rut)) alumnos.set(rut, { rut, apellidos, nombres, dias: {} });
+    (alumnos.get(rut).dias[fecha] ||= []).push(bloque);
+  }
+  return [...cursos].map(([curso, alumnos]) => ({ curso, alumnos: [...alumnos.values()] }));
+}
+
+const MAX_DIAS_CLASE = 14;
+const diasEntre = (desde, hasta) => {
+  const fecha = (iso) => { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d); };
+  return Math.round((fecha(hasta) - fecha(desde)) / 86400000);
+};
+
 // Asistencia por clase guardada, agrupada por bloque.
 // ?curso=7°A&fecha=2026-11-25 -> { curso, fecha, bloques }
 // ?fecha=2026-11-25 (todos los cursos) -> { fecha, cursos: [{ curso, bloques }] }
+// ?desde&hasta[&curso] (máx. 14 días) -> { desde, hasta, dias, faltantes, cursos: [{ curso, alumnos }] }
+//   dias: días de clases del rango (sin fines de semana, feriados ni futuros); faltantes: los que no
+//   tienen nada guardado (se ofrecen descargar con POST /sync/asistencia-clase { desde, hasta }).
 router.get('/clase', (req, res) => {
   const curso = typeof req.query.curso === 'string' ? req.query.curso.trim() : '';
   const fecha = typeof req.query.fecha === 'string' ? req.query.fecha : '';
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+  const { desde, hasta } = req.query;
+  if (typeof desde === 'string' || typeof hasta === 'string') {
+    if (!FECHA.test(desde || '') || !FECHA.test(hasta || '') || hasta < desde || diasEntre(desde, hasta) >= MAX_DIAS_CLASE) {
+      return res.status(400).json({ error: `Indica desde y hasta (YYYY-MM-DD), de ${MAX_DIAS_CLASE} días como máximo.` });
+    }
+    try {
+      const filas = db.prepare(`
+        SELECT c.nombre AS curso, al.rut, al.apellidos, al.nombres, ac.fecha, ac.hora_inicio, ac.hora_fin, ac.estado
+        FROM asistencia_clase ac
+        JOIN matricula m ON m.id_matricula = ac.id_matricula
+        JOIN alumno al   ON al.rut = m.rut_alumno
+        JOIN curso c     ON c.id_curso = m.id_curso
+        WHERE ac.fecha BETWEEN ? AND ? AND (? = '' OR c.nombre = ?)
+        ORDER BY c.nombre, al.apellidos, al.nombres, al.rut, ac.fecha, ac.hora_inicio
+      `).all(desde, hasta, curso, curso);
+      const conDatos = new Set(db.prepare('SELECT DISTINCT fecha FROM asistencia_clase WHERE fecha BETWEEN ? AND ?')
+        .pluck().all(desde, hasta));
+      const dias = diasDeClase(desde, hasta);
+      return res.json({
+        desde, hasta, dias, faltantes: dias.filter((dia) => !conDatos.has(dia)), cursos: agruparSemana(filas),
+      });
+    } catch (error) {
+      console.error('Error al consultar asistencia por clase:', error.message);
+      return res.status(500).json({ error: 'No se pudo cargar la asistencia por clase.' });
+    }
+  }
+  if (!FECHA.test(fecha)) {
     return res.status(400).json({ error: 'Indica la fecha (YYYY-MM-DD).' });
   }
   try {

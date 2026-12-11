@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { ArrowDown, ArrowUp, Search } from 'lucide-react';
 import Desplegable from './Desplegable.jsx';
 import MenuAcciones from './MenuAcciones.jsx';
+import Paginacion from './Paginacion.jsx';
 import { coincide } from '../texto.js';
 
 const POR_PAGINA = [10, 25, 50];
@@ -181,13 +182,7 @@ export default function TablaGestion({
             onChange={(n) => { setPorPagina(Number(n)); setPagina(1); }}
             opciones={POR_PAGINA.map((n) => ({ valor: n, label: String(n) }))} />
         </div>
-        <div className="tabla-paginas">
-          <button type="button" className="iconbtn" aria-label="Página anterior" disabled={paginaActual <= 1}
-            onClick={() => setPagina(paginaActual - 1)}><ChevronLeft size={18} /></button>
-          <span aria-live="polite">{paginaActual} / {totalPaginas}</span>
-          <button type="button" className="iconbtn" aria-label="Página siguiente" disabled={paginaActual >= totalPaginas}
-            onClick={() => setPagina(paginaActual + 1)}><ChevronRight size={18} /></button>
-        </div>
+        <Paginacion pagina={paginaActual} total={totalPaginas} onCambiar={setPagina} />
       </div>
     </div>
   );

@@ -29,6 +29,15 @@ export function rangoRelleno(ahora = new Date()) {
   };
 }
 
+// "Por clase" → vista semanal: lunes a viernes de esta semana ('semana'; un sábado o domingo, la que
+// acaba de terminar) o de la anterior ('semanaAnterior'). Los días futuros y feriados los descarta el back.
+export function rangoSemanaClase(id, ahora = new Date()) {
+  const lunes = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - ((ahora.getDay() + 6) % 7));
+  if (id === 'semanaAnterior') lunes.setDate(lunes.getDate() - 7);
+  const viernes = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + 4);
+  return { desde: fechaLocal(lunes), hasta: fechaLocal(viernes) };
+}
+
 // Un mes descargado puntual: 'mes:2026-10'
 export const PREFIJO_MES = 'mes:';
 export const esPeriodoMes = (id) => /^mes:\d{4}-(0[1-9]|1[0-2])$/.test(id || '');

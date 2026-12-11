@@ -76,6 +76,31 @@ test('primer arranque: crear el administrador y entrar desde el PC', async () =>
   assert.equal((await api(pc, '/ajustes', { token: tokenPc })).status, 200);
 });
 
+test('asistencia por clase de una semana: días, faltantes y bloques por alumno', async () => {
+  const { abrirDb, guardar } = require('../src/services/asistencia');
+  const db = abrirDb();
+  guardar(db, {
+    curso: '7°A', anio: 2026, mes: 8,
+    alumnos: [{ rut: '22222222-2', nombres: 'Luis', apellidos: 'Prueba', registros: [{ fecha: '2026-08-25', estado: 'P' }] }],
+  });
+  const idMat = db.prepare("SELECT id_matricula FROM matricula WHERE rut_alumno = '22222222-2'").pluck().get();
+  const insertar = db.prepare('INSERT INTO asistencia_clase (id_matricula, fecha, hora_inicio, hora_fin, estado) VALUES (?, ?, ?, ?, ?)');
+  insertar.run(idMat, '2026-08-25', '08:00', '08:45', 'A');
+  insertar.run(idMat, '2026-08-25', '08:45', '09:30', 'P');
+  db.close();
+
+  const { status, datos } = await api(pc, '/asistencia/clase?desde=2026-08-24&hasta=2026-08-30', { token: tokenPc });
+  assert.equal(status, 200, JSON.stringify(datos));
+  assert.deepEqual(datos.dias, ['2026-08-24', '2026-08-25', '2026-08-26', '2026-08-27', '2026-08-28']);
+  assert.deepEqual(datos.faltantes, ['2026-08-24', '2026-08-26', '2026-08-27', '2026-08-28']);
+  const [curso] = datos.cursos;
+  assert.equal(curso.curso, '7°A');
+  assert.deepEqual(curso.alumnos[0].dias['2026-08-25'].map((b) => b.estado), ['A', 'P']);
+
+  const largo = await api(pc, '/asistencia/clase?desde=2026-08-01&hasta=2026-08-30', { token: tokenPc });
+  assert.equal(largo.status, 400);
+});
+
 test('contraseña incorrecta → 401', async () => {
   const r = await api(pc, '/auth/login', { method: 'POST', body: { ...ADMIN, password: 'mala' } });
   assert.equal(r.status, 401);

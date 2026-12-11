@@ -12,6 +12,9 @@ import Interruptor from '../components/Interruptor.jsx';
 import LeyendaSeries from '../components/LeyendaSeries.jsx';
 import TablaGestion from '../components/TablaGestion.jsx';
 import Segmented from '../components/Segmented.jsx';
+import Paginacion from '../components/Paginacion.jsx';
+import BotonOrden from '../components/BotonOrden.jsx';
+import { ORDENES_ALERTAS } from '../filtrosAuditar.js';
 import { MODOS, PALETAS, useTema } from '../tema.jsx';
 
 // Guía de estilo (Fase 1 del rediseño): muestra los componentes del sistema de diseño con
@@ -49,6 +52,8 @@ export default function GuiaEstilo() {
   const [comparar, setComparar] = useState(false);
   const [series, setSeries] = useState(['asistencia', 'atrasos']);
   const [seg, setSeg] = useState('mes');
+  const [pagina, setPagina] = useState(1);
+  const [orden, setOrden] = useState('alta');
   const [aviso, setAviso] = useState('');
   const accion = (texto) => () => setAviso(`Acción de ejemplo: ${texto}`);
 
@@ -131,6 +136,10 @@ export default function GuiaEstilo() {
               <Interruptor activo={comparar} onCambiar={setComparar} etiqueta="Vs. período anterior" />
               <Segmented opciones={[{ id: 'semana', label: 'Semana' }, { id: 'mes', label: 'Mes' }, { id: 'anio', label: 'Año' }]}
                 valor={seg} onChange={setSeg} />
+              {/* Paginacion: la usan TablaGestion y los grupos de Auditoría → Alertas */}
+              <Paginacion pagina={pagina} total={7} onCambiar={setPagina} etiqueta="Páginas de ejemplo" />
+              {/* BotonOrden: cicla el orden (Auditoría → A quién citar y Alertas); ancho fijo = texto más largo */}
+              <div><BotonOrden opciones={ORDENES_ALERTAS} valor={orden} onChange={setOrden} /></div>
             </section>
           </div>
         </>

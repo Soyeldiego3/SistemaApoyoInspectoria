@@ -88,8 +88,6 @@ a { color: inherit; text-decoration: none; }
 .card h2 { font-size: 1rem; font-weight: 600; }
 .muted { color: var(--muted); font-size: .85rem; }
 .card.blue .muted { color: var(--accent-soft); }
-.big { font-size: 3.4rem; font-weight: 300; line-height: 1; letter-spacing: -.03em; }
-.big small { font-size: 1rem; font-weight: 500; margin-left: 6px; letter-spacing: 0; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .kpi { display: flex; flex-direction: column; justify-content: space-between; min-height: 170px; }
 .kpi .val { font-size: 2rem; font-weight: 700; margin: 12px 0 10px; }
@@ -160,7 +158,6 @@ a { color: inherit; text-decoration: none; }
 .tags { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
 .tags.start { justify-content: flex-start; }
 .tag svg { vertical-align: -2px; margin-right: 4px; }
-.kpis.ficha .card { display: grid; gap: 8px; align-content: start; }
 
 /* Ficha del alumno: registros agrupados por mes, cada fila con un bloque calendario */
 .meses { display: grid; gap: 10px; max-width: 860px; }
@@ -224,8 +221,6 @@ a { color: inherit; text-decoration: none; }
 
 /* ---------- Estructura base (móvil) ---------- */
 .dash { display: grid; gap: 12px; }
-.kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.kpis > :last-child { grid-column: 1 / -1; min-height: 0; }
 .charts { display: grid; gap: 12px; }
 .cols2 { display: grid; gap: 12px; }
 .actionbar { position: sticky; left: auto; transform: none; max-width: none; padding: 0; bottom: calc(76px + env(safe-area-inset-bottom)); }
@@ -237,8 +232,6 @@ a { color: inherit; text-decoration: none; }
   .app { max-width: none; }
   .nav { max-width: none; }
   .topbar, .content { width: 100%; max-width: 760px; margin: 0 auto; }
-  .kpis { grid-template-columns: repeat(3, 1fr); }
-  .kpis > :last-child { grid-column: auto; }
   /* Paneles (justificar, credenciales) como diálogo centrado, del alto de su contenido.
      overflow visible: la lista de "Tipo" flota sobre el diálogo sin cortarse ni estirarlo. */
   .overlay { align-items: center; padding: 24px; }
@@ -270,8 +263,6 @@ a { color: inherit; text-decoration: none; }
   /* Más específica que la regla base de .nav-badge (que va después en el archivo) */
   .nav a .nav-badge { position: static; }
 
-  .kpis { grid-template-columns: repeat(3, 1fr); }
-  .kpis > :last-child { grid-column: auto; }
   .charts { grid-template-columns: repeat(3, 1fr); }
   /* Inasistencias día a día usa 2 columnas; el Top 5 queda a su lado */
   .charts .grafico-ancho { grid-column: span 2; }
@@ -319,6 +310,49 @@ a { color: inherit; text-decoration: none; }
 .audit-filter-grid > :last-child { grid-column: 1 / -1; }
 /* Filtros internos de Alertas (tipo de alerta + prioridad): dos lado a lado */
 .audit-filter-grid.dos-columnas > :last-child { grid-column: auto; }
+/* A quién citar: nivel (desplegable, ocupa el resto) + botón de orden que cicla (ancho natural) */
+.prioridad-filtros { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
+/* El desplegable cede espacio (su texto se corta con "…"); el botón conserva su ancho */
+.prioridad-filtros > .selector { flex: 1 1 0; min-width: 0; }
+.prioridad-filtros .selector-btn { padding: 11px 10px; font-size: .82rem; }
+/* Botón de orden que cicla (BotonOrden.jsx): mismo alto y estilo que un desplegable; el ancho
+   es el del texto más largo (todos apilados en una celda, solo el activo visible) */
+.boton-orden { flex: none; width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 11px 12px;
+  font: inherit; font-size: .82rem; line-height: 1.3; color: var(--text); cursor: pointer; white-space: nowrap; }
+.boton-orden-icono { display: grid; place-items: center; color: var(--accent); }
+.boton-orden-prefijo { color: var(--muted); }
+.boton-orden-textos { display: inline-grid; text-align: left; overflow: hidden; }
+.boton-orden-textos > span { grid-area: 1 / 1; visibility: hidden; }
+.boton-orden-textos > span.activo { visibility: visible; }
+.boton-orden:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { .boton-orden:hover { border-color: color-mix(in srgb, var(--text) 25%, var(--line)); } }
+@media (prefers-reduced-motion: no-preference) {
+  .boton-orden-icono { animation: boton-orden-giro .4s cubic-bezier(.3, .7, .2, 1); }
+  .boton-orden-textos > span.activo { animation: boton-orden-entra .25s cubic-bezier(.2, .8, .2, 1); }
+}
+@keyframes boton-orden-giro { from { transform: rotate(-180deg); } to { transform: rotate(0); } }
+@keyframes boton-orden-entra { from { transform: translateY(60%); opacity: 0; } to { transform: none; opacity: 1; } }
+/* Teléfono: sin "Orden:" para dejar espacio a los desplegables */
+@media (max-width: 599px) { .boton-orden-prefijo { display: none; } }
+/* Alertas: estado + tipo + botón de orden en una fila; en el teléfono el botón va debajo, a la derecha */
+.filtros-con-orden { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: stretch; }
+.filtros-con-orden .selector-btn { padding: 11px 10px; font-size: .82rem; }
+@media (max-width: 599px) {
+  .filtros-con-orden { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .filtros-con-orden > .boton-orden { grid-column: 1 / -1; justify-self: end; }
+}
+/* Resumen del período (A quién citar / Comparar cursos): una línea con las cifras; se despliega */
+.audit-resumen { padding: 0; overflow: hidden; }
+.audit-resumen-cab { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 18px;
+  background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.audit-resumen-cab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.audit-resumen-linea { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--muted); font-size: .88rem; }
+.audit-resumen-linea b { color: var(--text); font-size: 1.15rem; font-weight: 600; margin-right: 4px; }
+.audit-resumen-flecha { flex: none; color: var(--muted); transition: transform .2s ease; }
+.audit-resumen.abierto .audit-resumen-flecha { transform: rotate(180deg); }
+.audit-resumen-cuerpo { padding: 4px 18px 18px; border-top: 1px solid var(--borde); padding-top: 16px; }
+@media (hover: hover) { .audit-resumen-cab:hover .audit-resumen-flecha { color: var(--text); } }
+@media (prefers-reduced-motion: reduce) { .audit-resumen-flecha { transition: none; } }
 .audit-filters :disabled { opacity: .5; cursor: not-allowed; }
 .audit-custom-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .audit-custom-dates .input { min-width: 0; padding: 10px 8px; }
@@ -443,7 +477,6 @@ a { color: inherit; text-decoration: none; }
 .audit-senales { margin-top: 8px; }
 .audit-razones { display: block; margin-top: 6px; font-size: .8rem; }
 .audit-nivel { flex-direction: column; align-items: flex-end; }
-.kpis .card .detalle { margin-top: 8px; font-size: .8rem; }
 .audit-nota { font-size: .85rem; }
 
 /* Badge de alertas nuevas sobre "Auditar" */
@@ -453,23 +486,37 @@ a { color: inherit; text-decoration: none; }
   line-height: 18px; text-align: center; }
 
 /* Auditar → Alertas */
-.alerta-grupo { display: block; }
-.alerta-grupo + .alerta-grupo { margin-top: 6px; }
-.alerta-grupo > summary { cursor: pointer; font-weight: 600; padding: 4px 2px 10px; list-style-position: inside; }
-.alerta { display: grid; gap: 12px; background: var(--card); border: 1px solid var(--borde); border-radius: 12px; padding: 18px 20px; }
-.alerta p.muted { margin-top: 4px; }
-.alerta-cabecera { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.alerta-cabecera b { display: block; }
-.alerta-alumno { color: inherit; text-decoration: none; border-radius: 8px; }
-.alerta-alumno:hover b, .alerta-alumno:focus-visible b { color: var(--accent); text-decoration: underline; }
-.alerta-titulo { font-weight: 600; }
+.alertas-nota { font-size: .85rem; margin-top: -4px; }
+/* Lista compacta: una tarjeta por alerta (alumno, título y prioridad); al tocarla se despliega */
+.alertas-lista, .audit-paginada { scroll-margin-top: 140px; }
+.alertas-lista > ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.alerta-fila { background: var(--card); border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; }
+.alerta-fila-cab { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 18px;
+  background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.alerta-fila-cab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.alerta-fila-texto { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.alerta-fila-alumno { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.alerta-fila-alumno .muted { font-size: .82rem; }
+.alerta-fila-titulo { font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alerta-fila-tags { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.alerta-fila-flecha { color: var(--muted); transition: transform .2s ease; }
+.alerta-fila.abierta .alerta-fila-flecha { transform: rotate(180deg); }
+.alerta-fila-cuerpo { display: grid; gap: 12px; padding: 0 18px 18px; }
+.alerta-fila-cuerpo textarea { width: 100%; min-height: 56px; resize: vertical; font: inherit; color: inherit;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
 .alerta-acciones { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
-.alerta-acciones .alerta-gestion { min-width: 200px; }
-.alerta-acciones .alerta-gestion .selector-btn { padding: 8px 12px; font-size: .88rem; }
-@media (max-width: 480px) { .alerta-acciones .alerta-gestion { flex: 1 1 100%; } }
+.alerta-acciones .btn { width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; font-size: .88rem; }
+.alerta-acciones .linkbtn { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.alertas-pie { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px;
+  padding: 12px 4px 0; font-size: .88rem; }
+@media (max-width: 600px) {
+  /* En el teléfono el título usa hasta dos líneas */
+  .alerta-fila-cab { padding: 12px 14px; align-items: flex-start; }
+  .alerta-fila-titulo { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .alerta-fila-cuerpo { padding: 0 14px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .alerta-fila-flecha { transition: none; } }
 
-.alerta textarea { width: 100%; min-height: 56px; resize: vertical; font: inherit; color: inherit;
-  background: var(--card-2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
 /* "Otro mes…": el selector de mes ocupa toda la fila */
 .audit-custom-dates.un-campo { grid-template-columns: 1fr; }
 
@@ -505,8 +552,20 @@ button.calendario-dia:hover { outline: 2px solid var(--text); outline-offset: -2
 .calendario-leyenda i { width: 14px; height: 14px; border-radius: 3px; background: var(--graf-3); }
 
 /* Asistencia por clase (vista temporal): filtros y tabla alumno × bloque */
-.clase-grupo { display: grid; gap: 8px; }
-.clase-grupo-titulo { font-size: 1rem; margin: 6px 0 0; }
+/* Todos los cursos: una tarjeta plegable por curso (solo el primero abierto) */
+.clase-grupos { display: grid; gap: 10px; }
+.clase-grupo { background: var(--card); border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; }
+.clase-grupo-cab { display: flex; align-items: center; gap: 8px 14px; padding: 4px 14px 4px 0; }
+.clase-grupo-encabezado { flex: 1; min-width: 0; margin: 0; font-size: inherit; font-weight: inherit; }
+.clase-grupo-boton { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 0 12px 18px;
+  background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.clase-grupo-boton:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.clase-grupo-titulo { font-size: 1rem; font-weight: 600; }
+.clase-grupo-flecha { flex: none; color: var(--muted); transition: transform .2s ease; }
+.clase-grupo.abierto .clase-grupo-flecha { transform: rotate(180deg); }
+.clase-grupo-cab .linkbtn { flex: none; font-weight: 600; }
+.clase-grupo .clase-tabla-caja { border: 0; border-top: 1px solid var(--borde); border-radius: 0; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .clase-grupo-flecha { transition: none; } }
 .clase-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .clase-tabla-caja { padding: 8px 0; overflow-x: auto; }
 .clase-tabla { width: 100%; border-collapse: collapse; font-size: .85rem; table-layout: fixed; }
@@ -516,7 +575,16 @@ button.calendario-dia:hover { outline: 2px solid var(--text); outline-offset: -2
 .clase-tabla th, .clase-tabla td { padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .clase-tabla thead th { font-size: .75rem; color: var(--muted); font-weight: 600; text-align: center; white-space: nowrap; }
 .clase-tabla thead th:first-child, .clase-tabla tbody th { text-align: left; }
-.clase-tabla tbody th { position: sticky; left: 0; background: var(--card); font-weight: 500; min-width: 170px; }
+.clase-tabla tbody th { position: sticky; left: 0; z-index: 1; background: var(--card); font-weight: 500; min-width: 170px; }
+/* Con scroll horizontal, la columna del alumno queda fija encima de las celdas (z-index: los
+   cuadritos con opacity/transform se pintarían encima) y una línea marca su borde */
+.clase-tabla tbody th, .clase-tabla tfoot th { box-shadow: inset -1px 0 0 var(--line); }
+/* Toda la fila abre la ficha del alumno */
+.clase-tabla tr.clase-fila { cursor: pointer; }
+@media (hover: hover) {
+  .clase-tabla tr.clase-fila:hover > * { background-image: linear-gradient(var(--hover), var(--hover)); }
+  .clase-tabla tr.clase-fila:hover th a { color: var(--accent); }
+}
 .clase-tabla tbody th a { color: inherit; text-decoration: none; }
 .clase-tabla tbody tr:last-child > * { border-bottom: 0; }
 .clase-tabla td { text-align: center; font-weight: 700; color: var(--muted); }
@@ -528,6 +596,30 @@ button.calendario-dia:hover { outline: 2px solid var(--text); outline-offset: -2
 .clase-leyenda .estado-P { color: var(--ok); }
 .clase-leyenda .estado-A { color: var(--bad); }
 .clase-leyenda .estado-T { color: var(--warn); }
+/* Fila final de cada curso: ausentes y atrasos por bloque (todo el curso) */
+.clase-tabla tfoot th, .clase-tabla tfoot td { border-top: 1px solid var(--line); border-bottom: 0; font-size: .8rem; }
+.clase-tabla tfoot th { position: sticky; left: 0; z-index: 1; background: var(--card); color: var(--muted); font-weight: 600; text-align: left; }
+.clase-tabla tfoot td { color: var(--muted); font-weight: 600; }
+.clase-tabla tfoot td.total-A { color: var(--bad); }
+.clase-tabla tfoot td.total-T { color: var(--warn); }
+.clase-tabla tfoot tr + tr > * { border-top: 0; padding-top: 0; }
+/* Semana: un cuadrito por bloque (verde P, rojo A, amarillo T) */
+.clase-cuadros { display: inline-flex; flex-wrap: nowrap; gap: 2px; vertical-align: middle; }
+.clase-cuadro { display: inline-block; width: 9px; height: 14px; border-radius: 2px; background: var(--line); }
+.clase-cuadro.estado-P { background: var(--ok); opacity: .55; }
+.clase-cuadro.estado-A { background: var(--bad); }
+.clase-cuadro.estado-T { background: var(--warn); }
+@media (hover: hover) {
+  .clase-cuadro { transition: transform .12s ease, opacity .12s ease, box-shadow .12s ease; }
+  .clase-cuadros .clase-cuadro:hover { transform: scale(1.3); opacity: 1; box-shadow: 0 0 0 1px var(--text); }
+}
+@media (prefers-reduced-motion: reduce) { .clase-cuadro { transition: none; } }
+.clase-leyenda .clase-cuadro { margin-right: 4px; vertical-align: -2px; }
+.clase-dia-btn { border: 0; background: none; padding: 2px 6px; border-radius: 6px; font: inherit; color: var(--accent);
+  font-weight: 600; cursor: pointer; white-space: nowrap; }
+.clase-dia-btn:hover, .clase-dia-btn:focus-visible { background: var(--accent-soft); }
+.clase-dia-fuera { opacity: .45; }
+.clase-tabla td.clase-dia-fuera { background: var(--card-2); }
 
 /* Ficha del alumno: selector de vista (lista / calendario), como en una tienda */
 .vista-controles { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 860px; }
@@ -1184,6 +1276,12 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 @media (prefers-reduced-motion: no-preference) {
   .orden-icono { animation: orden-girar .3s cubic-bezier(.2, .8, .2, 1); }
   .list.reordenada > * { animation: orden-entrar .35s cubic-bezier(.2, .8, .2, 1) both; }
+  /* Auditoría: la lista entra suave al cambiar de página, orden o filtro */
+  .audit-entrada > * { animation: orden-entrar .3s cubic-bezier(.2, .8, .2, 1) both; }
+  .audit-entrada > :nth-child(2) { animation-delay: 20ms; }
+  .audit-entrada > :nth-child(3) { animation-delay: 40ms; }
+  .audit-entrada > :nth-child(4) { animation-delay: 60ms; }
+  .audit-entrada > :nth-child(n+5) { animation-delay: 80ms; }
   .list.reordenada > :nth-child(2) { animation-delay: 20ms; }
   .list.reordenada > :nth-child(3) { animation-delay: 40ms; }
   .list.reordenada > :nth-child(4) { animation-delay: 60ms; }

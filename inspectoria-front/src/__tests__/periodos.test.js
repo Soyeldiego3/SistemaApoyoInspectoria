@@ -1,6 +1,8 @@
 // Períodos de los filtros de fecha (src/periodos.js). El año escolar parte en marzo.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { esPeriodoMes, rangoPeriodo, rangoRelleno } from '../periodos.js';
+import {
+  esPeriodoMes, rangoPeriodo, rangoRelleno, rangoSemanaClase,
+} from '../periodos.js';
 
 describe('rangoPeriodo (hoy = miércoles 13 de mayo de 2026)', () => {
   beforeEach(() => {
@@ -61,5 +63,20 @@ describe('rangoRelleno (fase 2 al iniciar: resto del año escolar)', () => {
     expect(rangoRelleno(el(2026, 11, 6))).toEqual({ desde: '2026-03-01', hasta: '2026-10-31' });
     // Primer día del mes a medianoche: sigue siendo el mismo mes local
     expect(rangoRelleno(new Date(2026, 6, 1, 0, 0))).toEqual({ desde: '2026-03-01', hasta: '2026-05-31' });
+  });
+});
+
+describe('rangoSemanaClase (Por clase → semana)', () => {
+  it('esta semana: de lunes a viernes, también si hoy es lunes', () => {
+    expect(rangoSemanaClase('semana', new Date(2026, 11, 9))).toEqual({ desde: '2026-12-07', hasta: '2026-12-11' });
+    expect(rangoSemanaClase('semana', new Date(2026, 11, 7))).toEqual({ desde: '2026-12-07', hasta: '2026-12-11' });
+  });
+
+  it('un domingo muestra la semana que acaba de terminar', () => {
+    expect(rangoSemanaClase('semana', new Date(2026, 11, 13))).toEqual({ desde: '2026-12-07', hasta: '2026-12-11' });
+  });
+
+  it('semana anterior, cruzando el cambio de mes', () => {
+    expect(rangoSemanaClase('semanaAnterior', new Date(2026, 11, 2))).toEqual({ desde: '2026-11-23', hasta: '2026-11-27' });
   });
 });

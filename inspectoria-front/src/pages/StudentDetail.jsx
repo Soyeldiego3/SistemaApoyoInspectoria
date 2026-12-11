@@ -35,7 +35,6 @@ import { memoriaAuditar } from '../filtrosAuditar.js';
 function prepararAuditoria() {
   memoriaAuditar.filtroAlertas = 'todas';
   memoriaAuditar.tipoAlerta = 'todos';
-  memoriaAuditar.prioridadAlerta = 'todas';
 }
 
 // Tramos de los días elegidos para justificar: fechas seguidas de la selección, cortadas donde hay

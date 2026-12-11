@@ -287,9 +287,11 @@ function asistenciaEnRiesgo(db, { hasta, curso }) {
   return { alumnos, faltanMeses: Boolean(faltantes.asistencia?.meses?.length) };
 }
 
-function detectarAsistenciaRiesgo(db, { hasta, curso }) {
+// El % es del año escolar, pero solo se alerta a quienes faltaron dentro del período elegido
+// (con "Últimos 30 días", los que siguen faltando; con "Año escolar", todos los en riesgo)
+function detectarAsistenciaRiesgo(db, { desde, hasta, curso }) {
   const { alumnos, faltanMeses } = asistenciaEnRiesgo(db, { hasta, curso });
-  return alumnos.map((a) => {
+  return alumnos.filter((a) => a.fechasFaltas.some((fecha) => fecha >= desde)).map((a) => {
     const { riesgo } = a;
     const porcentaje = textoPorcentaje(riesgo.porcentaje);
     const titulo = riesgo.nivel === 'bajo'
@@ -345,10 +347,10 @@ function detectarAlertas(db, { desde, hasta, curso }) {
     }
   }
   // Las licencias, la asistencia por clase y la asistencia del año no dependen del calendario
-  // de asistencia diaria del período
+  // de asistencia diaria del período (la del año sí se limita a quienes faltaron en él)
   alertas.push(...detectarLicencias(db, { desde, hasta, curso }));
   alertas.push(...detectarFaltasBloque(db, { desde, hasta, curso }));
-  alertas.push(...detectarAsistenciaRiesgo(db, { hasta, curso }));
+  alertas.push(...detectarAsistenciaRiesgo(db, { desde, hasta, curso }));
 
   for (const alerta of alertas) {
     alerta.evidencia.sort();

@@ -204,7 +204,6 @@ export default function Dashboard() {
   const verRiesgoEnAuditoria = () => {
     memoriaAuditar.filtroAlertas = 'todas';
     memoriaAuditar.tipoAlerta = 'asistencia_riesgo';
-    memoriaAuditar.prioridadAlerta = 'todas';
     navigate('/auditar?tab=alertas&periodo=30dias');
   };
 
@@ -212,7 +211,6 @@ export default function Dashboard() {
   const verPatrones = (rut) => {
     memoriaAuditar.filtroAlertas = 'todas';
     memoriaAuditar.tipoAlerta = 'todos';
-    memoriaAuditar.prioridadAlerta = 'todas';
     navigate(`/auditar?tab=alertas&rango=completo&q=${encodeURIComponent(rut)}`);
   };
 

@@ -168,6 +168,21 @@ function quitarRegistrosFuturos(db, hoy = hoyLocal()) {
     .reduce((total, tabla) => total + db.prepare(`DELETE FROM ${tabla} WHERE fecha > ?`).run(hoy).changes, 0);
 }
 
+// Días de clases de un rango (YYYY-MM-DD, ambos incluidos): lunes a viernes que no son feriado
+// ni futuros. Lo usa la vista semanal de "Por clase" para saber qué días faltan descargar.
+function diasDeClase(desde, hasta, hoy = hoyLocal()) {
+  const dias = [];
+  const [a, m, d] = desde.split('-').map(Number);
+  for (const dia = new Date(a, m - 1, d); ; dia.setDate(dia.getDate() + 1)) {
+    const fecha = `${dia.getFullYear()}-${pad(dia.getMonth() + 1)}-${pad(dia.getDate())}`;
+    if (fecha > hasta) break;
+    const semana = dia.getDay();
+    if (semana !== 0 && semana !== 6 && !esFeriado(fecha) && !esFutura(fecha, hoy)) dias.push(fecha);
+  }
+  return dias;
+}
+
 module.exports = {
   feriadosDelAnio, esFeriado, feriadosEntre, quitarRegistrosEnFeriados, esFutura, diaNoCuenta, quitarRegistrosFuturos,
+  diasDeClase,
 };

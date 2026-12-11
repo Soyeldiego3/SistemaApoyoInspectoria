@@ -14,6 +14,7 @@ const tareas = require('../services/tareas_sync');
 const { esDelPc } = require('../services/red');
 const auditoriaSistema = require('../services/auditoria_sistema');
 const { conReintentos } = require('../services/reintentos');
+const { diasDeClase } = require('../services/feriados');
 
 const router = express.Router();
 const URL_PORTAL_CONFIGURADA = process.env.PORTAL_URL;
@@ -440,9 +441,13 @@ router.post('/descargar-e-importar', (req, res) => correrTarea(req, res, {
   parametros: parametrosPublicos(req.body, ['periodo', 'desde', 'hasta', 'soloFaltantes']),
 }, () => sincronizarConReintentos(req.body)));
 
-// Asistencia por clase de TODOS los cursos en una fecha, con un solo inicio de sesión.
+// Asistencia por clase de TODOS los cursos en una o varias fechas, con un solo inicio de sesión.
+// `fechas`: los días a traer (la vista semanal pide solo los que faltan; ver fechasClaseFaltantes).
 // Devuelve { estado, datos }. No cuenta como sincronización (sync_ejecucion).
-async function traerAsistenciaClase(body, fecha) {
+async function traerAsistenciaClase(body, fechas) {
+  if (!fechas.length) {
+    return { estado: 200, datos: { ok: true, fechas: [], cursos: [], bloques: 0, filas: 0, advertencias: [], duracionMs: 0 } };
+  }
   const resuelto = resolverCredenciales(body);
   if (resuelto.error) return { estado: 400, datos: resuelto.error };
 
@@ -452,17 +457,27 @@ async function traerAsistenciaClase(body, fecha) {
     sesion = await abrirSesion(resuelto.credenciales);
     credencialesPortal.registrarExito(resuelto.credenciales);
     const cursos = await extraerCursos(sesion.page);
-    const { datos, advertencias } = parsearTablasClase(await extraerAsistenciaClaseDia(sesion.page, { fecha, cursos }));
-    if (!datos.length) advertencias.push(`El portal no tiene asistencia por clase para el ${fecha.split('-').reverse().join('-')}.`);
+    const datos = [];
+    const advertencias = [];
+    for (const [i, fecha] of fechas.entries()) {
+      if (fechas.length > 1) tareas.actualizarDetalle(`Asistencia por clase: día ${i + 1} de ${fechas.length}…`);
+      const dia = parsearTablasClase(await extraerAsistenciaClaseDia(sesion.page, { fecha, cursos }));
+      if (!dia.datos.length) advertencias.push(`El portal no tiene asistencia por clase para el ${fecha.split('-').reverse().join('-')}.`);
+      datos.push(...dia.datos);
+      advertencias.push(...dia.advertencias);
+    }
 
     const db = obtenerDbWritable();
     const filas = transaccion(db, () => datos.reduce(
       (total, data) => total + guardarAsistenciaClase(db, data, { transaccionar: false }), 0));
     const cursosConDatos = [...new Set(datos.map((data) => data.curso))];
-    console.log(`Asistencia por clase ${fecha}: ${cursosConDatos.length} curso(s), ${datos.length} bloque(s) en ${Math.round((Date.now() - inicio) / 1000)} s.`);
+    console.log(`Asistencia por clase ${fechas.join(', ')}: ${cursosConDatos.length} curso(s), ${datos.length} bloque(s) en ${Math.round((Date.now() - inicio) / 1000)} s.`);
     return {
       estado: 200,
-      datos: { ok: true, fecha, cursos: cursosConDatos, bloques: datos.length, filas, advertencias, duracionMs: Date.now() - inicio },
+      datos: {
+        ok: true, fecha: fechas[0], fechas, cursos: cursosConDatos, bloques: datos.length, filas, advertencias,
+        duracionMs: Date.now() - inicio,
+      },
     };
   } catch (error) {
     console.error('Asistencia por clase:', error.cause?.message || error.message);
@@ -481,16 +496,41 @@ async function traerAsistenciaClase(body, fecha) {
   }
 }
 
-// Body: { fecha: 'YYYY-MM-DD' } + credenciales opcionales + segundoPlano opcional.
+// Días de clases del rango que todavía no tienen asistencia por clase guardada
+function fechasClaseFaltantes(desde, hasta) {
+  const conDatos = new Set(obtenerDbWritable()
+    .prepare('SELECT DISTINCT fecha FROM asistencia_clase WHERE fecha BETWEEN ? AND ?').pluck().all(desde, hasta));
+  return diasDeClase(desde, hasta).filter((fecha) => !conDatos.has(fecha));
+}
+
+const MAX_DIAS_CLASE = 14;
+const diasEntre = (desde, hasta) => {
+  const fecha = (iso) => { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d); };
+  return Math.round((fecha(hasta) - fecha(desde)) / 86400000);
+};
+
+// Body: { fecha: 'YYYY-MM-DD' } o { desde, hasta } (máx. 14 días; solo trae los días de clases que
+// faltan) + credenciales opcionales + segundoPlano opcional.
 router.post('/asistencia-clase', (req, res) => {
-  const { fecha } = req.body ?? {};
+  const { fecha, desde, hasta } = req.body ?? {};
+  if (desde !== undefined || hasta !== undefined) {
+    const fuera = !FECHA_ISO.test(desde || '') || !FECHA_ISO.test(hasta || '') || hasta < desde
+      || diasEntre(desde, hasta) >= MAX_DIAS_CLASE;
+    if (fuera) {
+      return res.status(400).json({ ok: false, codigo: 'DATOS_INVALIDOS', mensaje: `Indica desde y hasta (YYYY-MM-DD), de ${MAX_DIAS_CLASE} días como máximo.` });
+    }
+    return correrTarea(req, res, { tipo: 'clase', parametros: { desde, hasta } },
+      () => traerAsistenciaClase(req.body, fechasClaseFaltantes(desde, hasta)));
+  }
   if (!FECHA_ISO.test(fecha || '')) {
     return res.status(400).json({ ok: false, codigo: 'DATOS_INVALIDOS', mensaje: 'Indica la fecha (YYYY-MM-DD).' });
   }
-  return correrTarea(req, res, { tipo: 'clase', parametros: { fecha } }, () => traerAsistenciaClase(req.body, fecha));
+  return correrTarea(req, res, { tipo: 'clase', parametros: { fecha } }, () => traerAsistenciaClase(req.body, [fecha]));
 });
 
 module.exports = router;
 module.exports.calcularMeses = calcularMeses;
 // Solo para pruebas (test/sync_simulada.test.js, con el portal simulado)
 module.exports.sincronizarCompleta = sincronizarCompleta;
+module.exports.traerAsistenciaClase = traerAsistenciaClase;
+module.exports.fechasClaseFaltantes = fechasClaseFaltantes;

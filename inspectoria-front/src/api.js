@@ -453,12 +453,21 @@ export function getAsistenciaClase({ curso, fecha }) {
   return request(`/asistencia/clase?${new URLSearchParams({ ...(curso ? { curso } : {}), fecha })}`);
 }
 
-// Abre el portal una vez y trae la asistencia por clase de TODOS los cursos en esa fecha.
-// Devuelve { cursos: string[], bloques, filas, advertencias, duracionMs }
-export function extraerAsistenciaClase(fecha, options = {}) {
+// Varios días (vista semanal, máx. 14 días): { desde, hasta, dias, faltantes,
+//   cursos: [{ curso, alumnos: [{ rut, apellidos, nombres, dias: { 'YYYY-MM-DD': [{ hora_inicio, hora_fin, estado }] } }] }] }
+// dias = días de clases del rango hasta hoy; faltantes = los que aún no se traen del portal
+export function getAsistenciaClaseSemana({ curso, desde, hasta }) {
+  return request(`/asistencia/clase?${new URLSearchParams({ ...(curso ? { curso } : {}), desde, hasta })}`);
+}
+
+// Abre el portal una vez y trae la asistencia por clase de TODOS los cursos en esa fecha, o de los
+// días que falten de un rango ({ desde, hasta }).
+// Devuelve { fechas, cursos: string[], bloques, filas, advertencias, duracionMs }
+const cuerpoClase = (dia) => (typeof dia === 'string' ? { fecha: dia } : { desde: dia.desde, hasta: dia.hasta });
+export function extraerAsistenciaClase(dia, options = {}) {
   return request('/sync/asistencia-clase', {
     method: 'POST',
-    body: JSON.stringify({ fecha }),
+    body: JSON.stringify(cuerpoClase(dia)),
     signal: options.signal,
   });
 }
@@ -473,10 +482,10 @@ export function iniciarTareaSync(cuerpo) {
   });
 }
 
-export function iniciarTareaClase(fecha) {
+export function iniciarTareaClase(dia) {
   return request('/sync/asistencia-clase', {
     method: 'POST',
-    body: JSON.stringify({ fecha, segundoPlano: true }),
+    body: JSON.stringify({ ...cuerpoClase(dia), segundoPlano: true }),
   });
 }
 

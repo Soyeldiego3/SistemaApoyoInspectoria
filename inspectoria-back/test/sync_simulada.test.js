@@ -28,14 +28,19 @@ function excelMensual(curso, mesNombre) {
 }
 
 // Lo que pidió la sincronización al portal simulado
-const pedidos = { asistencia: [], atrasos: 0 };
+const pedidos = { asistencia: [], atrasos: 0, clase: [], sesiones: 0 };
 
 function simular(ruta, exportaciones) {
   const archivo = require.resolve(path.join('..', 'src', 'extractores', ruta));
   require.cache[archivo] = { id: archivo, filename: archivo, loaded: true, exports: exportaciones };
 }
 
-simular('sesion_portal', { abrirSesion: async () => ({ page: {}, cerrar: async () => {} }) });
+simular('sesion_portal', {
+  abrirSesion: async () => {
+    pedidos.sesiones += 1;
+    return { page: {}, cerrar: async () => {} };
+  },
+});
 simular('extraer_cursos', { extraerCursos: async () => CURSOS });
 simular('extraer_asistencia', {
   descargarAsistencia: async (page, curso, mesNombre) => {
@@ -53,17 +58,24 @@ simular('extraer_atrasos', {
     };
   },
 });
-simular('extraer_asistencia_clase', { extraerAsistenciaClaseDia: async () => ({ tablas: [], errores: [] }) });
+simular('extraer_asistencia_clase', {
+  extraerAsistenciaClaseDia: async (page, { fecha }) => {
+    pedidos.clase.push(fecha);
+    return { tablas: [], errores: [] };
+  },
+});
 
 const tareas = require('../src/services/tareas_sync');
-const { sincronizarCompleta } = require('../src/routes/sync');
-const { abrirDb } = require('../src/services/asistencia');
+const { sincronizarCompleta, traerAsistenciaClase, fechasClaseFaltantes } = require('../src/routes/sync');
+const { abrirDb, guardar } = require('../src/services/asistencia');
 
 const CREDENCIALES = { usuario: 'inspector', pass: 'clave', urlPortal: 'http://portal.invalid' };
 
 function reiniciar() {
   pedidos.asistencia = [];
   pedidos.atrasos = 0;
+  pedidos.clase = [];
+  pedidos.sesiones = 0;
 }
 
 test('año completo: descarga cada curso y mes, informa el avance y guarda todos los cursos', async () => {
@@ -122,4 +134,40 @@ test('fase 2 sin meses pendientes: no abre el portal', async (t) => {
   assert.equal(estado, 200);
   assert.deepEqual(datos.meses, []);
   assert.equal(pedidos.asistencia.length, 0);
+});
+
+test('asistencia por clase de una semana: una sesión y solo los días que faltan', async () => {
+  // Semana del lunes 24 al viernes 28 de agosto de 2026; el miércoles ya está guardado
+  const db = abrirDb();
+  guardar(db, {
+    curso: '7°A', anio: 2026, mes: 8,
+    alumnos: [{ rut: '11111111-1', nombres: 'Ana', apellidos: 'Prueba', registros: [{ fecha: '2026-08-26', estado: 'P' }] }],
+  });
+  const idMat = db.prepare("SELECT id_matricula FROM matricula WHERE rut_alumno = '11111111-1'").pluck().get();
+  db.prepare("INSERT INTO asistencia_clase (id_matricula, fecha, hora_inicio, hora_fin, estado) VALUES (?, '2026-08-26', '08:00', '08:45', 'P')").run(idMat);
+  db.close();
+
+  const faltan = fechasClaseFaltantes('2026-08-24', '2026-08-30');
+  assert.deepEqual(faltan, ['2026-08-24', '2026-08-25', '2026-08-27', '2026-08-28']);
+
+  reiniciar();
+  const detalles = [];
+  const original = tareas.actualizarDetalle;
+  tareas.actualizarDetalle = (texto) => detalles.push(texto);
+  try {
+    const { estado, datos } = await traerAsistenciaClase(CREDENCIALES, faltan);
+    assert.equal(estado, 200, JSON.stringify(datos));
+    assert.deepEqual(datos.fechas, faltan);
+  } finally {
+    tareas.actualizarDetalle = original;
+  }
+  assert.equal(pedidos.sesiones, 1);
+  assert.deepEqual(pedidos.clase, faltan);
+  assert.equal(detalles.at(-1), 'Asistencia por clase: día 4 de 4…');
+
+  // Sin días pendientes no se abre el portal
+  reiniciar();
+  const { estado } = await traerAsistenciaClase(CREDENCIALES, []);
+  assert.equal(estado, 200);
+  assert.equal(pedidos.sesiones, 0);
 });
