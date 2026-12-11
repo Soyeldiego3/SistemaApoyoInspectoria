@@ -3,14 +3,14 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowDownUp, CalendarX, Clock, RefreshCw, Search, X,
 } from 'lucide-react';
-import BotonOrden from '../components/BotonOrden.jsx';
-import Chips from '../components/Chips.jsx';
-import Desplegable from '../components/Desplegable.jsx';
-import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
-import ExportarImportarSheet from '../components/ExportarImportarSheet.jsx';
-import Paginacion from '../components/Paginacion.jsx';
-import RangoSlider from '../components/RangoSlider.jsx';
-import { EmptyState } from '../components/Skeleton.jsx';
+import BotonOrden from '../components/ui/BotonOrden.jsx';
+import Chips from '../components/ui/Chips.jsx';
+import Desplegable from '../components/ui/Desplegable.jsx';
+import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
+import ExportarImportarSheet from '../components/alumnos/ExportarImportarSheet.jsx';
+import Paginacion from '../components/ui/Paginacion.jsx';
+import RangoSlider from '../components/ui/RangoSlider.jsx';
+import { EmptyState } from '../components/ui/Skeleton.jsx';
 import { getAlumnos } from '../api.js';
 import { fechaCorta } from '../fechas.js';
 import { paginar } from '../filtrosAuditar.js';

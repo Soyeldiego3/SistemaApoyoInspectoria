@@ -3,20 +3,20 @@ import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'reac
 import {
   CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, FileDown, List, Printer,
 } from 'lucide-react';
-import AttendanceRow from '../components/AttendanceRow.jsx';
-import BitacoraAlumno from '../components/BitacoraAlumno.jsx';
-import EntradaBitacoraSheet from '../components/EntradaBitacoraSheet.jsx';
-import CitarApoderado from '../components/CitarApoderado.jsx';
-import DocumentosAlumno from '../components/DocumentosAlumno.jsx';
-import FichaImpresion, { ContenidoFicha } from '../components/FichaImpresion.jsx';
-import VistaPreviaArchivo from '../components/VistaPreviaArchivo.jsx';
-import CalendarioAlumno from '../components/CalendarioAlumno.jsx';
-import JustifySheet, { SIN_JUSTIFICAR, motivoCorto } from '../components/JustifySheet.jsx';
-import Chips from '../components/Chips.jsx';
-import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
-import Subsecciones from '../components/Subsecciones.jsx';
-import TarjetaKpi from '../components/TarjetaKpi.jsx';
-import { EmptyState } from '../components/Skeleton.jsx';
+import AttendanceRow from '../components/alumnos/AttendanceRow.jsx';
+import BitacoraAlumno from '../components/alumnos/BitacoraAlumno.jsx';
+import EntradaBitacoraSheet from '../components/alumnos/EntradaBitacoraSheet.jsx';
+import CitarApoderado from '../components/casos/CitarApoderado.jsx';
+import DocumentosAlumno from '../components/alumnos/DocumentosAlumno.jsx';
+import FichaImpresion, { ContenidoFicha } from '../components/alumnos/FichaImpresion.jsx';
+import VistaPreviaArchivo from '../components/ui/VistaPreviaArchivo.jsx';
+import CalendarioAlumno from '../components/calendario/CalendarioAlumno.jsx';
+import JustifySheet, { SIN_JUSTIFICAR, motivoCorto } from '../components/alumnos/JustifySheet.jsx';
+import Chips from '../components/ui/Chips.jsx';
+import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
+import Subsecciones from '../components/ui/Subsecciones.jsx';
+import TarjetaKpi from '../components/ui/TarjetaKpi.jsx';
+import { EmptyState } from '../components/ui/Skeleton.jsx';
 import {
   crearJustificativo, eliminarEntradaBitacora, eliminarEvidencia, getAlumno, getArchivoEvidencia, getBitacora, getCasos,
   getEvidencias, getFichaPdf, subirEvidencia,
@@ -52,7 +52,7 @@ function tramosDe(elegidas, todas) {
   return tramos;
 }
 
-// 'bitacora': entradas escritas y línea de tiempo del alumno (components/BitacoraAlumno.jsx)
+// 'bitacora': entradas escritas y línea de tiempo del alumno (components/alumnos/BitacoraAlumno.jsx)
 const VISTAS = ['inasistencias', 'atrasos', 'bitacora'];
 const FILTROS_VER = ['pendientes', 'todas'];
 const APLICA_A = { inasistencias: 'inasistencia', atrasos: 'atraso' };
@@ -200,7 +200,7 @@ export default function StudentDetail() {
   const [modo, setModo] = useState(leerModo);
   // Mes visible en la vista calendario ('YYYY-MM'); null = el más reciente con datos
   const [mesCal, setMesCal] = useState(null);
-  // Casos del alumno y panel "Citar apoderado" (components/CitarApoderado.jsx)
+  // Casos del alumno y panel "Citar apoderado" (components/casos/CitarApoderado.jsx)
   const [casos, setCasos] = useState([]);
   const [recargaCasos, setRecargaCasos] = useState(0);
   const [solicitudCita, setSolicitudCita] = useState(null);
@@ -575,7 +575,8 @@ export default function StudentDetail() {
           onBorrar={borrarEntrada} />
       ) : modo === 'calendario' && (registros.length > 0 || fechasRegistradas.length > 0) ? (
         <CalendarioAlumno vista={vista} registros={registros} fechasRegistradas={fechasRegistradas}
-          mes={mesCal} onCambiarMes={setMesCal} seleccion={seleccion} onElegir={elegirVarios} />
+          mes={mesCal} onCambiarMes={setMesCal} seleccion={seleccion} onElegir={elegirVarios}
+          onSeleccionar={(nueva) => setSel((s) => ({ ...s, [vista]: nueva }))} />
       ) : vacio || (
         <div className="meses" role="tabpanel">
           {meses.map(({ clave, filas }) => {

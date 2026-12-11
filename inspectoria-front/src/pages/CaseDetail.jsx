@@ -3,12 +3,12 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, FileSignature, FileText, Lock, Printer, RotateCcw, UserRound,
 } from 'lucide-react';
-import CitacionSheet from '../components/CitacionSheet.jsx';
-import VistaDocumentoCaso from '../components/DocumentoCaso.jsx';
-import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
-import MenuAcciones from '../components/MenuAcciones.jsx';
-import { EmptyState } from '../components/Skeleton.jsx';
-import VistaCarta from '../components/CartaCitacion.jsx';
+import CitacionSheet from '../components/casos/CitacionSheet.jsx';
+import VistaDocumentoCaso from '../components/casos/DocumentoCaso.jsx';
+import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
+import MenuAcciones from '../components/ui/MenuAcciones.jsx';
+import { EmptyState } from '../components/ui/Skeleton.jsx';
+import VistaCarta from '../components/casos/CartaCitacion.jsx';
 import { actualizarCaso, getCaso } from '../api.js';
 import { useAvisos } from '../avisos.jsx';
 import {

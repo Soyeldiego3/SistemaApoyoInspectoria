@@ -1,0 +1,68 @@
+import { useEffect, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
+import { crearCodigoQr } from '../../api.js';
+
+const REINTENTO_MS = 5000;
+const visibleAhora = () => document.visibilityState === 'visible';
+
+// QR de "Conectar desde el teléfono": la URL lleva un código de un solo uso que dura
+// 60 s, así el teléfono entra con la sesión del PC. Se renueva solo mientras la ventana
+// está a la vista; si no se puede generar, el QR muestra solo la URL (login normal).
+// Es SVG para que escale con la ventana: entre 180 y 320 px, según el ancho y el alto disponibles.
+const TAMANO_QR = 'clamp(180px, min(60vw, 42vh), 320px)';
+export default function QrInicioSesion({ urlBase }) {
+  const [qr, setQr] = useState(null); // { url, usuario, renuevaEn }
+  const [restante, setRestante] = useState(0);
+  const [visible, setVisible] = useState(visibleAhora);
+
+  useEffect(() => {
+    const cambiar = () => setVisible(visibleAhora());
+    document.addEventListener('visibilitychange', cambiar);
+    return () => document.removeEventListener('visibilitychange', cambiar);
+  }, []);
+
+  useEffect(() => {
+    if (!visible) {
+      setQr(null); // con la ventana oculta no se generan códigos
+      return undefined;
+    }
+    let activo = true;
+    let timer;
+    const pedir = async () => {
+      try {
+        const r = await crearCodigoQr();
+        if (!activo) return;
+        setQr({ url: r.url, usuario: r.usuario, renuevaEn: Date.now() + r.renovarEnMs });
+        timer = setTimeout(pedir, r.renovarEnMs);
+      } catch {
+        // p. ej. el túnel de Cloudflare todavía se está conectando o el HTTPS de la red se está abriendo
+        if (!activo) return;
+        setQr(null);
+        timer = setTimeout(pedir, REINTENTO_MS);
+      }
+    };
+    pedir();
+    return () => { activo = false; clearTimeout(timer); };
+  }, [visible, urlBase]);
+
+  useEffect(() => {
+    if (!qr) return undefined;
+    const tick = () => setRestante(Math.max(0, Math.ceil((qr.renuevaEn - Date.now()) / 1000)));
+    tick();
+    const intervalo = setInterval(tick, 1000);
+    return () => clearInterval(intervalo);
+  }, [qr]);
+
+  return (
+    <div style={{ display: 'grid', justifyItems: 'center', gap: 8 }}>
+      {/* Fondo blanco siempre (también en modo oscuro): los lectores de QR lo necesitan */}
+      <QRCodeSVG value={qr?.url || urlBase} size={320} marginSize={3} title="Código QR para entrar desde el teléfono"
+        style={{ width: TAMANO_QR, height: 'auto', borderRadius: 'var(--r-sm)', background: '#fff' }} />
+      <p className="muted" style={{ margin: 0, fontSize: '.85rem', textAlign: 'center' }} aria-live="polite">
+        {qr
+          ? <>Entra como <strong>{qr.usuario}</strong>. Se renueva en {restante} s.</>
+          : 'Generando código…'}
+      </p>
+    </div>
+  );
+}

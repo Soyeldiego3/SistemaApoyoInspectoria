@@ -6,15 +6,15 @@ import {
   ChevronLeft, ChevronRight, FileDown, FileText, Printer,
 } from 'lucide-react';
 import NumberFlow from '@number-flow/react';
-import BarsChart from '../components/BarsChart.jsx';
-import DonutChart from '../components/DonutChart.jsx';
-import CalendarioInasistencias from '../components/CalendarioInasistencias.jsx';
-import Desplegable from '../components/Desplegable.jsx';
-import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
-import InasistenciasDiaSheet from '../components/InasistenciasDiaSheet.jsx';
-import Segmented from '../components/Segmented.jsx';
-import VistaPreviaArchivo from '../components/VistaPreviaArchivo.jsx';
-import InformeImpresion, { ContenidoInforme } from '../components/InformeMensual.jsx';
+import BarsChart from '../components/graficos/BarsChart.jsx';
+import DonutChart from '../components/graficos/DonutChart.jsx';
+import CalendarioInasistencias from '../components/calendario/CalendarioInasistencias.jsx';
+import Desplegable from '../components/ui/Desplegable.jsx';
+import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
+import InasistenciasDiaSheet from '../components/graficos/InasistenciasDiaSheet.jsx';
+import Segmented from '../components/ui/Segmented.jsx';
+import VistaPreviaArchivo from '../components/ui/VistaPreviaArchivo.jsx';
+import InformeImpresion, { ContenidoInforme } from '../components/graficos/InformeMensual.jsx';
 import {
   getCursos, getDatosInformeMensual, getGraficos, getInformeMensual,
 } from '../api.js';

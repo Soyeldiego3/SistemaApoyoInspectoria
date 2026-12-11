@@ -143,7 +143,7 @@ export function propuestaSegunFaltas(faltas, prefijo = '') {
 
 // ---- Carta de citación ----
 // Vista de la carta de una citación: { abierta, cargando, contenido, idCitacion, error } + abrir/cerrar.
-// Se usa con <VistaCarta> (components/CartaCitacion.jsx). El contenido (párrafos con tramos en
+// Se usa con <VistaCarta> (components/casos/CartaCitacion.jsx). El contenido (párrafos con tramos en
 // negrita) lo arma el back, el mismo que dibuja el PDF. Si se cierra (o se pide otra carta) antes de
 // que llegue la respuesta, esa respuesta se descarta.
 const SIN_CARTA = { abierta: false, cargando: false, contenido: null, idCitacion: null, error: '' };
@@ -171,7 +171,7 @@ export function useVistaCarta() {
 }
 
 // Vista previa de la ficha del caso o del acta de una reunión: abrir('ficha', idCaso) o
-// abrir('acta', idCitacion). Se usa con <VistaDocumentoCaso> (components/DocumentoCaso.jsx).
+// abrir('acta', idCitacion). Se usa con <VistaDocumentoCaso> (components/casos/DocumentoCaso.jsx).
 // Igual que la carta: el contenido lo arma el back y se descartan las respuestas viejas.
 const SIN_DOCUMENTO = {
   abierta: false, cargando: false, contenido: null, tipo: null, id: null, error: '',

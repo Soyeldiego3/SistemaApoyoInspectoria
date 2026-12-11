@@ -3,13 +3,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight, CalendarPlus, ClipboardCheck, FileCheck2, User,
 } from 'lucide-react';
-import CitarApoderado from '../components/CitarApoderado.jsx';
-import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
-import TarjetaKpi from '../components/TarjetaKpi.jsx';
-import MiniBarras from '../components/MiniBarras.jsx';
-import MiniLinea from '../components/MiniLinea.jsx';
-import BarraSegmentada from '../components/BarraSegmentada.jsx';
-import TablaGestion from '../components/TablaGestion.jsx';
+import CitarApoderado from '../components/casos/CitarApoderado.jsx';
+import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
+import TarjetaKpi from '../components/ui/TarjetaKpi.jsx';
+import MiniBarras from '../components/graficos/MiniBarras.jsx';
+import MiniLinea from '../components/graficos/MiniLinea.jsx';
+import BarraSegmentada from '../components/graficos/BarraSegmentada.jsx';
+import TablaGestion from '../components/ui/TablaGestion.jsx';
 import {
   getAgendaCasos, getAuditoriaPrioridad, getCasos, getDashboard, getRiesgoAsistencia,
 } from '../api.js';

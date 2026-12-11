@@ -1,9 +1,9 @@
 # TODO — Sistema de Apoyo a Inspectoría
 
 ## Pendiente
--Imprimir calendario (2 vistas(calendario rapido, informe completo))
+- Imprimir calendario (2 vistas(calendario rapido, informe completo))
 
--arreglar asistencia por alumno (no se registra bien la asistencia)
+- arreglar asistencia por alumno (no se registra bien la asistencia)
 
 - abrir Gmail desde telefono al seleccionar opcion "Gmail" en carta de citacion
 
@@ -11,15 +11,11 @@
 
 - imprimir ficha de citacion
 
-- Eliminación automática anual de los documentos adjuntos (opcional): por ahora se borran a mano desde la ficha. Evaluar si conviene borrarlos al cerrar el año escolar o dejarlos hasta que el colegio decida.
+- Quitar código sin uso: clases CSS antiguas (.inicio-*, .kpis.ficha, .alumnos-exportar). (KpiCard.jsx ya se borró)
 
-- Dejar mas claro el KPI de +3 atrasos. 
+- Mejorar vista de JustifySheet. de los alumnos. exportar vista de calendario. (La vista del calendario y la selección arrastrando ya están; el formato anterior quedó en el tag local `calendarios-antes`.)
 
-- Mapa visual interactivo con burbujas que agrupe estudiantes y cursos. y cresca segun la cantidad de faltas e inasistencias acumuladas.
-
-- Quitar código sin uso: KpiCard.jsx y clases CSS antiguas (.inicio-*, .kpis.ficha, .alumnos-exportar).
-
-- Mejorar vista de JustifySheet. de los alumnos. Mejorar vista del calendario, agregar seleccion multiple manteniendo y soltando. exportar vista de calendario.
+- Selector de fecha propio sobre `components/calendario/Calendario.jsx` (colores del tema) para reemplazar los 8 `<input type="date">`: JustifySheet, CitacionSheet, NuevoCasoSheet, EntradaBitacoraSheet, ExportarImportarSheet, Audit (×2) y Students.
 
 - Mejorar distribucion de incio, dejarla mas constante y con menos cambios de tamaño. (proximas citaciones tiene limite??)
 
@@ -31,11 +27,13 @@
 
 - Auditoría/Alertas: título más claro para "Faltando más": "faltó N de los últimos M días" en vez de solo el cambio de % (detectarCaida).
 
-
 ## En progreso
  
 
 ## Completado
+
+- Dejar mas claro el KPI de +3 atrasos. 
+
 - Alumnos: el slider de cantidad va en una barra sobre la lista (conteo · cantidad · orden) y funciona en todos los chips ("Con pendientes" = inasistencias + atrasos; en "Al día" se ve en gris). Chips con cantidades, "Todos" pasa a "Con pendientes", orden con texto (BotonOrden) y tarjetas de alumno del mismo alto.
 
 - Auditoría: las fechas de cada alerta corresponden al período elegido ("y N antes del período"); una alerta de asistencia ya atendida solo vuelve a pendientes con faltas nuevas sin justificar o si el alumno baja del 85 %.
@@ -163,3 +161,7 @@
 - Al no tener usuario creado en la bd. mostar crear usuario primero al abrir el programa.
 
 - Sincronizacion asincrona. luego de probar el tiempo es practicamente el mismo.
+
+- Eliminación automática anual de los documentos adjuntos (opcional): por ahora se borran a mano desde la ficha. Evaluar si conviene borrarlos al cerrar el año escolar o dejarlos hasta que el colegio decida.
+
+- Mapa visual interactivo con burbujas que agrupe estudiantes y cursos. y cresca segun la cantidad de faltas e inasistencias acumuladas.

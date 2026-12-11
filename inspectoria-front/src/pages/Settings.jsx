@@ -5,17 +5,17 @@ import {
 } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useAvisos } from '../avisos.jsx';
-import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
-import Subsecciones from '../components/Subsecciones.jsx';
+import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
+import Subsecciones from '../components/ui/Subsecciones.jsx';
 import { esPc } from '../portal.js';
 import { MODOS, PALETAS, TAMANOS, useTema } from '../tema.jsx';
-import Segmented from '../components/Segmented.jsx';
-import Chips from '../components/Chips.jsx';
-import CredencialesPortal from '../components/CredencialesPortal.jsx';
-import ExtraccionAutomatica from '../components/ExtraccionAutomatica.jsx';
-import CopiasSeguridad from '../components/CopiasSeguridad.jsx';
-import AccesoTelefono from '../components/AccesoTelefono.jsx';
-import DatosDemostracion from '../components/DatosDemostracion.jsx';
+import Segmented from '../components/ui/Segmented.jsx';
+import Chips from '../components/ui/Chips.jsx';
+import CredencialesPortal from '../components/ajustes/CredencialesPortal.jsx';
+import ExtraccionAutomatica from '../components/ajustes/ExtraccionAutomatica.jsx';
+import CopiasSeguridad from '../components/ajustes/CopiasSeguridad.jsx';
+import AccesoTelefono from '../components/ajustes/AccesoTelefono.jsx';
+import DatosDemostracion from '../components/ajustes/DatosDemostracion.jsx';
 import Users from './Users.jsx';
 
 // Opciones del selector de paleta, con una muestra de color antes del nombre
@@ -123,10 +123,10 @@ export default function Settings() {
 
       {seccion === 'sincronizacion' && (
         <>
-          {/* ── Extracción automática (components/ExtraccionAutomatica.jsx) ── */}
+          {/* ── Extracción automática (components/ajustes/ExtraccionAutomatica.jsx) ── */}
           <ExtraccionAutomatica onSincronizado={() => setVersionPortal((v) => v + 1)} />
 
-          {/* ── Credenciales del portal (components/CredencialesPortal.jsx, solo PC) ── */}
+          {/* ── Credenciales del portal (components/ajustes/CredencialesPortal.jsx, solo PC) ── */}
           {esPc && <CredencialesPortal version={versionPortal} />}
 
           {/* ── Sincronización: mostrar navegador (admin, solo PC) ── */}
@@ -148,7 +148,7 @@ export default function Settings() {
         </>
       )}
 
-      {/* ── Conectar desde el teléfono: Cloudflare o red local (components/AccesoTelefono.jsx, solo PC) ── */}
+      {/* ── Conectar desde el teléfono: Cloudflare o red local (components/ajustes/AccesoTelefono.jsx, solo PC) ── */}
       {seccion === 'red' && esPc && <AccesoTelefono />}
 
       {/* ── Apariencia ── */}
@@ -184,13 +184,13 @@ export default function Settings() {
         </section>
       )}
 
-      {/* ── Copias de seguridad (components/CopiasSeguridad.jsx) ── */}
+      {/* ── Copias de seguridad (components/ajustes/CopiasSeguridad.jsx) ── */}
       {seccion === 'respaldo' && <CopiasSeguridad />}
 
       {/* ── Usuarios (solo administrador; pages/Users.jsx sin su encabezado) ── */}
       {seccion === 'usuarios' && esAdmin && <Users embebido />}
 
-      {/* ── Datos de demostración (admin, solo PC; components/DatosDemostracion.jsx) ── */}
+      {/* ── Datos de demostración (admin, solo PC; components/ajustes/DatosDemostracion.jsx) ── */}
       {seccion === 'demo' && esAdmin && esPc && <DatosDemostracion />}
     </div>
   );

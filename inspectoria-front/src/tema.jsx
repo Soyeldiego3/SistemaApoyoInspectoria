@@ -61,7 +61,7 @@ export function aplicarTema({ modo, paleta, texto = POR_DEFECTO.texto }) {
   raiz.dataset.texto = texto;
   const fondo = getComputedStyle(raiz).getPropertyValue('--bg').trim();
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', fondo);
-  // Ícono de la pestaña (favicon) según el modo, igual que el logo de la barra (components/LogoApp.jsx)
+  // Ícono de la pestaña (favicon) según el modo, igual que el logo de la barra (components/ui/LogoApp.jsx)
   let favicon = document.querySelector('link[rel="icon"]');
   if (!favicon) {
     favicon = document.createElement('link');

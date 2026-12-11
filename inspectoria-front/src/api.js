@@ -422,7 +422,7 @@ export function getCartaCitacion(idCitacion) {
 }
 
 // Ficha del caso y acta de la reunión (services/documentos_caso.js del back): el contenido en bloques
-// → { contenido } para la vista previa (components/DocumentoCaso.jsx), y el mismo en PDF → { blob, nombre }
+// → { contenido } para la vista previa (components/casos/DocumentoCaso.jsx), y el mismo en PDF → { blob, nombre }
 export function getContenidoFichaCaso(idCaso) {
   return request(`/casos/${encodeURIComponent(idCaso)}/ficha/contenido`);
 }

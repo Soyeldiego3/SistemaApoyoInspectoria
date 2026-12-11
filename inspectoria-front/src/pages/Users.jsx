@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
-import Desplegable from '../components/Desplegable.jsx';
-import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
-import TablaGestion from '../components/TablaGestion.jsx';
+import Desplegable from '../components/ui/Desplegable.jsx';
+import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
+import TablaGestion from '../components/ui/TablaGestion.jsx';
 import { crearUsuario, editarUsuario, eliminarUsuario, getUsuarios } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useAvisos } from '../avisos.jsx';

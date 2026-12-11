@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CalendarPlus, ClipboardCheck, FileText, Plus, UserRound } from 'lucide-react';
-import CitacionSheet from '../components/CitacionSheet.jsx';
-import CitarApoderado from '../components/CitarApoderado.jsx';
-import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
-import { EmptyState } from '../components/Skeleton.jsx';
-import Subsecciones from '../components/Subsecciones.jsx';
-import TablaGestion from '../components/TablaGestion.jsx';
-import VistaCarta from '../components/CartaCitacion.jsx';
+import CitacionSheet from '../components/casos/CitacionSheet.jsx';
+import CitarApoderado from '../components/casos/CitarApoderado.jsx';
+import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
+import { EmptyState } from '../components/ui/Skeleton.jsx';
+import Subsecciones from '../components/ui/Subsecciones.jsx';
+import TablaGestion from '../components/ui/TablaGestion.jsx';
+import VistaCarta from '../components/casos/CartaCitacion.jsx';
 import { getAgendaCasos, getCasos } from '../api.js';
 import { useAvisos } from '../avisos.jsx';
 import {
@@ -264,7 +264,7 @@ export default function Cases() {
         </>
       )}
 
-      {/* Panel "Nuevo caso" con el aviso y la carta (components/CitarApoderado.jsx) */}
+      {/* Panel "Nuevo caso" con el aviso y la carta (components/casos/CitarApoderado.jsx) */}
       <CitarApoderado solicitud={nuevoCaso ? {} : null} onCerrar={() => setNuevoCaso(false)} onCreado={recargar} />
       <CitacionSheet abierto={Boolean(panel)} onCerrar={() => setPanel(null)} modo={panel?.modo}
         idCaso={panel?.caso?.id_caso} citacion={panel?.citacion}

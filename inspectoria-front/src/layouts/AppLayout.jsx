@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Link, Outlet, useNavigate } from 'react-router-dom';
 import { LogOut, Settings } from 'lucide-react';
-import BarraSincronizacion from '../components/BarraSincronizacion.jsx';
-import LogoApp from '../components/LogoApp.jsx';
-import BottomNav from '../components/BottomNav.jsx';
-import BusquedaRapida from '../components/BusquedaRapida.jsx';
-import MenuAcciones from '../components/MenuAcciones.jsx';
+import BarraSincronizacion from './BarraSincronizacion.jsx';
+import LogoApp from '../components/ui/LogoApp.jsx';
+import BottomNav from './BottomNav.jsx';
+import BusquedaRapida from './BusquedaRapida.jsx';
+import MenuAcciones from '../components/ui/MenuAcciones.jsx';
 import { useAuth } from '../auth.jsx';
 
 const ROLES = { admin: 'Administrador', inspector: 'Inspector' };

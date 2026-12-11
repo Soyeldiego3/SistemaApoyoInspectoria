@@ -6,6 +6,7 @@
   --nav-activo: var(--accent-2);
   --ok: #30d19b; --warn: #ffb020; --bad: #ff5a5f;
   --ok-soft: rgba(48,209,155,.12); --bad-soft: rgba(255,90,95,.12); --warn-soft: rgba(255,176,32,.12);
+  --on-bad: #fff; --on-warn: #1c1c1e; /* texto sobre --bad / --warn sólidos */
   --hover: rgba(255,255,255,.06); --skeleton-hi: #3d3d42; --shadow: rgba(0,0,0,.45);
   --r: 16px;
   /* Sistema de diseño: borde sutil de tarjetas y filas, elevación, etiquetas en MAYÚSCULAS y radio pequeño */
@@ -19,6 +20,7 @@
   --text: #1c1c1e; --muted: #6b6b72; --accent: #007aff; --accent-soft: #dbeaff;
   --ok: #1f9e6e; --warn: #b26a00; --bad: #d92d3a;
   --ok-soft: rgba(31,158,110,.12); --bad-soft: rgba(217,45,58,.1); --warn-soft: rgba(178,106,0,.1);
+  --on-warn: #fff;
   --hover: rgba(0,0,0,.05); --skeleton-hi: #f7f7f9; --shadow: rgba(0,0,0,.15);
   --borde: #e6e8e7; --sombra-tarjeta: 0 1px 2px rgba(0,0,0,.04); --etiqueta: #6b706d;
   color-scheme: light;
@@ -180,7 +182,7 @@ a { color: inherit; text-decoration: none; }
 .seg { position: relative; display: flex; background: var(--card); border: 1px solid var(--borde); border-radius: var(--r-sm); padding: 3px; gap: 3px; }
 .seg button { position: relative; z-index: 1; flex: 1; border: 0; background: none; padding: 9px 6px; border-radius: 8px; font-size: .85rem; color: var(--muted); cursor: pointer; }
 .seg button.on { background: var(--card-2); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--borde); }
-/* Píldora deslizante (components/Segmented.jsx): cuando existe, dibuja ella el fondo de la opción elegida */
+/* Píldora deslizante (components/ui/Segmented.jsx): cuando existe, dibuja ella el fondo de la opción elegida */
 .seg-indicador { position: absolute; top: 0; left: 0; border-radius: 8px; background: var(--card-2); box-shadow: inset 0 0 0 1px var(--borde); pointer-events: none; }
 .seg:has(> .seg-indicador) button.on { background: none; box-shadow: none; }
 @media (prefers-reduced-motion: no-preference) {
@@ -535,13 +537,15 @@ a { color: inherit; text-decoration: none; }
 /* "Otro mes…": el selector de mes ocupa toda la fila */
 .audit-custom-dates.un-campo { grid-template-columns: 1fr; }
 
-/* Calendario de inasistencias (Gráficos): lunes a domingo, una fila por semana */
+/* Calendario base (components/calendario/Calendario.jsx): lunes a domingo, una fila por semana.
+   Lo usan Gráficos (tal cual) y la ficha del alumno (con sus ajustes en .calendario-alumno) */
 .calendario { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .calendario-cab { font-size: .75rem; color: var(--muted); text-align: center; }
 .calendario-dia { position: relative; overflow: hidden; border-radius: 4px; background: var(--card-2);
   min-height: 48px; padding: 6px 8px; display: grid; align-content: space-between; }
 .calendario-dia .intensidad { position: absolute; inset: 0; background: var(--graf-3); }
-.calendario-dia > span, .calendario-dia > b { position: relative; }
+.calendario-dia > span, .calendario-dia > b, .calendario-dia > small { position: relative; z-index: 1; } /* encima de .intensidad */
+.calendario-dia.oscuro > span, .calendario-dia.oscuro > b { color: var(--on-accent); }
 .calendario-dia > span { font-size: .75rem; color: var(--text); opacity: .75; }
 .calendario-dia.sin-registro { background: var(--card-2); opacity: .6; border: 1px dashed var(--muted); }
 .calendario-dia.finde { background: transparent; border: 1px solid var(--line); }
@@ -550,8 +554,11 @@ a { color: inherit; text-decoration: none; }
 .calendario-feriado { position: relative; font-size: .6rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase;
   color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calendario-unidad { font-size: .65rem; font-weight: 400; opacity: .75; }
-/* Día actual: borde con el color principal (outline se dibuja encima de la capa de color) */
-.calendario-dia.hoy { outline: 2px solid var(--accent); outline-offset: -2px; opacity: 1; }
+/* Día actual: borde con el color principal. Va en ::after para quedar encima de la capa .intensidad
+   (un outline interior queda tapado por ella) */
+.calendario-dia.hoy { opacity: 1; }
+.calendario-dia.hoy::after { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; }
 .calendario-dia.hoy > span { font-weight: 700; opacity: 1; }
 /* Días del calendario con inasistencias: se pueden abrir para ver los alumnos */
 button.calendario-dia { border: 0; color: inherit; text-align: left; cursor: pointer; }
@@ -563,6 +570,11 @@ button.calendario-dia:hover { outline: 2px solid var(--text); outline-offset: -2
 .sheet.modal { max-width: 480px; height: auto; min-height: 0; max-height: 85dvh; overflow-y: auto;
   border-radius: 20px; padding: 20px; }
 .calendario-dia.vacio { visibility: hidden; }
+/* Días del mes anterior o siguiente (ficha): solo el número, tenue */
+.calendario-dia.fuera { background: transparent; }
+.calendario-dia.fuera > span { opacity: .35; }
+/* Se puede arrastrar para elegir: sin selección de texto ni menú de mantener presionado */
+.calendario.arrastrable { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .calendario-leyenda { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 10px; font-size: .75rem; color: var(--muted); }
 .calendario-leyenda i { width: 14px; height: 14px; border-radius: 3px; background: var(--graf-3); }
 
@@ -646,30 +658,56 @@ button.calendario-dia:hover { outline: 2px solid var(--text); outline-offset: -2
 .modo-vista button.on { background: var(--card-2); color: var(--text); }
 @media (hover: hover) { .modo-vista button:not(.on):hover { color: var(--text); background: var(--hover); } }
 
-/* Ficha del alumno: vista calendario (rojo = inasistencias, amarillo = atrasos) */
-.calendario-alumno { display: grid; gap: 14px; max-width: 860px; }
+/* Ficha del alumno: vista calendario (components/calendario/CalendarioAlumno.jsx).
+   6 semanas fijas y celdas cuadradas: mide siempre lo mismo, sea cual sea el mes.
+   Sin justificar = rojo (atrasos: amarillo) sólido; justificado = verde suave con ✓, como la vista lista. */
+.calendario-alumno { display: grid; gap: 14px; max-width: 600px; }
 .calendario-alumno-titulo { display: grid; justify-items: center; gap: 2px; text-align: center; }
-.calendario-alumno .calendario-dia { min-height: 58px; border-radius: 8px; font: inherit; }
+.calendario-alumno .calendario { gap: 6px; container-type: inline-size; }
+.calendario-alumno .calendario-dia { aspect-ratio: 1; min-height: 0; min-width: 0; padding: 6px 7px; border-radius: 10px;
+  font: inherit; justify-items: start; transition: background-color .12s ease, opacity .12s ease, outline-color .12s ease; }
 .calendario-alumno .calendario-dia.presente > span { opacity: .9; }
-.calendario-estado { position: relative; font-size: .72rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.calendario-estado-sub { position: relative; font-size: .62rem; opacity: .8; }
-.calendario-dia.inasistencia.pendiente { background: var(--bad); color: #fff; }
-.calendario-dia.inasistencia.justificada { background: var(--bad-soft); color: var(--bad); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 45%, transparent); }
-.calendario-dia.atraso.pendiente { background: var(--warn); color: #1c1c1e; }
-:root[data-modo="claro"] .calendario-dia.atraso.pendiente { color: #fff; }
-.calendario-dia.atraso.justificada { background: var(--warn-soft); color: var(--warn); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent); }
+.calendario-alumno .calendario-dia.sin-registro { background: transparent; opacity: 1;
+  border: 1px dashed color-mix(in srgb, var(--muted) 50%, transparent); }
+.calendario-alumno .calendario-dia.sin-registro > b { display: none; }
+.calendario-alumno .calendario-dia.finde { border-color: transparent; }
+/* Días que todavía no ocurren: solo el número (no son "sin registro") */
+.calendario-alumno .calendario-dia.sin-registro.futuro { border-color: transparent; }
+.calendario-alumno .calendario-dia.futuro > span { opacity: .5; }
+/* Hoy: anillo con el color del tema alrededor del número (en vez del borde de la celda) */
+.calendario-alumno .calendario-dia.hoy::after { display: none; }
+.calendario-alumno .calendario-dia.hoy > .calendario-num { display: grid; place-items: center; width: 1.7em; height: 1.7em;
+  margin: -.3em 0 0 -.4em; border-radius: 50%; box-shadow: 0 0 0 2px var(--accent); }
+.calendario-estado { position: relative; display: inline-flex; align-items: center; gap: 3px; max-width: 100%;
+  font-size: .72rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.calendario-estado-sub { position: relative; display: inline-flex; align-items: center; gap: 3px; font-size: .62rem; opacity: .85; }
+.calendario-dia.inasistencia.pendiente { background: var(--bad); color: var(--on-bad); }
+.calendario-dia.atraso.pendiente { background: var(--warn); color: var(--on-warn); }
+.calendario-dia.inasistencia.justificada, .calendario-dia.atraso.justificada {
+  background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
 .calendario-dia.inasistencia > span, .calendario-dia.atraso > span { color: inherit; opacity: .9; font-weight: 600; }
 .calendario-dia.sel { outline: 3px solid var(--accent); outline-offset: 1px; }
 button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 1px; }
-.calendario-check { position: absolute; top: 5px; right: 5px; width: 18px; height: 18px; border-radius: 6px;
+/* Arrastre para quitar: los días que saldrán de la selección se atenúan */
+.calendario-dia.quitando { opacity: .5; }
+.calendario-check { position: absolute; z-index: 2; top: 5px; right: 5px; width: 18px; height: 18px; border-radius: 6px;
   background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
+/* Celdas chicas (teléfono): solo color, número y ✓; el texto completo queda en el title y la leyenda */
+@container (max-width: 420px) {
+  .calendario-alumno .calendario-dia { padding: 4px 5px; border-radius: 8px; }
+  .calendario-alumno .calendario-estado-texto, .calendario-alumno .calendario-feriado { display: none; }
+  .calendario-alumno .calendario-check { top: 3px; right: 3px; width: 14px; height: 14px; border-radius: 4px; }
+  .calendario-alumno .calendario-check svg { width: 10px; height: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .calendario-alumno .calendario-dia { transition: none; } }
+.calendario-alumno-pie { display: grid; gap: 8px; }
+.calendario-alumno-ayuda { margin: 0; font-size: .75rem; }
 .calendario-alumno-leyenda { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .75rem; color: var(--muted); }
 .calendario-alumno-leyenda span { display: inline-flex; align-items: center; gap: 6px; }
 .calendario-alumno-leyenda i { width: 14px; height: 14px; border-radius: 4px; background: var(--card-2); }
 .calendario-alumno-leyenda i.inasistencia.pendiente { background: var(--bad); }
-.calendario-alumno-leyenda i.inasistencia.justificada { background: var(--bad-soft); box-shadow: inset 0 0 0 1px var(--bad); }
 .calendario-alumno-leyenda i.atraso.pendiente { background: var(--warn); }
-.calendario-alumno-leyenda i.atraso.justificada { background: var(--warn-soft); box-shadow: inset 0 0 0 1px var(--warn); }
+.calendario-alumno-leyenda i.justificada { background: color-mix(in srgb, var(--ok) 16%, transparent); box-shadow: inset 0 0 0 1px var(--ok); }
 .calendario-alumno-leyenda i.sin-registro { background: transparent; border: 1px dashed var(--muted); }
 
 /* ---------- Login (clases propias: no tocan .card/.btn/.input que usan otras páginas) ---------- */
@@ -1337,7 +1375,7 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 }
 @keyframes orden-entrar { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
 
-/* ── Datos de demostración (Ajustes, components/DatosDemostracion.jsx) ── */
+/* ── Datos de demostración (Ajustes, components/ajustes/DatosDemostracion.jsx) ── */
 .demo-datos-opciones { display: grid; gap: 10px; margin-top: 14px; }
 .demo-datos-opciones .row { flex-wrap: wrap; row-gap: 6px; }
 .row.demo-datos-check { justify-content: flex-start; gap: 8px; flex-wrap: nowrap; align-items: flex-start; cursor: pointer; }

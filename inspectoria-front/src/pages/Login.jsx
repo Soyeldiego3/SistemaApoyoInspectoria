@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { User, Lock, Eye, EyeOff, Check } from 'lucide-react';
-import LogoApp from '../components/LogoApp.jsx';
+import LogoApp from '../components/ui/LogoApp.jsx';
 import { getToken, getSetupEstado, crearAdministrador } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { esPc } from '../portal.js';

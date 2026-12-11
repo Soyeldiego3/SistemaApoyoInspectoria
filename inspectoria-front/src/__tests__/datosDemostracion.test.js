@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-// Textos de la tarjeta "Datos de demostración" (components/DatosDemostracion.jsx). El componente
+// Textos de la tarjeta "Datos de demostración" (components/ajustes/DatosDemostracion.jsx). El componente
 // importa api.js, que usa window: por eso este archivo corre con jsdom.
 import { describe, expect, it } from 'vitest';
-import { lineasCompletar, lineasDeshacer, opcionesMeses } from '../components/DatosDemostracion.jsx';
+import { lineasCompletar, lineasDeshacer, opcionesMeses } from '../components/ajustes/DatosDemostracion.jsx';
 
 describe('opcionesMeses', () => {
   it('en diciembre ofrece de 1 a 9 meses (con 10 el corte sería marzo y no habría nada que completar)', () => {

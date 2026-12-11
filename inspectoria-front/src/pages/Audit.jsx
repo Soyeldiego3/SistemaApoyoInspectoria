@@ -5,16 +5,16 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   CalendarPlus, ChevronDown, ChevronRight, Download, LayoutList, RefreshCw, Search,
 } from 'lucide-react';
-import BotonOrden from '../components/BotonOrden.jsx';
-import CitarApoderado from '../components/CitarApoderado.jsx';
-import Contador from '../components/Contador.jsx';
-import Desplegable from '../components/Desplegable.jsx';
-import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
-import MenuAcciones from '../components/MenuAcciones.jsx';
-import Paginacion from '../components/Paginacion.jsx';
-import PorClase from '../components/PorClase.jsx';
-import Subsecciones from '../components/Subsecciones.jsx';
-import { EmptyState } from '../components/Skeleton.jsx';
+import BotonOrden from '../components/ui/BotonOrden.jsx';
+import CitarApoderado from '../components/casos/CitarApoderado.jsx';
+import Contador from '../components/ui/Contador.jsx';
+import Desplegable from '../components/ui/Desplegable.jsx';
+import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
+import MenuAcciones from '../components/ui/MenuAcciones.jsx';
+import Paginacion from '../components/ui/Paginacion.jsx';
+import PorClase from '../components/auditoria/PorClase.jsx';
+import Subsecciones from '../components/ui/Subsecciones.jsx';
+import { EmptyState } from '../components/ui/Skeleton.jsx';
 import {
   descargarRespaldo,
   gestionarAlerta,
@@ -40,7 +40,7 @@ const TABS = [
   { id: 'alertas', label: 'Alertas' },
   { id: 'prioridad', label: 'A quién citar' },
   { id: 'cursos', label: 'Comparar cursos' },
-  // Asistencia por bloque horario de un día (components/PorClase.jsx)
+  // Asistencia por bloque horario de un día (components/auditoria/PorClase.jsx)
   { id: 'clase', label: 'Por clase' },
 ];
 
@@ -766,7 +766,7 @@ export default function Audit() {
   const respaldo = useRespaldarNotas();
   // Último día con datos cuando hoy no tiene registros (se ofrece verlo con un botón)
   const [ultimoDia, setUltimoDia] = useState(null);
-  // "Abrir caso y citar" desde una alerta (components/CitarApoderado.jsx)
+  // "Abrir caso y citar" desde una alerta (components/casos/CitarApoderado.jsx)
   const [solicitudCita, setSolicitudCita] = useState(null);
   const abrirCasoDesdeAlerta = (alerta) => setSolicitudCita({
     alumno: { rut: alerta.rut, nombres: alerta.nombres, apellidos: alerta.apellidos, curso: alerta.curso },
@@ -883,7 +883,7 @@ export default function Audit() {
 
   useEffect(() => {
     // Sin fechas todavía (esperando el estado de los datos en la primera entrada).
-    // "Por clase" carga lo suyo en components/PorClase.jsx
+    // "Por clase" carga lo suyo en components/auditoria/PorClase.jsx
     if ((!desde && !hasta) || tab === 'clase') return undefined;
     const temporizador = setTimeout(() => {
       consultaAbortRef.current?.abort();
@@ -1042,7 +1042,7 @@ export default function Audit() {
   return (
     <>
       {/* Encabezado con el menú ⋮ y las subsecciones. "Sincronizar" y la última sincronización
-          están en la sub-barra de toda la app (components/BarraSincronizacion.jsx). */}
+          están en la sub-barra de toda la app (layouts/BarraSincronizacion.jsx). */}
       <EncabezadoPagina titulo="Auditoría"
         acciones={(
           <MenuAcciones etiqueta="Más acciones de Auditoría" opciones={[
