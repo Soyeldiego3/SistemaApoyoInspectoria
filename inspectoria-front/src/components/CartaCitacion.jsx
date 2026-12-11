@@ -7,7 +7,9 @@ import MenuAcciones from './MenuAcciones.jsx';
 import VistaPreviaArchivo from './VistaPreviaArchivo.jsx';
 import { getCartaCitacion } from '../api.js';
 import { useAvisos } from '../avisos.jsx';
-import { enlaceGmail, enlaceMailto, textoCarta } from '../casos.js';
+import {
+  enlaceGmail, enlaceGmailAndroid, enlaceGmailIos, enlaceMailto, telefono, textoCarta,
+} from '../casos.js';
 import { descargar } from '../descargas.js';
 
 // Párrafo hecho de tramos { texto, negrita }
@@ -42,6 +44,22 @@ export function CartaCitacion({ contenido: c }) {
       <footer>{c.pie}</footer>
     </div>
   );
+}
+
+// Abre una app desde la página (iPhone). Si a los `ms` la página sigue visible, la app no se abrió
+// (no está instalada) y se usa `respaldo`. Si se abrió, la página pasa a segundo plano y no se usa.
+function abrirAppConRespaldo(url, respaldo, ms = 1500) {
+  let salio = false;
+  const alOcultar = () => { if (document.visibilityState === 'hidden') salio = true; };
+  const alSalir = () => { salio = true; };
+  document.addEventListener('visibilitychange', alOcultar);
+  window.addEventListener('pagehide', alSalir);
+  window.location.href = url;
+  setTimeout(() => {
+    document.removeEventListener('visibilitychange', alOcultar);
+    window.removeEventListener('pagehide', alSalir);
+    if (!salio && document.visibilityState === 'visible') window.location.href = respaldo;
+  }, ms);
 }
 
 // Copia la carta al portapapeles: con formato (negritas) si se puede; si no, solo el texto.
@@ -88,11 +106,24 @@ export default function VistaCarta({ carta }) {
       : { tipo: 'error', texto: 'No se pudo copiar. Selecciona el texto de la carta y cópialo a mano.' });
   };
 
-  // El destinatario lo escribe el inspector: no se guardan datos del apoderado (Ley 19.628)
+  // El destinatario lo escribe el inspector: no se guardan datos del apoderado (Ley 19.628).
+  // Gmail: en el PC, Gmail web; en el teléfono, la app de Gmail (en el navegador muchas veces no
+  // hay sesión). La cuenta de envío se elige en "De" dentro de Gmail (mailto no puede indicarla).
   const enviarCorreo = (destino) => {
     const { texto } = textoCarta(c);
-    if (destino === 'gmail') window.open(enlaceGmail(c.asunto, texto), '_blank', 'noopener');
-    else window.location.href = enlaceMailto(c.asunto, texto);
+    if (destino !== 'gmail') {
+      window.location.href = enlaceMailto(c.asunto, texto);
+      return;
+    }
+    const sistema = telefono();
+    if (!sistema) {
+      window.open(enlaceGmail(c.asunto, texto), '_blank', 'noopener');
+      return;
+    }
+    avisar({ tipo: 'info', duracion: 8000, texto: 'Se abrirá Gmail. Antes de enviar, revisa la cuenta en «De».' });
+    // Sin window.open: abrir una app desde una pestaña nueva deja esa pestaña vacía
+    if (sistema === 'android') window.location.href = enlaceGmailAndroid(c.asunto, texto);
+    else abrirAppConRespaldo(enlaceGmailIos(c.asunto, texto), enlaceMailto(c.asunto, texto));
   };
 
   const descargarPdf = async () => {

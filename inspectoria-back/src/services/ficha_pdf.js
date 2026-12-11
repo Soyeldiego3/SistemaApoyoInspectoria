@@ -196,7 +196,8 @@ function generarFichaPdf({ alumno, resumen, inasistencias = [], atrasos = [], bi
 
 const nombreFichaPdf = (alumno) => `Ficha ${alumno.apellidos} ${alumno.nombres}.pdf`;
 
-// tabla, titulo y MARGEN también los usa el informe mensual (services/informe_mensual.js)
+// tabla, titulo y MARGEN también los usa el informe mensual (services/informe_mensual.js);
+// titulo, MARGEN y formatearRut, la ficha del caso y el acta (services/documentos_caso.js)
 module.exports = {
-  generarFichaPdf, nombreFichaPdf, tabla, titulo, MARGEN,
+  generarFichaPdf, nombreFichaPdf, tabla, titulo, MARGEN, formatearRut,
 };

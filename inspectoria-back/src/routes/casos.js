@@ -4,6 +4,9 @@ const express = require('express');
 const { abrirDb } = require('../services/asistencia');
 const casos = require('../services/casos');
 const { contenidoCarta, generarCarta, nombreCarta } = require('../services/carta_citacion');
+const {
+  asistenciaDelAnio, contenidoActa, contenidoFichaCaso, generarDocumentoPdf,
+} = require('../services/documentos_caso');
 const auditoriaSistema = require('../services/auditoria_sistema');
 
 const router = express.Router();
@@ -32,6 +35,26 @@ function registrar(evento, req, detalle) {
 // Id numérico de la URL, o null si no es válido
 const idDe = (valor) => (/^\d{1,9}$/.test(String(valor)) ? Number(valor) : null);
 const idInvalido = (res) => res.status(400).json({ error: 'Identificador no válido.' });
+
+function enviarPdf(res, buffer, nombre) {
+  const ascii = nombre.normalize('NFD').replace(/[^\x20-\x7E]/g, '').replace(/"/g, '');
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(nombre)}`,
+    'Access-Control-Expose-Headers': 'Content-Disposition',
+  });
+  res.send(buffer);
+}
+
+// Ficha del caso y acta de la reunión (services/documentos_caso.js): contenido armado una vez
+const contenidoDeFicha = (db, id) => {
+  const caso = casos.obtenerCaso(db, id);
+  return contenidoFichaCaso({ caso, asistencia: asistenciaDelAnio(db, caso.rut) });
+};
+const contenidoDeActa = (db, id, req) => {
+  const datos = casos.datosCarta(db, id);
+  return contenidoActa({ ...datos, asistencia: asistenciaDelAnio(db, datos.caso.rut), usuario: req.usuario?.nombre || null });
+};
 
 router.get('/', (req, res) => {
   try {
@@ -93,6 +116,28 @@ router.get('/citaciones/:id/carta', async (req, res) => {
   }
 });
 
+// Acta de la reunión de una citación (agendada: para llenar a mano; realizada: con lo guardado)
+router.get('/citaciones/:id/acta/contenido', (req, res) => {
+  const id = idDe(req.params.id);
+  if (!id) return idInvalido(res);
+  try {
+    res.json({ contenido: contenidoDeActa(obtenerDbWritable(), id, req) });
+  } catch (error) {
+    responderError(res, error, 'No se pudo preparar el acta');
+  }
+});
+
+router.get('/citaciones/:id/acta.pdf', async (req, res) => {
+  const id = idDe(req.params.id);
+  if (!id) return idInvalido(res);
+  try {
+    const contenido = contenidoDeActa(obtenerDbWritable(), id, req);
+    enviarPdf(res, await generarDocumentoPdf(contenido), contenido.nombreArchivo);
+  } catch (error) {
+    responderError(res, error, 'No se pudo generar el acta');
+  }
+});
+
 router.put('/citaciones/:id', (req, res) => {
   const id = idDe(req.params.id);
   if (!id) return idInvalido(res);
@@ -112,6 +157,28 @@ router.get('/:id', (req, res) => {
     res.json({ caso: casos.obtenerCaso(obtenerDbWritable(), id) });
   } catch (error) {
     responderError(res, error, 'No se pudo cargar el caso');
+  }
+});
+
+// Ficha del caso para archivar (datos, asistencia del año, citaciones y cierre)
+router.get('/:id/ficha/contenido', (req, res) => {
+  const id = idDe(req.params.id);
+  if (!id) return idInvalido(res);
+  try {
+    res.json({ contenido: contenidoDeFicha(obtenerDbWritable(), id) });
+  } catch (error) {
+    responderError(res, error, 'No se pudo preparar la ficha del caso');
+  }
+});
+
+router.get('/:id/ficha.pdf', async (req, res) => {
+  const id = idDe(req.params.id);
+  if (!id) return idInvalido(res);
+  try {
+    const contenido = contenidoDeFicha(obtenerDbWritable(), id);
+    enviarPdf(res, await generarDocumentoPdf(contenido), contenido.nombreArchivo);
+  } catch (error) {
+    responderError(res, error, 'No se pudo generar la ficha del caso');
   }
 });
 

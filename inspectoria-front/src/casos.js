@@ -1,7 +1,9 @@
 // Casos y citaciones (Fase 4): textos y utilidades compartidas entre Casos, el detalle del caso
 // y los paneles. Los datos vienen de /api/casos (inspectoria-back/src/routes/casos.js).
 import { useEffect, useRef, useState } from 'react';
-import { getAgendaCasos, getContenidoCarta } from './api.js';
+import {
+  getAgendaCasos, getContenidoActa, getContenidoCarta, getContenidoFichaCaso,
+} from './api.js';
 import { diaSemana, fechaCorta, fechaLocal } from './fechas.js';
 
 export const MOTIVOS = [
@@ -168,6 +170,35 @@ export function useVistaCarta() {
   return { ...vista, abrir, cerrar };
 }
 
+// Vista previa de la ficha del caso o del acta de una reunión: abrir('ficha', idCaso) o
+// abrir('acta', idCitacion). Se usa con <VistaDocumentoCaso> (components/DocumentoCaso.jsx).
+// Igual que la carta: el contenido lo arma el back y se descartan las respuestas viejas.
+const SIN_DOCUMENTO = {
+  abierta: false, cargando: false, contenido: null, tipo: null, id: null, error: '',
+};
+export function useVistaDocumento() {
+  const [vista, setVista] = useState(SIN_DOCUMENTO);
+  const pedido = useRef(0);
+  const abrir = async (tipo, id) => {
+    pedido.current += 1;
+    const actual = pedido.current;
+    setVista({ ...SIN_DOCUMENTO, abierta: true, cargando: true, tipo, id });
+    try {
+      const { contenido } = await (tipo === 'acta' ? getContenidoActa(id) : getContenidoFichaCaso(id));
+      if (actual === pedido.current) setVista({ ...SIN_DOCUMENTO, abierta: true, contenido, tipo, id });
+    } catch (e) {
+      if (actual === pedido.current) {
+        setVista({ ...SIN_DOCUMENTO, abierta: true, tipo, id, error: e.message || 'No se pudo preparar el documento.' });
+      }
+    }
+  };
+  const cerrar = () => {
+    pedido.current += 1;
+    setVista(SIN_DOCUMENTO);
+  };
+  return { ...vista, abrir, cerrar };
+}
+
 const escaparHtml = (texto) => String(texto).replace(/[&<>"]/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;',
 }[c]));
@@ -194,6 +225,27 @@ export const enlaceGmail = (asunto, texto) => (
   `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto)}`
 );
 // La app de correo del equipo o del teléfono (mailto usa saltos de línea \r\n)
-export const enlaceMailto = (asunto, texto) => (
-  `mailto:?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto.replace(/\n/g, '\r\n'))}`
+const parametrosMailto = (asunto, texto) => (
+  `subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto.replace(/\n/g, '\r\n'))}`
 );
+export const enlaceMailto = (asunto, texto) => `mailto:?${parametrosMailto(asunto, texto)}`;
+
+// En el teléfono, "Gmail" abre la app de Gmail (en el navegador muchas veces no hay sesión de Gmail).
+// Ninguno de estos enlaces está documentado oficialmente por Google: si dejan de funcionar, queda
+// "Otra app de correo" o "Copiar". 'android' | 'ios' | null (PC y app de escritorio).
+export function telefono() {
+  if (typeof navigator === 'undefined') return null;
+  const ua = navigator.userAgent || '';
+  if (/Android/i.test(ua)) return 'android';
+  // El iPad con iPadOS se presenta como Mac: se reconoce por la pantalla táctil
+  if (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';
+  return null;
+}
+// Android (Chrome, Samsung Internet): enlace "intent" que entrega el mailto solo a la app de Gmail
+// (com.google.android.gm). Si no está instalada, el navegador abre Gmail web (solo acepta http/https).
+export const enlaceGmailAndroid = (asunto, texto) => (
+  `intent:?${parametrosMailto(asunto, texto)}#Intent;scheme=mailto;package=com.google.android.gm;`
+  + `S.browser_fallback_url=${encodeURIComponent(enlaceGmail(asunto, texto))};end`
+);
+// iPhone: esquema de la app de Gmail (si no está instalada, CartaCitacion.jsx abre el mailto)
+export const enlaceGmailIos = (asunto, texto) => `googlegmail:///co?${parametrosMailto(asunto, texto)}`;

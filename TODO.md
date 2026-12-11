@@ -5,8 +5,6 @@
 
 -arreglar asistencia por alumno (no se registra bien la asistencia)
 
-
-
 - abrir Gmail desde telefono al seleccionar opcion "Gmail" en carta de citacion
 
 - al generar informe mensual, ser capaz de cambiar entre  cursos

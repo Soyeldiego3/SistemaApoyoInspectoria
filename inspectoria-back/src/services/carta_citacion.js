@@ -180,4 +180,7 @@ function nombreCarta({ caso, citacion }) {
   return `Citación ${caso.apellidos} ${caso.nombres} ${fechaCorta(citacion.fecha)}.pdf`;
 }
 
-module.exports = { contenidoCarta, generarCarta, nombreCarta };
+// textoFaltas y fechaLarga también los usan la ficha del caso y el acta (services/documentos_caso.js)
+module.exports = {
+  contenidoCarta, generarCarta, nombreCarta, textoFaltas, fechaLarga,
+};

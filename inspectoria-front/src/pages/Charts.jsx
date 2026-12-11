@@ -143,25 +143,28 @@ export default function Charts() {
     return () => { activo = false; };
   }, [curso, rango.desde, rango.hasta]);
 
-  // Informe mensual para la dirección, del mes que se ve y del curso del filtro. La vista previa es
-  // la hoja en HTML (InformeMensual.jsx, como la ficha del alumno), con "PDF" e "Imprimir".
-  // Si se cierra antes de que lleguen los datos, esa respuesta se descarta.
+  // Informe mensual para la dirección, del mes que se ve. La vista previa es la hoja en HTML
+  // (InformeMensual.jsx, como la ficha del alumno), con "PDF" e "Imprimir". Parte con el curso del
+  // filtro y en la vista previa se puede cambiar de curso (sin tocar el filtro de la página).
+  // Si se cierra o se pide otro curso antes de que lleguen los datos, esa respuesta se descarta.
   const avisar = useAvisos();
-  const [informe, setInforme] = useState(null); // { mes, curso, subtitulo, nombre, datos?, error? }
+  const [informe, setInforme] = useState(null); // { mes, etiqueta, curso, subtitulo, nombre, datos?, error? }
   const [descargandoInforme, setDescargandoInforme] = useState(false);
   const pedidoInforme = useRef(0);
-  const abrirInforme = async () => {
+  // mes y etiqueta: los del mes con que se abrió la vista previa (no cambian al cambiar de curso)
+  const cargarInforme = async (cursoInforme, mes = rango.desde.slice(0, 7), etiqueta = rango.etiqueta) => {
     pedidoInforme.current += 1;
     const actual = pedidoInforme.current;
     const base = {
-      mes: rango.desde.slice(0, 7),
-      curso,
-      subtitulo: `${rango.etiqueta} · ${curso || 'Todos los cursos'}`,
-      nombre: `Informe mensual ${rango.etiqueta}${curso ? ` ${curso}` : ''}.pdf`,
+      mes,
+      etiqueta,
+      curso: cursoInforme,
+      subtitulo: `${etiqueta} · ${cursoInforme || 'Todos los cursos'}`,
+      nombre: `Informe mensual ${etiqueta}${cursoInforme ? ` ${cursoInforme}` : ''}.pdf`,
     };
     setInforme(base);
     try {
-      const datos = await getDatosInformeMensual({ mes: base.mes, curso });
+      const datos = await getDatosInformeMensual({ mes, curso: cursoInforme });
       if (actual === pedidoInforme.current) setInforme({ ...base, datos });
     } catch (e) {
       if (actual === pedidoInforme.current) {
@@ -169,6 +172,8 @@ export default function Charts() {
       }
     }
   };
+  const abrirInforme = () => cargarInforme(curso);
+  const cambiarCursoInforme = (nuevo) => cargarInforme(nuevo, informe.mes, informe.etiqueta);
   const cerrarInforme = useCallback(() => { pedidoInforme.current += 1; setInforme(null); }, []);
   const descargarInforme = async () => {
     setDescargandoInforme(true);
@@ -383,6 +388,10 @@ export default function Charts() {
         error={informe?.error} onCerrar={cerrarInforme}
         acciones={(
           <>
+            {/* Curso del informe (a la izquierda del pie); no cambia el filtro de la página */}
+            <Desplegable className="vista-previa-curso" valor={informe?.curso ?? ''} onChange={cambiarCursoInforme}
+              disabled={!cursos.length} etiqueta="Curso del informe"
+              opciones={[{ valor: '', label: 'Todos los cursos' }, ...cursos.map((c) => ({ valor: c, label: c }))]} />
             <button type="button" className="btn ghost" onClick={descargarInforme} disabled={!informe?.datos || descargandoInforme}
               title="Descargar el informe en PDF">
               <FileDown size={16} aria-hidden="true" /> {descargandoInforme ? 'Descargando…' : 'PDF'}
