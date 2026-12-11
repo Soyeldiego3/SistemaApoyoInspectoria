@@ -106,49 +106,70 @@ const ponderado = (lista, rng) => {
 };
 
 /* ---------- Modelo ---------- */
+const CARGA_DEFECTO = 'normal';
 const CARGAS = {
-  normal:   { aus: 1.0, atr: 1.0 },   // ≈ 93 % de asistencia
+  normal:   { aus: 1.0, atr: 1.0 },   // ≈ 93 % de asistencia, ~5 atrasos por alumno al año
   alta:     { aus: 1.6, atr: 1.5 },   // ≈ 89 %
-  muy_alta: { aus: 2.2, atr: 2.0 }    // ≈ 85 %
+  muy_alta: { aus: 2.2, atr: 2.0 }    // ≈ 87 %
 };
-const MES_AUS = { 1: 1, 2: 1, 3: 0.8, 4: 0.95, 5: 1.05, 6: 1.35, 7: 1.35, 8: 1.3, 9: 0.95, 10: 0.9, 11: 1.0, 12: 1.15 };
+const MES_AUS = { 1: 1, 2: 1, 3: 0.8, 4: 0.95, 5: 1.05, 6: 1.22, 7: 1.25, 8: 1.2, 9: 0.95, 10: 0.9, 11: 1.0, 12: 1.1 };
 const DIA_AUS = [1, 1.2, 0.85, 0.85, 0.85, 1.3, 1];
-const LARGOS = [[1, 55], [2, 25], [3, 12], [4, 5], [5, 3]];       // largo de un episodio de ausencia (días lectivos)
-const LARGO_MEDIO = 1.76;
+// Largo de un episodio de ausencia (días lectivos). En conjunto queda cerca de 1:65 · 2:25 · 3:6 · 4:3 · 5:1,
+// pero las rachas de 3 o más se concentran en los perfiles crónico y crítico.
+const LARGOS = {
+  excelente: [[1, 78], [2, 22]],
+  regular:   [[1, 72], [2, 27], [3, 1]],
+  irregular: [[1, 70], [2, 28], [3, 2]],
+  'crónico': [[1, 55], [2, 30], [3, 10], [4, 4], [5, 1]],
+  'crítico': [[1, 50], [2, 30], [3, 12], [4, 5], [5, 3]]
+};
+const largoMedio = lista => lista.reduce((s, [l, p]) => s + l * p, 0) / lista.reduce((s, [, p]) => s + p, 0);
 const CONTINUA = [0.45, 0.44, 0.40, 0.375];                          // P(seguir ausente | lleva n días): empalme entre generaciones
 const TOPE_RACHA = 5;
-const AJUSTE = 1.15;                                                 // compensa los días de enfriamiento
+const AJUSTE = 1.1;                                                  // compensa los días de enfriamiento
+const TOPE_FACTOR = 2;                                               // puente × brote × día difícil no suman más que esto
 
 const invierno = f => { const m = Number(f.slice(5, 7)); return m >= 6 && m <= 8; };
 const diaDificil = f => azarDe(`dificil|${f}`) < (invierno(f) ? 0.12 : 0.04);
+// Brote de enfermedad en un curso: 3 o 4 días de una semana. Nunca dos semanas seguidas en el mismo curso,
+// para que en invierno no se acumulen.
+const hayBrote = (cursoId, lunes) => azarDe(`brote|${cursoId}|${lunes}`) < (invierno(lunes) ? 0.08 : 0.025);
 const brote = (cursoId, f) => {
-  const k = `${cursoId}|${sumarDias(f, 1 - weekday(f))}`;
-  if (azarDe(`brote|${k}`) >= (invierno(f) ? 0.15 : 0.03)) return false;
+  const lunes = sumarDias(f, 1 - weekday(f));
+  if (!hayBrote(cursoId, lunes) || hayBrote(cursoId, sumarDias(lunes, -7))) return false;
+  const k = `${cursoId}|${lunes}`;
   const ini = 1 + Math.floor(azarDe(`broteIni|${k}`) * 3);
   const largo = azarDe(`broteLargo|${k}`) < 0.5 ? 3 : 4;
   const w = weekday(f);
   return w >= ini && w < ini + largo;
 };
 
+// Perfiles: [nombre, proporción acumulada, propensión mínima a faltar, rango].
+const PERFILES = [
+  ['excelente', 0.15, 0.000, 0.015],
+  ['regular',   0.61, 0.020, 0.040],
+  ['irregular', 0.87, 0.060, 0.055],
+  ['crónico',   0.965, 0.150, 0.080],
+  ['crítico',   1.00, 0.240, 0.090]
+];
 function rasgos(rut, carga) {
   const r = mulberry32(hashStr(`rasgos|${rut}`));
-  const c = CARGAS[carga] || CARGAS.alta;
+  const c = CARGAS[carga] || CARGAS[CARGA_DEFECTO];
   const u = r();
-  let perfil, aus;
-  if (u < 0.70) { perfil = 'regular'; aus = 0.02 + r() * 0.04; }
-  else if (u < 0.90) { perfil = 'irregular'; aus = 0.07 + r() * 0.05; }
-  else if (u < 0.98) { perfil = 'crónico'; aus = 0.13 + r() * 0.07; }
-  else { perfil = 'crítico'; aus = 0.21 + r() * 0.08; }
+  const [perfil, , min, rango] = PERFILES.find(([, hasta]) => u < hasta);
+  const aus = min + r() * rango;
   const atrasador = r() < 0.15;
+  const largos = LARGOS[perfil];
   return {
-    perfil: atrasador && perfil === 'regular' ? 'atrasador' : perfil,
+    perfil: atrasador && (perfil === 'regular' || perfil === 'excelente') ? 'atrasador' : perfil,
     aus: aus * c.aus,
-    atr: (atrasador ? 0.10 + r() * 0.10 : 0.01 + r() * 0.03) * c.atr,
+    largos, largoMedio: largoMedio(largos),
+    atr: (atrasador ? 0.06 + r() * 0.07 : 0.004 + r() * 0.014) * c.atr,
     ret: 0.004 + r() * 0.012,
     rei: 0.002 + r() * 0.008,
     // Probabilidad diaria de faltar a un bloque estando presente; ~8 % de los alumnos lo hace seguido
     // (se arranca de clases). Va al final para no cambiar los demás rasgos.
-    fug: ({ regular: 0.003, irregular: 0.01, 'crónico': 0.02, 'crítico': 0.03 }[perfil] + (r() < 0.08 ? 0.03 + r() * 0.03 : 0)) * c.aus
+    fug: ({ excelente: 0.001, regular: 0.003, irregular: 0.01, 'crónico': 0.02, 'crítico': 0.03 }[perfil] + (r() < 0.08 ? 0.03 + r() * 0.03 : 0)) * c.aus
   };
 }
 
@@ -176,10 +197,10 @@ function simularAlumno({ al, dias, cal, rng, existentes, previo }) {
     if (racha > 0) { ausente = true; racha -= 1; if (cooldown > 0) cooldown -= 1; }
     else if (cooldown > 0) cooldown -= 1;
     else {
-      const p = t.aus / LARGO_MEDIO * AJUSTE * MES_AUS[Number(f.slice(5, 7))] * DIA_AUS[weekday(f)]
-        * (cal.puente(f) ? 1.6 : 1) * (brote(al.curso_id, f) ? 2.2 : 1) * (diaDificil(f) ? 1.2 : 1);
+      const extra = Math.min(TOPE_FACTOR, (cal.puente(f) ? 1.6 : 1) * (brote(al.curso_id, f) ? 1.7 : 1) * (diaDificil(f) ? 1.2 : 1));
+      const p = t.aus / t.largoMedio * AJUSTE * MES_AUS[Number(f.slice(5, 7))] * DIA_AUS[weekday(f)] * extra;
       if (rng() < Math.min(0.6, p)) {
-        let largo = ponderado(LARGOS, rng);
+        let largo = ponderado(t.largos, rng);
         const semestre = f.slice(5) < '07-15' ? 1 : 2;
         if (largo === TOPE_RACHA) { if (cinco.has(semestre)) largo = 4; else cinco.add(semestre); }
         largo = Math.min(largo, TOPE_RACHA - streak);
@@ -229,6 +250,16 @@ function simularAlumno({ al, dias, cal, rng, existentes, previo }) {
   }).filter(Boolean);
 }
 
+// Vacaciones de invierno por defecto: dos semanas. 2026 según el calendario escolar Mineduc de la
+// Región Metropolitana (22 de junio al 3 de julio). Otros años: desde el lunes de la semana del 22 de junio.
+const VACACIONES_INVIERNO = { 2026: { desde: '2026-06-22', hasta: '2026-07-03' } };
+const vacacionesInvierno = anio => {
+  if (VACACIONES_INVIERNO[anio]) return { ...VACACIONES_INVIERNO[anio] };
+  const ref = `${anio}-06-22`, w = weekday(ref);
+  const lunes = sumarDias(ref, w === 0 ? 1 : w === 6 ? 2 : 1 - w);
+  return { desde: lunes, hasta: sumarDias(lunes, 11) };
+};
+
 /* ---------- Operaciones sobre la base ---------- */
 function createGenerador(db) {
   const tx = fn => {
@@ -241,13 +272,13 @@ function createGenerador(db) {
   // o 'reemplazar' (borra el rango y lo vuelve a generar). No abre transacción.
   // listo: los atrasos anteriores al corte (deja `mesesPendientes` meses sin tocar, contando el de `hasta`)
   // quedan justificados, también los que ya existían. bloques: genera faltas a bloques sueltos.
-  function generar({ desde, hasta, cursoId = null, carga = 'alta', modo = 'rellenar', seed, listo = false, mesesPendientes = 2, bloques = true }) {
+  function generar({ desde, hasta, cursoId = null, carga = CARGA_DEFECTO, modo = 'rellenar', seed, listo = false, mesesPendientes = 2, bloques = true }) {
     checkRange(desde, hasta);
     const cal = calendario(db);
     const dias = cal.diasLectivos(desde, hasta);
     if (!dias.length) throw bad('El rango no contiene días lectivos (lunes a viernes sin feriados ni vacaciones).');
     if (dias.length > 400) throw bad('El rango es demasiado largo (máximo 400 días lectivos).');
-    if (!CARGAS[carga]) carga = 'alta';
+    if (!CARGAS[carga]) carga = CARGA_DEFECTO;
     const curso = Number(cursoId) || null;
     const semilla = semillaNum(seed);
     const rng = mulberry32(semilla);
@@ -317,27 +348,44 @@ function createGenerador(db) {
     const alumnos = db.prepare(`SELECT id FROM alumnos ${curso ? 'WHERE curso_id = ?' : ''}`).all(...(curso ? [curso] : [])).map(r => r.id);
     const filas = db.prepare(`SELECT s.alumno_id, s.fecha, s.estado FROM asistencia s JOIN alumnos a ON a.id = s.alumno_id
       WHERE s.fecha BETWEEN ? AND ? ${curso ? 'AND a.curso_id = ?' : ''} ORDER BY s.alumno_id, s.fecha`).all(...(curso ? [desde, hasta, curso] : [desde, hasta]));
-    const por = new Map(alumnos.map(id => [id, { n: 0, a: 0, racha: 0, max: 0 }]));
+    const por = new Map(alumnos.map(id => [id, { n: 0, a: 0, racha: 0, max: 0, rachas3: 0 }]));
+    const meses = new Map();   // 'AAAA-MM' → { n, a }
     let enDiasLectivos = 0;
+    const cierra = s => { if (s.racha >= 3) s.rachas3 += 1; s.racha = 0; };
     for (const r of filas) {
       const s = por.get(r.alumno_id);
       if (!s || !dias.has(r.fecha)) continue;
       enDiasLectivos += 1; s.n += 1;
-      if (r.estado === 'A') { s.a += 1; s.racha += 1; s.max = Math.max(s.max, s.racha); } else s.racha = 0;
+      const mes = r.fecha.slice(0, 7);
+      if (!meses.has(mes)) meses.set(mes, { n: 0, a: 0 });
+      meses.get(mes).n += 1;
+      if (r.estado === 'A') { s.a += 1; s.racha += 1; s.max = Math.max(s.max, s.racha); meses.get(mes).a += 1; } else cierra(s);
     }
     const tramos = { '95% o más': 0, '90 a 95%': 0, '85 a 90%': 0, 'menos de 85%': 0 };
-    let minimo = null, sinDatos = 0, rachaMax = 0, totalA = 0, totalN = 0;
+    let minimo = null, sinDatos = 0, rachaMax = 0, totalA = 0, totalN = 0, rachas3 = 0, rachas3Max = 0, pocasFaltas = 0;
     for (const s of por.values()) {
+      cierra(s);
       rachaMax = Math.max(rachaMax, s.max); totalA += s.a; totalN += s.n;
+      rachas3 += s.rachas3; rachas3Max = Math.max(rachas3Max, s.rachas3);
       if (!s.n) { sinDatos += 1; continue; }
+      if (s.a <= 4) pocasFaltas += 1;
       const pct = 100 * (s.n - s.a) / s.n;
       minimo = minimo === null ? pct : Math.min(minimo, pct);
       tramos[pct >= 95 ? '95% o más' : pct >= 90 ? '90 a 95%' : pct >= 85 ? '85 a 90%' : 'menos de 85%'] += 1;
     }
+    const uno = x => Math.round(10 * x) / 10;
+    const atrasos = db.prepare(`SELECT COUNT(*) AS n FROM atrasos t JOIN alumnos a ON a.id = t.alumno_id
+      WHERE t.fecha BETWEEN ? AND ? ${curso ? 'AND a.curso_id = ?' : ''}`).get(...(curso ? [desde, hasta, curso] : [desde, hasta])).n;
+    const conDatos = alumnos.length - sinDatos;
     return {
       diasLectivos: dias.size, alumnos: alumnos.length, esperados: dias.size * alumnos.length, huecos: dias.size * alumnos.length - enDiasLectivos,
-      sinDatos, promedio: totalN ? Math.round(1000 * (totalN - totalA) / totalN) / 10 : null,
-      minimo: minimo === null ? null : Math.round(10 * minimo) / 10, rachaMax, tramos
+      sinDatos, promedio: totalN ? uno(100 * (totalN - totalA) / totalN) : null,
+      minimo: minimo === null ? null : uno(minimo), rachaMax, tramos,
+      // % de inasistencia de cada mes del rango
+      inasistenciaMes: Object.fromEntries([...meses].sort().map(([m, x]) => [m, uno(100 * x.a / x.n)])),
+      rachas3: { total: rachas3, porAlumno: conDatos ? Math.round(100 * rachas3 / conDatos) / 100 : null, maximo: rachas3Max },
+      pocasFaltas,                                          // alumnos con 0 a 4 faltas en el rango
+      atrasosPorAlumno: conDatos ? uno(atrasos / conDatos) : null
     };
   }
 
@@ -391,8 +439,10 @@ function createGenerador(db) {
   }
 
   // Borra alumnos y actividad, crea un curso completo nuevo y genera el año. Hace respaldo antes.
+  // vacaciones: { desde, hasta }; sin indicar → dos semanas de invierno por defecto; null → sin vacaciones.
   function regenerarTodo({ desde, hasta, alumnosPorCurso, carga, vacaciones, seed, listo, mesesPendientes, bloques }) {
     checkRange(desde, hasta);
+    if (vacaciones === undefined) vacaciones = vacacionesInvierno(Number(desde.slice(0, 4)));
     if (vacaciones) checkRange(vacaciones.desde, vacaciones.hasta);
     const porCurso = Math.max(10, Math.min(45, Number.parseInt(alumnosPorCurso, 10) || 32));
     const semilla = semillaNum(seed);
@@ -422,4 +472,4 @@ function createGenerador(db) {
   };
 }
 
-module.exports = { createGenerador, ACT, ISO, bad, checkRange, weekday, sumarDias, hhmm, corteMeses };
+module.exports = { createGenerador, ACT, ISO, bad, checkRange, weekday, sumarDias, hhmm, corteMeses, vacacionesInvierno, rasgos, CARGA_DEFECTO };

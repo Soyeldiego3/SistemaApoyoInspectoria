@@ -616,7 +616,9 @@ function createAdminRouter(db) {
       const body = req.body || {};
       if (body.confirmar !== 'REGENERAR') throw bad('Falta la confirmación: escribe REGENERAR.');
       const o = body.options || {};
-      const vacaciones = o.vacaciones && o.vacaciones.desde && o.vacaciones.hasta ? { desde: o.vacaciones.desde, hasta: o.vacaciones.hasta } : null;
+      // Sin el campo: vacaciones de invierno por defecto. null: sin vacaciones.
+      const vacaciones = o.vacaciones === undefined ? undefined
+        : o.vacaciones && o.vacaciones.desde && o.vacaciones.hasta ? { desde: o.vacaciones.desde, hasta: o.vacaciones.hasta } : null;
       res.json(gen.regenerarTodo({ desde: o.desde, hasta: o.hasta, alumnosPorCurso: o.alumnosPorCurso, carga: o.carga, vacaciones, seed: body.seed, ...opcionesExtra(o) }));
     } catch (error) { sendError(res, sqliteError(error)); }
   });

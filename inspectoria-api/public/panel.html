@@ -570,6 +570,10 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
       `Listo: ${r.dias} días lectivos · ${r.alumnos} alumnos.`,
       e.promedio != null ? `Asistencia promedio ${String(e.promedio).replace('.', ',')} % · mínimo por alumno ${String(e.minimo).replace('.', ',')} % · racha máxima de ausencias: ${e.rachaMax} día(s)` : '',
       e.tramos ? `Alumnos por tramo: ${Object.entries(e.tramos).map(([k, v]) => `${k}: ${v}`).join(' · ')}` : '',
+      e.pocasFaltas != null ? `Alumnos con 0 a 4 faltas: ${e.pocasFaltas} de ${e.alumnos - e.sinDatos}` : '',
+      e.rachas3 ? `Rachas de 3 o más faltas seguidas: ${e.rachas3.total} (${String(e.rachas3.porAlumno).replace('.', ',')} por alumno · máximo ${e.rachas3.maximo} en un alumno)` : '',
+      e.atrasosPorAlumno != null ? `Atrasos por alumno: ${String(e.atrasosPorAlumno).replace('.', ',')}` : '',
+      e.inasistenciaMes ? `Inasistencia por mes: ${Object.entries(e.inasistenciaMes).map(([m, p]) => `${m.slice(5)}/${m.slice(2, 4)} ${String(p).replace('.', ',')} %`).join(' · ')}` : '',
       `Generado: asistencia ${r.asistencia} (P ${r.P} · T ${r.T} · A ${r.A}) · atrasos ${r.atrasos} · retiros ${r.retiros} · reingresos ${r.reingresos}`,
       r.bloques ? `Faltas a un bloque (alumno presente ese día): ${r.bloques}` : '',
       r.corte ? `Atrasos justificados antes del ${fmt(r.corte)}: ${r.atrasosJustificados} (desde esa fecha quedan sin justificar para revisarlos)` : '',
@@ -589,7 +593,7 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
     const hoy = hoyLocal(), anio = hoy.slice(0, 4);
     const finAnio = `${anio}-12-18`;
     const hastaDef = hoy < finAnio ? hoy : finAnio;
-    const desdeCont = META.rango.max ? addDays(META.rango.max, 1) : `${anio}-03-02`;
+    const desdeCont = META.rango.max ? addDays(META.rango.max, 1) : `${anio}-03-04`;
     // Opciones comunes a las dos pestañas (prefijo c_ o r_).
     const extras = p => `
           <div class="modal-field full"><label><input name="${p}_listo" type="checkbox" checked> Dejar listos los meses anteriores (atrasos justificados)</label>
@@ -597,7 +601,7 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
           <div class="modal-field"><label>Meses que quedan pendientes</label><input name="${p}_meses" type="number" min="1" max="6" value="2"><p class="hint">Cuenta el mes de «hasta». Con 2 y hasta diciembre: noviembre y diciembre.</p></div>
           <div class="modal-field full"><label><input name="${p}_bloques" type="checkbox" checked> Variaciones por bloque (alumnos presentes que faltan a una clase)</label>
             <p class="hint">Además, en «Asistencia por clase» los retiros, reingresos y atrasos largos se reflejan en los bloques que corresponden.</p></div>`;
-    const cargas = options([['normal', 'Normal (≈ 93 % de asistencia)'], ['alta', 'Alta (≈ 89 %, cercano al promedio nacional)'], ['muy_alta', 'Muy alta (≈ 86 %, muchos casos críticos)']], 'alta');
+    const cargas = options([['normal', 'Normal (≈ 93 % de asistencia, recomendado)'], ['alta', 'Alta (≈ 89 %)'], ['muy_alta', 'Muy alta (≈ 87 %, muchos casos críticos)']], 'normal');
     const b = modal(`<form class="modal" id="genForm" novalidate><h3>Generar datos realistas</h3>
       <div class="tabs"><button type="button" data-tab="continuar" class="on">Completar o continuar</button><button type="button" data-tab="regenerar">Regenerar todo desde cero</button></div>
       <div data-pane="continuar">
@@ -618,9 +622,10 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
         <div class="modal-grid">
           <div class="modal-field"><label>Alumnos por curso (aprox.)</label><input name="r_alumnos" type="number" min="10" max="45" value="32"><p class="hint">Cada curso varía ±3 para que no sean todos iguales.</p></div>
           <div class="modal-field"><label>Nivel de ausencias y atrasos</label><select name="r_carga">${cargas}</select></div>
-          <div class="modal-field"><label>Inicio de clases *</label><input name="r_desde" type="date" value="${anio}-03-02"></div>
+          <div class="modal-field"><label>Inicio de clases *</label><input name="r_desde" type="date" value="${anio}-03-04"></div>
           <div class="modal-field"><label>Generar hasta *</label><input name="r_hasta" type="date" value="${esc(hastaDef)}"><p class="hint">index.html toma como «hoy» la última fecha con datos.</p></div>
-          <div class="modal-field full"><label><input name="r_vac" type="checkbox" checked> Vacaciones de invierno (se agregan como días no lectivos en feriados)</label></div>
+          <div class="modal-field full"><label><input name="r_vac" type="checkbox" checked> Vacaciones de invierno (se agregan como días no lectivos en feriados)</label>
+            <p class="hint">Por defecto, dos semanas según el calendario escolar Mineduc 2026 de la Región Metropolitana (22 de junio al 3 de julio).</p></div>
           <div class="modal-field"><label>Vacaciones desde</label><input name="r_vdesde" type="date" value="${anio}-06-22"></div>
           <div class="modal-field"><label>Vacaciones hasta</label><input name="r_vhasta" type="date" value="${anio}-07-03"></div>
           <div class="modal-field"><label>Semilla (opcional)</label><input name="r_seed" type="number" placeholder="Para repetir el resultado"></div>${extras('r')}
