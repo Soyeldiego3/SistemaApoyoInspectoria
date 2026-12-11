@@ -421,6 +421,21 @@ export function getCartaCitacion(idCitacion) {
   return descargarArchivo(`/casos/citaciones/${encodeURIComponent(idCitacion)}/carta`, 'Citación.pdf');
 }
 
+// Ficha del caso y acta de la reunión (services/documentos_caso.js del back): el contenido en bloques
+// → { contenido } para la vista previa (components/DocumentoCaso.jsx), y el mismo en PDF → { blob, nombre }
+export function getContenidoFichaCaso(idCaso) {
+  return request(`/casos/${encodeURIComponent(idCaso)}/ficha/contenido`);
+}
+export function getFichaCasoPdf(idCaso) {
+  return descargarArchivo(`/casos/${encodeURIComponent(idCaso)}/ficha.pdf`, 'Ficha del caso.pdf');
+}
+export function getContenidoActa(idCitacion) {
+  return request(`/casos/citaciones/${encodeURIComponent(idCitacion)}/acta/contenido`);
+}
+export function getActaPdf(idCitacion) {
+  return descargarArchivo(`/casos/citaciones/${encodeURIComponent(idCitacion)}/acta.pdf`, 'Acta.pdf');
+}
+
 export function listarRespaldosAutomaticos() {
   return request('/respaldo/automaticos');
 }

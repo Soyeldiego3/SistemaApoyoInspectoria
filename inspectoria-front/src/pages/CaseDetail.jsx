@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import {
-  CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, FileText, Lock, RotateCcw, UserRound,
+  CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, FileSignature, FileText, Lock, Printer, RotateCcw, UserRound,
 } from 'lucide-react';
 import CitacionSheet from '../components/CitacionSheet.jsx';
+import VistaDocumentoCaso from '../components/DocumentoCaso.jsx';
 import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
 import MenuAcciones from '../components/MenuAcciones.jsx';
 import { EmptyState } from '../components/Skeleton.jsx';
@@ -12,7 +13,7 @@ import { actualizarCaso, getCaso } from '../api.js';
 import { useAvisos } from '../avisos.jsx';
 import {
   AVISO_SIN_ALUMNO, ESTADOS_CASO, ESTADOS_CITACION, ETIQUETA_SIN_ALUMNO, etiquetaMotivo, fechaDeIso, fechaHora,
-  textoReincide, useVistaCarta,
+  textoReincide, useVistaCarta, useVistaDocumento,
 } from '../casos.js';
 import { fechaCorta } from '../fechas.js';
 import { formatearRut } from '../texto.js';
@@ -31,6 +32,8 @@ export default function CaseDetail() {
   const [comentario, setComentario] = useState('');
   const [guardando, setGuardando] = useState(false);
   const carta = useVistaCarta();
+  // Ficha del caso ("Imprimir") y acta de cada reunión ("Acta"), con PDF e Imprimir
+  const documento = useVistaDocumento();
 
   useEffect(() => {
     let activo = true;
@@ -99,6 +102,10 @@ export default function CaseDetail() {
               </button>
             )}
             <Link className="btn ghost" {...ficha}><UserRound size={16} aria-hidden="true" /> Ver ficha</Link>
+            <button type="button" className="btn ghost" onClick={() => documento.abrir('ficha', caso.id_caso)}
+              title="Ver e imprimir la ficha del caso (datos, asistencia, citaciones y cierre)">
+              <Printer size={16} aria-hidden="true" /> Imprimir
+            </button>
             <MenuAcciones etiqueta="Más acciones del caso" opciones={[
               !cerrado && { id: 'cerrar', label: 'Cerrar caso', Icono: Lock, onClick: () => setCerrando(true) },
               cerrado && { id: 'reabrir', label: guardando ? 'Reabriendo…' : 'Reabrir caso', Icono: RotateCcw, disabled: guardando, onClick: () => cambiarEstado('abierto') },
@@ -221,6 +228,12 @@ export default function CaseDetail() {
                           <FileText size={15} aria-hidden="true" /> Ver carta
                         </button>
                       )}
+                      {/* Acta para firmar: antes de la reunión, para llenar a mano; después, con lo registrado */}
+                      {(cit.estado === 'agendada' || cit.estado === 'realizada') && (
+                        <button type="button" className="linkbtn" onClick={() => documento.abrir('acta', cit.id_citacion)}>
+                          <FileSignature size={15} aria-hidden="true" /> Acta
+                        </button>
+                      )}
                       <button type="button" className="linkbtn" onClick={() => setPanel({ modo: 'resultado', citacion: cit })}>
                         <ClipboardCheck size={15} aria-hidden="true" /> {cit.estado === 'agendada' ? 'Registrar resultado' : 'Cambiar resultado'}
                       </button>
@@ -245,6 +258,7 @@ export default function CaseDetail() {
       <CitacionSheet abierto={Boolean(panel)} onCerrar={() => setPanel(null)} modo={panel?.modo}
         idCaso={caso?.id_caso} citacion={panel?.citacion} alumno={nombre} onGuardado={citacionGuardada} />
       <VistaCarta carta={carta} />
+      <VistaDocumentoCaso documento={documento} />
     </>
   );
 }
