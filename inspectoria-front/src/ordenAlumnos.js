@@ -25,10 +25,26 @@ export function ordenarAlumnos(lista, sentido, filtro) {
   return [...lista].sort((a, b) => signo * (cantidadPara(a, filtro) - cantidadPara(b, filtro)));
 }
 
-// Texto del botón (title / lector de pantalla) según el sentido y el chip
-export function textoOrden(sentido, filtro) {
+// Opciones del botón de orden (BotonOrden) según el chip: corto = texto del botón;
+// label = descripción completa (tooltip / lector de pantalla). Mismo ciclo que siguienteSentido.
+export function opcionesOrden(filtro) {
   const que = filtro === 'inasist' ? 'inasistencias' : filtro === 'atrasos' ? 'atrasos' : 'pendientes';
-  if (sentido === 'desc') return `Más ${que} primero (clic: menos primero)`;
-  if (sentido === 'asc') return `Menos ${que} primero (clic: orden por curso)`;
-  return `Ordenar por cantidad de ${que}`;
+  return [
+    { id: '', corto: 'Por curso', label: 'Por curso' },
+    { id: 'desc', corto: 'Más primero', label: `Más ${que} primero` },
+    { id: 'asc', corto: 'Menos primero', label: `Menos ${que} primero` },
+  ];
+}
+
+// Cuántos alumnos hay en cada chip (sin el rango de cantidad): { todos, inasist, atrasos, ok }.
+// "todos" = con algo pendiente (inasistencias o atrasos) en el período.
+export function conteosChips(alumnos) {
+  const conteos = { todos: 0, inasist: 0, atrasos: 0, ok: 0 };
+  for (const a of alumnos) {
+    if (cantidadPara(a, 'todos') > 0) conteos.todos += 1;
+    if (a.pendientes > 0) conteos.inasist += 1;
+    if (a.atrasos > 0) conteos.atrasos += 1;
+    if (estaAlDia(a)) conteos.ok += 1;
+  }
+  return conteos;
 }

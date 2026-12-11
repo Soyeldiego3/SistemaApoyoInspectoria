@@ -1,19 +1,22 @@
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  ArrowDownUp, ArrowDownWideNarrow, ArrowUpDown, ArrowUpNarrowWide, CalendarX, Clock, RefreshCw, Search, X,
+  ArrowDownUp, CalendarX, Clock, RefreshCw, Search, X,
 } from 'lucide-react';
+import BotonOrden from '../components/BotonOrden.jsx';
 import Chips from '../components/Chips.jsx';
 import Desplegable from '../components/Desplegable.jsx';
 import EncabezadoPagina from '../components/EncabezadoPagina.jsx';
 import ExportarImportarSheet from '../components/ExportarImportarSheet.jsx';
+import Paginacion from '../components/Paginacion.jsx';
 import RangoSlider from '../components/RangoSlider.jsx';
 import { EmptyState } from '../components/Skeleton.jsx';
 import { getAlumnos } from '../api.js';
 import { fechaCorta } from '../fechas.js';
+import { paginar } from '../filtrosAuditar.js';
 import { PERIODOS, rangoPeriodo } from '../periodos.js';
 import {
-  esSentido, estaAlDia, ordenarAlumnos, siguienteSentido, textoOrden,
+  cantidadPara, conteosChips, esSentido, estaAlDia, opcionesOrden, ordenarAlumnos,
 } from '../ordenAlumnos.js';
 import { sincronizarPortal } from '../portal.js';
 import { coincide, formatearRut, plural } from '../texto.js';
@@ -26,18 +29,19 @@ import { coincide, formatearRut, plural } from '../texto.js';
 // "Al día" = nada sin justificar en el período elegido (estaAlDia, ordenAlumnos.js); con
 // "Año escolar", nada pendiente en todo el año.
 // Período: por defecto "Este mes" (igual que "Reincidencias" en Inicio); así los números no
-// suman todo el año. "Todos" muestra solo a quienes tienen algo pendiente en el período.
+// suman todo el año. "Con pendientes" (id 'todos', por compatibilidad con URLs y lo guardado)
+// muestra a quienes tienen algo pendiente en el período.
 // En la URL: ?periodo=mes o ?periodo=personalizado&desde=&hasta=
-// Filtro = estado (chips). Con inasistencias o atrasos se elige además un rango de cantidad
-// con el slider (ej. de 3 a 20). En la URL: ?filtro=atrasos&min=3&max=20
+// Filtro = estado (chips, con cuántos alumnos hay en cada uno). La barra sobre la lista tiene un
+// rango de cantidad (slider) según el chip: pendientes (inasistencias + atrasos), inasistencias o
+// atrasos (cantidadPara); en "Al día" se ve deshabilitado. En la URL: ?filtro=atrasos&min=3&max=20
 const CHIPS = [
-  { id: 'todos', label: 'Todos' },
+  { id: 'todos', label: 'Con pendientes' },
   { id: 'inasist', label: 'Inasistencias pendientes' },
   { id: 'atrasos', label: 'Atrasos pendientes' },
   { id: 'ok', label: 'Al día' },
 ];
-const CON_RANGO = ['inasist', 'atrasos'];
-const CAMPO_RANGO = { inasist: 'pendientes', atrasos: 'atrasos' };
+const UNIDAD_RANGO = { todos: ['pendiente', 'pendientes'], inasist: ['inasistencia', 'inasistencias'], atrasos: ['atraso', 'atrasos'] };
 const RANGO_INICIAL = { desde: 1, hasta: null }; // hasta null = hasta el máximo registrado
 
 // Filtros antiguos: 'reinc' (reincidentes) y el sufijo '3' de "Solo 3 o más" (ej. 'atrasos3')
@@ -57,6 +61,9 @@ const BUSQUEDA_STORAGE_KEY = 'inspectoria.alumnos.busqueda';
 const RANGO_STORAGE_KEY = 'inspectoria.alumnos.rango';
 const PERIODO_STORAGE_KEY = 'inspectoria.alumnos.periodo';
 const ORDEN_STORAGE_KEY = 'inspectoria.alumnos.orden';
+const PAGINA_STORAGE_KEY = 'inspectoria.alumnos.pagina';
+// 30 se reparte parejo en 3, 2 o 1 columnas (escritorio, tablet, teléfono)
+const POR_PAGINA = 30;
 
 const PERIODOS_ALUMNOS = PERIODOS.filter((o) => ['mes', 'mesAnterior', '30dias', 'anio', 'personalizado'].includes(o.id));
 const PERIODO_INICIAL = 'mes';
@@ -162,10 +169,10 @@ export default function Students() {
     const leido = urlConFiltros ? parametros.get('orden') : sessionStorage.getItem(ORDEN_STORAGE_KEY);
     return esSentido(leido) ? leido : '';
   });
-  // Cuenta los clics en el botón: re-monta la lista para la animación de reordenar
+  // Cuenta los cambios de orden: re-monta la lista para la animación de reordenar
   const [reordenes, setReordenes] = useState(0);
-  const cambiarOrden = () => {
-    setOrden(siguienteSentido);
+  const cambiarOrden = (nuevo) => {
+    setOrden(nuevo);
     setReordenes((n) => n + 1);
   };
   useEffect(() => {
@@ -237,12 +244,12 @@ export default function Students() {
   }, [filtro, rango]);
 
   const base = filtro;
-  const conRango = CON_RANGO.includes(base);
-  // Límite del slider: la mayor cantidad registrada en el curso elegido (mínimo 1)
+  // "Al día" no tiene cantidades: el slider se ve deshabilitado
+  const conRango = base !== 'ok';
+  // Límite del slider: la mayor cantidad del chip en el curso elegido (mínimo 1)
   const maximo = useMemo(() => {
     if (!conRango) return 1;
-    const campo = CAMPO_RANGO[base];
-    return Math.max(1, ...alumnos.filter((a) => !curso || a.curso === curso).map((a) => a[campo] || 0));
+    return Math.max(1, ...alumnos.filter((a) => !curso || a.curso === curso).map((a) => cantidadPara(a, base)));
   }, [alumnos, base, conRango, curso]);
   const desde = Math.min(Math.max(rango.desde, 1), maximo);
   const hasta = rango.hasta == null ? maximo : Math.min(Math.max(rango.hasta, desde), maximo);
@@ -266,19 +273,43 @@ export default function Students() {
     return `/alumnos?${retorno}`;
   }, [curso, filtro, conRango, rango, periodo, desdeP, hastaP, orden]);
 
-  // Se recalcula en cada tecla; no necesita ir al back
+  // Se recalcula en cada tecla; no necesita ir al back. Búsqueda + curso: de ahí salen las
+  // cantidades de los chips (sin el rango); luego el chip y el rango del slider.
+  const buscados = useMemo(() => alumnos.filter((a) =>
+    coincide(q, a.rut, a.nombres, a.apellidos, a.curso) && (!curso || a.curso === curso)), [alumnos, q, curso]);
+  const conteos = useMemo(() => conteosChips(buscados), [buscados]);
   const lista = useMemo(() => {
-    const enRango = (n) => n >= desde && n <= hasta;
-    return ordenarAlumnos(alumnos.filter((a) =>
-      coincide(q, a.rut, a.nombres, a.apellidos, a.curso) &&
-      (!curso || a.curso === curso) &&
-      ((base === 'todos' && (a.pendientes > 0 || a.atrasos > 0)) ||
-        (base === 'inasist' && enRango(a.pendientes)) ||
-        (base === 'atrasos' && enRango(a.atrasos)) ||
-        (base === 'ok' && estaAlDia(a)))), orden, base);
-  }, [alumnos, q, base, desde, hasta, curso, orden]);
-  // Cola de la ficha: los alumnos de esta lista, en el mismo orden ("3 de 15 ‹ ›" en la ficha)
+    const cantidad = (a) => cantidadPara(a, base);
+    return ordenarAlumnos(buscados.filter((a) => (base === 'ok'
+      ? estaAlDia(a)
+      : cantidad(a) >= desde && cantidad(a) <= hasta)), orden, base);
+  }, [buscados, base, desde, hasta, orden]);
+  const chips = CHIPS.map((o) => ({ ...o, label: `${o.label} (${conteos[o.id]})` }));
+  // Cola de la ficha: la lista completa (no solo la página), en el mismo orden ("3 de 15 ‹ ›")
   const cola = useMemo(() => lista.map((a) => a.rut), [lista]);
+
+  // Página: se guarda en sessionStorage junto con los filtros que la generaron (al volver de la
+  // ficha queda igual) y vuelve a 1 si cambia la búsqueda, el curso, el chip, el rango, el orden
+  // o el período. La clave usa el estado (no el rango ajustado al máximo, que cambia al cargar).
+  const clavePagina = JSON.stringify([q, curso, filtro, rango.desde, rango.hasta, orden, periodo, desdeP, hastaP]);
+  const [paginaGuardada, setPaginaGuardada] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem(PAGINA_STORAGE_KEY)) || {}; } catch { return {}; }
+  });
+  const paginaPedida = paginaGuardada.clave === clavePagina ? paginaGuardada.pagina : 1;
+  const { items: visibles, pagina, total: totalPaginas } = paginar(lista, paginaPedida, POR_PAGINA);
+  const primero = (pagina - 1) * POR_PAGINA + 1;
+  const barraRef = useRef(null);
+  const cambiarPagina = (nueva) => {
+    const guardada = { clave: clavePagina, pagina: nueva };
+    try { sessionStorage.setItem(PAGINA_STORAGE_KEY, JSON.stringify(guardada)); } catch { /* sin almacenamiento */ }
+    setPaginaGuardada(guardada);
+    setReordenes((n) => n + 1);
+    // Si la barra sobre la lista quedó arriba de la pantalla, vuelve a ella (scroll-margin-top
+    // deja el espacio de la barra superior fija)
+    if (barraRef.current && barraRef.current.getBoundingClientRect().top < 60) {
+      barraRef.current.scrollIntoView({ block: 'start' });
+    }
+  };
 
   // Con un filtro activo, cada tarjeta muestra solo el dato de ese filtro
   const verInasist = base === 'todos' || base === 'inasist';
@@ -313,9 +344,9 @@ export default function Students() {
 
       {/* En escritorio se ven los chips; en el teléfono, un desplegable (los chips no caben) */}
       <div className="filterbar con-select">
-        <Chips opciones={CHIPS} valor={base} onChange={setFiltro} />
+        <Chips opciones={chips} valor={base} onChange={setFiltro} />
         <Desplegable className="filtro-select" valor={filtro} onChange={setFiltro} etiqueta="Filtrar por estado"
-          opciones={CHIPS.map((o) => ({ valor: o.id, label: o.label }))} />
+          opciones={chips.map((o) => ({ valor: o.id, label: o.label }))} />
         <Desplegable className="curso" valor={curso} onChange={setCurso} disabled={!cursos.length} etiqueta="Filtrar por curso"
           opciones={[{ valor: '', label: 'Todos los cursos' }, ...cursos.map((c) => ({ valor: c, label: c }))]} />
         <Desplegable className="periodo" valor={periodo} onChange={setPeriodo} etiqueta="Período"
@@ -328,30 +359,32 @@ export default function Students() {
         </div>
       )}
 
-      {conRango && alumnos.length > 0 && (
-        <RangoSlider min={1} max={maximo} desde={desde} hasta={hasta} onChange={cambiarRango}
-          etiqueta={base === 'inasist' ? 'Cantidad de inasistencias' : 'Cantidad de atrasos'}
-          unidad={`${base === 'inasist' ? 'inasistencia' : 'atraso'}${hasta === 1 ? '' : 's'}`} />
-      )}
-
-      <div className="row muted alumnos-conteo">
-        <span>
-          {plural(lista.length, 'alumno')}
-          {fechas.desde && fechas.hasta
-            && ` · ${base === 'ok' ? 'sin nada pendiente' : 'pendientes'} del ${fechaCorta(fechas.desde)} al ${fechaCorta(fechas.hasta)}`}
-        </span>
-        <div className="alumnos-orden">
-          {hayFiltros && <button className="linkbtn" onClick={limpiarTodo}><X size={14} /> Limpiar filtros</button>}
-          {/* "Al día" no tiene cantidades que ordenar */}
-          {base !== 'ok' && (
-            <button type="button" className={`orden-boton${orden ? ' activo' : ''}`} onClick={cambiarOrden}
-              title={textoOrden(orden, base)} aria-label={textoOrden(orden, base)}>
-              <span key={orden || 'curso'} className="orden-icono" aria-hidden="true">
-                {orden === 'desc' ? <ArrowDownWideNarrow size={18} />
-                  : orden === 'asc' ? <ArrowUpNarrowWide size={18} /> : <ArrowUpDown size={18} />}
-              </span>
-            </button>
-          )}
+      {/* Barra sobre la lista: conteo y período (+ limpiar) · cantidad (slider) · orden. Bajo 900 px
+          el conteo va en su fila y debajo el slider junto al orden. "Al día" no tiene cantidades:
+          slider y orden en gris */}
+      <div className="alumnos-barra" ref={barraRef}>
+        <div className="alumnos-barra-conteo">
+          <span className="muted">
+            {plural(lista.length, 'alumno')}
+            {fechas.desde && fechas.hasta
+              && ` · ${base === 'ok' ? 'sin nada pendiente' : 'pendientes'} del ${fechaCorta(fechas.desde)} al ${fechaCorta(fechas.hasta)}`}
+          </span>
+          {hayFiltros && <button className="linkbtn" type="button" onClick={limpiarTodo}><X size={14} /> Limpiar filtros</button>}
+        </div>
+        {alumnos.length > 0 && (
+          <div className="alumnos-barra-rango">
+            {conRango ? (
+              <RangoSlider compacto min={1} max={maximo} desde={desde} hasta={hasta} onChange={cambiarRango}
+                etiqueta="Cantidad" unidad={UNIDAD_RANGO[base][hasta === 1 ? 0 : 1]} />
+            ) : (
+              <RangoSlider compacto deshabilitado min={0} max={0} desde={0} hasta={0} onChange={() => {}}
+                etiqueta="Cantidad" unidad="pendientes" titulo="Al día: sin pendientes en el período" />
+            )}
+          </div>
+        )}
+        <div className="alumnos-barra-acciones">
+          <BotonOrden opciones={opcionesOrden(base)} valor={base === 'ok' ? '' : orden} onChange={cambiarOrden}
+            deshabilitado={base === 'ok'} titulo={base === 'ok' ? 'Al día: no hay cantidades que ordenar' : undefined} />
         </div>
       </div>
 
@@ -375,26 +408,38 @@ export default function Students() {
             : error
               ? <EmptyState texto={error} filas={3} />
               : <SinResultados base={base} buscando={Boolean(q || curso || rangoCambiado)} onLimpiar={limpiarTodo} />
-        : <div key={reordenes} className={`list cols${reordenes ? ' reordenada' : ''}`}>{lista.map((a) => (
+        : <>
+          <div key={reordenes}
+            className={`list cols alumnos-lista${reordenes ? ' reordenada' : ''}`}>{visibles.map((a) => (
             <Link key={a.rut}
               to={`/alumnos/${encodeURIComponent(a.rut)}${VISTA_POR_FILTRO[base] ? `?vista=${VISTA_POR_FILTRO[base]}` : ''}`}
               state={{ returnTo: rutaRetorno, cola }}
               className="item alumno">
               <div><b>{a.nombres} {a.apellidos}</b><span className="muted">{a.curso} · {formatearRut(a.rut)}</span></div>
               <div className="tags">
+                {/* Rojo con 3 o más (el detalle va en el tooltip) */}
                 {verInasist && a.pendientes > 0 && (
-                  <span className={`tag ${a.pendientes >= 3 ? 'bad' : 'warn'}`} title="Inasistencias sin justificar">
-                    <CalendarX size={13} aria-hidden />{plural(a.pendientes, 'inasistencia')}{a.pendientes >= 3 ? ' · 3 o más' : ''}
+                  <span className={`tag ${a.pendientes >= 3 ? 'bad' : 'warn'}`}
+                    title={`Inasistencias sin justificar${a.pendientes >= 3 ? ': 3 o más' : ''}`}>
+                    <CalendarX size={13} aria-hidden />{plural(a.pendientes, 'inasistencia')}
                   </span>
                 )}
                 {verAtrasos && a.atrasos > 0 && (
-                  <span className={`tag ${a.atrasos >= 3 ? 'bad' : 'warn'}`} title="Atrasos sin justificar">
-                    <Clock size={13} aria-hidden />{plural(a.atrasos, 'atraso')}{a.atrasos >= 3 ? ' · reincidente' : ''}
+                  <span className={`tag ${a.atrasos >= 3 ? 'bad' : 'warn'}`}
+                    title={`Atrasos sin justificar${a.atrasos >= 3 ? ': 3 o más (reincidente)' : ''}`}>
+                    <Clock size={13} aria-hidden />{plural(a.atrasos, 'atraso')}
                   </span>
                 )}
                 {estaAlDia(a) && <span className="tag ok">Al día</span>}
               </div>
-            </Link>))}</div>}
+            </Link>))}</div>
+          {totalPaginas > 1 && (
+            <div className="alertas-pie">
+              <span className="muted">{primero}–{primero + visibles.length - 1} de {lista.length}</span>
+              <Paginacion pagina={pagina} total={totalPaginas} onCambiar={cambiarPagina} etiqueta="Páginas de alumnos" />
+            </div>
+          )}
+        </>}
     </>
   );
 }

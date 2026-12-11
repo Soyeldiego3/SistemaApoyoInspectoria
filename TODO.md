@@ -21,8 +21,6 @@
 
 - Mejorar vista de JustifySheet. de los alumnos. Mejorar vista del calendario, agregar seleccion multiple manteniendo y soltando. exportar vista de calendario.
 
-- Integrar de mejor forma el slider selector de cantidad de inasistencias y atrasos en seccion de alumnos.
-
 - Mejorar distribucion de incio, dejarla mas constante y con menos cambios de tamaño. (proximas citaciones tiene limite??)
 
 - Relleno de datos automatico falla al completar datos antiguos. revisar generacion de datos en portal y demostracion como admin en el sistema.
@@ -38,6 +36,8 @@
  
 
 ## Completado
+- Alumnos: el slider de cantidad va en una barra sobre la lista (conteo · cantidad · orden) y funciona en todos los chips ("Con pendientes" = inasistencias + atrasos; en "Al día" se ve en gris). Chips con cantidades, "Todos" pasa a "Con pendientes", orden con texto (BotonOrden) y tarjetas de alumno del mismo alto.
+
 - Auditoría: las fechas de cada alerta corresponden al período elegido ("y N antes del período"); una alerta de asistencia ya atendida solo vuelve a pendientes con faltas nuevas sin justificar o si el alumno baja del 85 %.
 
 - Auditoría: filtros de cada pestaña dentro de la tarjeta de filtros y resumen en una sola línea con el contador (sin tarjeta "Resumen").

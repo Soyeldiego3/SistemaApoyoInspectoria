@@ -1,7 +1,7 @@
 // Orden de la lista de Alumnos (src/ordenAlumnos.js). Datos ficticios.
 import { describe, expect, it } from 'vitest';
 import {
-  cantidadPara, esSentido, estaAlDia, ordenarAlumnos, siguienteSentido,
+  cantidadPara, conteosChips, esSentido, estaAlDia, opcionesOrden, ordenarAlumnos, siguienteSentido,
 } from '../ordenAlumnos.js';
 
 // En el orden del backend: curso, apellidos, nombres
@@ -44,6 +44,22 @@ describe('botón de orden', () => {
     expect(siguienteSentido('raro')).toBe('');
     expect(esSentido('desc')).toBe(true);
     expect(esSentido('x')).toBe(false);
+  });
+
+  it('las opciones siguen el mismo ciclo y nombran la cantidad del chip', () => {
+    expect(opcionesOrden('todos').map((o) => o.id)).toEqual(['', 'desc', 'asc']);
+    expect(opcionesOrden('todos').map((o) => o.corto)).toEqual(['Por curso', 'Más primero', 'Menos primero']);
+    expect(opcionesOrden('inasist')[1].label).toBe('Más inasistencias primero');
+    expect(opcionesOrden('atrasos')[2].label).toBe('Menos atrasos primero');
+    expect(opcionesOrden('todos')[1].label).toBe('Más pendientes primero');
+  });
+});
+
+describe('conteosChips', () => {
+  it('cuenta los alumnos de cada chip (un alumno puede estar en varios)', () => {
+    const lista = [...ALUMNOS, { rut: 'e', pendientes: 0, atrasos: 0 }, { rut: 'f', pendientes: 0, atrasos: 2 }];
+    expect(conteosChips(lista)).toEqual({ todos: 5, inasist: 4, atrasos: 4, ok: 1 });
+    expect(conteosChips([])).toEqual({ todos: 0, inasist: 0, atrasos: 0, ok: 0 });
   });
 });
 

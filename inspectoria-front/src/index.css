@@ -325,7 +325,9 @@ a { color: inherit; text-decoration: none; }
 .boton-orden-textos > span { grid-area: 1 / 1; visibility: hidden; }
 .boton-orden-textos > span.activo { visibility: visible; }
 .boton-orden:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (hover: hover) { .boton-orden:hover { border-color: color-mix(in srgb, var(--text) 25%, var(--line)); } }
+.boton-orden:disabled { opacity: .55; cursor: not-allowed; }
+.boton-orden:disabled .boton-orden-icono { color: var(--muted); }
+@media (hover: hover) { .boton-orden:not(:disabled):hover { border-color: color-mix(in srgb, var(--text) 25%, var(--line)); } }
 @media (prefers-reduced-motion: no-preference) {
   .boton-orden-icono { animation: boton-orden-giro .4s cubic-bezier(.3, .7, .2, 1); }
   .boton-orden-textos > span.activo { animation: boton-orden-entra .25s cubic-bezier(.2, .8, .2, 1); }
@@ -427,6 +429,19 @@ a { color: inherit; text-decoration: none; }
   border: 5px solid transparent; border-top-color: var(--card-2);
 }
 .rango-limites { display: flex; justify-content: space-between; font-size: .75rem; margin-top: -2px; }
+/* Compacto (barra de Alumnos): solo la pista, centrada, con los límites a los lados (sin cabecera) */
+.rango.compacto { max-width: none; padding: 0; }
+.rango-linea { display: flex; align-items: center; gap: 8px; }
+.rango.compacto .rango-pista { flex: 1; height: 26px; margin-top: 0; }
+.rango.compacto .rango-pista input[type="range"]::-webkit-slider-thumb { margin-top: 4px; }
+.rango-lim { font-size: .75rem; min-width: 1ch; text-align: center; }
+/* Deshabilitado ("Al día"): todo en gris y sin mover */
+.rango.deshabilitado { opacity: .55; cursor: not-allowed; }
+.rango.deshabilitado .rango-cabecera b { color: var(--muted); }
+.rango.deshabilitado .rango-tramo { background: var(--muted); }
+.rango.deshabilitado .rango-pista input[type="range"] { cursor: not-allowed; }
+.rango.deshabilitado .rango-pista input[type="range"]::-webkit-slider-thumb { background: var(--muted); cursor: not-allowed; box-shadow: none; }
+.rango.deshabilitado .rango-pista input[type="range"]::-moz-range-thumb { background: var(--muted); cursor: not-allowed; box-shadow: none; }
 
 /* Alumnos: en el teléfono los chips se reemplazan por un desplegable junto al de curso */
 .filterbar.con-select { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -1285,16 +1300,26 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 .documentos-alumno .card-cab { margin-bottom: 8px; }
 .vista-previa-imagen { display: block; max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; }
 
-/* ---------- Alumnos: orden de la lista ---------- */
-.row.alumnos-conteo { flex-wrap: wrap; row-gap: 8px; }
-.alumnos-orden { display: flex; align-items: center; justify-content: flex-end; gap: 14px; margin-left: auto; }
-.orden-boton { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 10px; cursor: pointer;
-  background: var(--card-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--borde); }
-.orden-boton:hover { color: var(--text); }
-.orden-boton.activo { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.orden-icono { display: grid; place-items: center; }
+/* ---------- Alumnos: barra sobre la lista (conteo + limpiar · cantidad · orden) ---------- */
+/* Bajo 900 px: el conteo en su fila y debajo el slider junto al botón de orden */
+.alumnos-barra { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "conteo conteo" "rango acciones";
+  align-items: center; gap: 8px 16px; margin: 4px 0 10px; scroll-margin-top: 76px; }
+.alumnos-barra-conteo { grid-area: conteo; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; font-size: .9rem; }
+.alumnos-barra-conteo .linkbtn { white-space: nowrap; }
+.alumnos-barra-rango { grid-area: rango; min-width: 0; }
+.alumnos-barra-acciones { grid-area: acciones; display: flex; justify-content: flex-end; }
+@media (min-width: 900px) {
+  .alumnos-barra { grid-template-columns: minmax(0, 1fr) minmax(240px, 340px) auto; grid-template-areas: "conteo rango acciones"; }
+}
+
+/* Tarjetas de alumno parejas (solo en Alumnos; A quién citar usa .item.alumno con su propio diseño):
+   nombre y curso arriba, etiquetas abajo a la izquierda; en una fila todas quedan del mismo alto */
+.alumnos-lista .item.alumno { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 10px; }
+.alumnos-lista .item.alumno > div:first-child { flex: none; }
+.alumnos-lista .item.alumno .muted { display: block; font-size: .85rem; }
+.alumnos-lista .item.alumno .tags { margin-top: auto; margin-left: 0; justify-content: flex-start; }
+
 @media (prefers-reduced-motion: no-preference) {
-  .orden-icono { animation: orden-girar .3s cubic-bezier(.2, .8, .2, 1); }
   .list.reordenada > * { animation: orden-entrar .35s cubic-bezier(.2, .8, .2, 1) both; }
   /* Auditoría: la lista entra suave al cambiar de página, orden o filtro */
   /* Corta: los datos llegan casi al instante, así que una entrada larga se siente acelerada */
@@ -1310,7 +1335,6 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
   .list.reordenada > :nth-child(5) { animation-delay: 80ms; }
   .list.reordenada > :nth-child(n+6) { animation-delay: 100ms; }
 }
-@keyframes orden-girar { from { transform: rotate(-180deg) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes orden-entrar { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* ── Datos de demostración (Ajustes, components/DatosDemostracion.jsx) ── */

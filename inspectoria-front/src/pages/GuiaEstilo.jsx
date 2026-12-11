@@ -14,6 +14,7 @@ import TablaGestion from '../components/TablaGestion.jsx';
 import Segmented from '../components/Segmented.jsx';
 import Paginacion from '../components/Paginacion.jsx';
 import BotonOrden from '../components/BotonOrden.jsx';
+import RangoSlider from '../components/RangoSlider.jsx';
 import { ORDENES_ALERTAS } from '../filtrosAuditar.js';
 import { MODOS, PALETAS, useTema } from '../tema.jsx';
 
@@ -55,6 +56,7 @@ export default function GuiaEstilo() {
   const [pagina, setPagina] = useState(1);
   const [orden, setOrden] = useState('alta');
   const [aviso, setAviso] = useState('');
+  const [rango, setRango] = useState({ desde: 2, hasta: 9 });
   const accion = (texto) => () => setAviso(`Acción de ejemplo: ${texto}`);
 
   return (
@@ -140,6 +142,14 @@ export default function GuiaEstilo() {
               <Paginacion pagina={pagina} total={7} onCambiar={setPagina} etiqueta="Páginas de ejemplo" />
               {/* BotonOrden: cicla el orden (Auditoría → A quién citar y Alertas); ancho fijo = texto más largo */}
               <div><BotonOrden opciones={ORDENES_ALERTAS} valor={orden} onChange={setOrden} /></div>
+              <div><BotonOrden opciones={ORDENES_ALERTAS} valor="" onChange={() => {}} deshabilitado titulo="Deshabilitado" /></div>
+              {/* RangoSlider: normal, compacto (barra de Alumnos) y deshabilitado ("Al día") */}
+              <RangoSlider min={1} max={12} desde={rango.desde} hasta={rango.hasta} onChange={setRango}
+                etiqueta="Cantidad de inasistencias" unidad="inasistencias" />
+              <RangoSlider compacto min={1} max={12} desde={rango.desde} hasta={rango.hasta} onChange={setRango}
+                etiqueta="Cantidad" unidad="pendientes" />
+              <RangoSlider compacto deshabilitado min={0} max={0} desde={0} hasta={0} onChange={() => {}}
+                etiqueta="Cantidad" unidad="pendientes" titulo="Deshabilitado" />
             </section>
           </div>
         </>
