@@ -22,7 +22,7 @@ import { rangoPeriodo } from '../periodos.js';
 import { formatearRut, plural } from '../texto.js';
 
 // Inicio como bandeja de trabajo: cómo va el día, a quién atender, qué falta justificar este mes
-// y los indicadores del proyecto (TSE, TADR, RTO). La sincronización está en la sub-barra.
+// y los indicadores del proyecto (TSE, TADR con detectados y atendidos, RTO). La sincronización está en la sub-barra.
 
 const NIVELES = {
   alta: { label: 'Alta', clase: 'bad', orden: 0 },
@@ -38,6 +38,27 @@ const valores = (lista, campo) => (lista || []).map((f) => f[campo]).filter((v) 
 const MAX_CITAS = 5;
 const MAX_REINCIDEN = 3;
 const MAX_RIESGO = 5;
+// KPI TADR: alumnos con 3+ atrasos sin justificar este mes (misma regla que Alumnos → Atrasos
+// pendientes desde 3, y que la pestaña "Reincidentes" de Requiere atención)
+const DETALLE_TADR = 'Detectados: alumnos con 3 o más atrasos sin justificar este mes que el sistema marcó como '
+  + 'reincidentes (meta 100 %). Con caso o citación: de ellos, cuántos ya tienen un caso abierto o una citación este mes.';
+const ALUMNOS_REINCIDENTES = '/alumnos?filtro=atrasos&min=3&periodo=mes';
+
+// Texto bajo las cifras del TADR; el conteo de alumnos lleva a Alumnos con ese filtro
+function AyudaTadr({ conteo }) {
+  if (!conteo) return 'Meta 100%';
+  const { elegibles, detectados } = conteo;
+  if (!elegibles) return 'Ningún alumno con 3+ atrasos este mes · Meta 100%';
+  const alumnos = detectados === elegibles
+    ? plural(detectados, 'alumno')
+    : `${detectados} de ${plural(elegibles, 'alumno')}`;
+  return (
+    <>
+      <Link to={ALUMNOS_REINCIDENTES} state={RETORNO} className="tarjeta-kpi-enlace">{alumnos} con 3+ atrasos este mes</Link>
+      {' · Meta 100%'}
+    </>
+  );
+}
 
 // Alerta temprana de asistencia: alumnos bajo el 85 % (mínimo para la promoción) y en riesgo
 // (85–90 %) con la asistencia del año, del % más bajo al más alto (services/riesgo_asistencia.js).
@@ -347,9 +368,19 @@ export default function Dashboard() {
             formato={{ maximumFractionDigits: 1 }} ayuda={kpis?.tse.ayuda || 'Meta ≥ 95%'}>
             <MiniLinea valores={valores(graficos?.tse, 'tse')} color="var(--ok)" etiqueta="Sincronización exitosa por día" />
           </TarjetaKpi>
-          <TarjetaKpi etiqueta="TADR · Detección de reincidencias" valor={kpis?.tadr.valor ?? null} sufijo="%"
-            formato={{ maximumFractionDigits: 1 }} ayuda={kpis?.tadr.ayuda || 'Meta 100%'}>
-            <MiniLinea valores={valores(graficos?.tadr, 'tadr')} etiqueta="Detección de reincidencias por mes" />
+          <TarjetaKpi etiqueta="TADR · Reincidencia en atrasos (3+)" detalle={DETALLE_TADR}
+            formato={{ maximumFractionDigits: 1 }}
+            cifras={[
+              { valor: kpis?.tadr.valor ?? null, sufijo: '%', rotulo: 'detectados' },
+              // "1/3": de los detectados, cuántos tienen caso o citación (sin reincidentes, "—")
+              {
+                valor: kpis?.tadr.conteo.detectados ? kpis.tadr.conteo.atendidos : null,
+                sufijo: `/${kpis?.tadr.conteo.detectados ?? 0}`,
+                rotulo: 'con caso o citación',
+              },
+            ]}
+            ayuda={<AyudaTadr conteo={kpis?.tadr.conteo} />}>
+            <MiniLinea valores={valores(graficos?.tadr, 'atendidos')} etiqueta="Reincidentes con caso o citación, por mes" />
           </TarjetaKpi>
           <TarjetaKpi etiqueta="RTO · Tiempo por justificativo" valor={kpis?.rto.valor ?? null} sufijo=" s"
             formato={{ maximumFractionDigits: 2 }} ayuda={kpis?.rto.ayuda || 'Meta < 10 s'}>

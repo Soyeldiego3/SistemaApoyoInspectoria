@@ -726,6 +726,12 @@ button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 
 .tarjeta-kpi-variacion { display: inline-flex; align-items: center; gap: 2px; font-size: .78rem; font-weight: 600; }
 .tarjeta-kpi-variacion.ok { color: var(--ok); } .tarjeta-kpi-variacion.bad { color: var(--bad); }
 .tarjeta-kpi-grafico { margin-top: 6px; }
+/* Varias cifras lado a lado (ej. TADR: detectados · atendidos), cada una con su rótulo debajo */
+.tarjeta-kpi-cifras { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+.tarjeta-kpi-cifras > div { display: grid; }
+.tarjeta-kpi-rotulo { font-size: .78rem; color: var(--muted); }
+.tarjeta-kpi-enlace { color: var(--accent); text-decoration: none; }
+.tarjeta-kpi-enlace:hover, .tarjeta-kpi-enlace:focus-visible { text-decoration: underline; }
 @media (max-width: 599px) {
   .grupo-kpi { grid-template-columns: 1fr; gap: 14px; }
   .grupo-kpi > .tarjeta-kpi { padding: 0; }

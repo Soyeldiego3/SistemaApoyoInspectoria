@@ -37,8 +37,19 @@ function obtenerDiasSemana(hoy) {
   return dias;
 }
 
-function obtenerReincidenciasPorMes(conexion, anio, hoy) {
-  const desde = `${anio}-01-01`;
+const MINIMO_ATRASOS = 3;
+// Momento ISO guardado (creado_en, cerrado_en) → mes local YYYY-MM (sin desfase UTC)
+const mesDe = (iso) => fechaLocal(new Date(iso)).slice(0, 7);
+// ¿Algún caso del alumno estuvo vigente durante el mes (creado antes de que termine y no cerrado antes)?
+const casoVigente = (casos, mes) => casos.some((c) => mesDe(c.creado_en) <= mes && (!c.cerrado_en || mesDe(c.cerrado_en) >= mes));
+const sumar = (mapa, mes) => mapa.set(mes, (mapa.get(mes) || 0) + 1);
+
+// KPI TADR: por mes (YYYY-MM), alumnos con 3+ atrasos sin justificar.
+// - elegibles: según la tabla atraso (SQL). detectados: los que marca obtenerIncidentes (el mismo
+//   cálculo de Auditoría e Inicio); la meta del informe es detectar el 100 %.
+// - atendidos: los detectados con un caso vigente ese mes (cualquier motivo; una citación
+//   siempre pertenece a un caso).
+function obtenerReincidenciasPorMes(conexion, { desde, hasta }) {
   const elegibles = new Map(conexion.prepare(`
     SELECT mes, COUNT(*) AS total
     FROM (
@@ -49,28 +60,35 @@ function obtenerReincidenciasPorMes(conexion, anio, hoy) {
         AND t.justificado_portal = 0
         AND NOT ${sqlJustificado('m.rut_alumno', 't.fecha', 'atraso')}
       GROUP BY substr(t.fecha, 1, 7), m.rut_alumno
-      HAVING COUNT(DISTINCT t.id_atraso) >= 3
+      HAVING COUNT(DISTINCT t.id_atraso) >= ${MINIMO_ATRASOS}
     )
     GROUP BY mes
     ORDER BY mes
-  `).all(desde, hoy).map((fila) => [fila.mes, fila.total]));
-  const incidentes = obtenerIncidentes(conexion, { desde, hasta: hoy, tipo: 'atrasos' });
-  const porAlumnoMes = new Map();
+  `).all(desde, hasta).map((fila) => [fila.mes, fila.total]));
 
-  for (const incidente of incidentes) {
+  const porAlumnoMes = new Map();
+  for (const incidente of obtenerIncidentes(conexion, { desde, hasta, tipo: 'atrasos' })) {
     if (incidente.justificado) continue;
     const clave = `${incidente.fecha.slice(0, 7)}::${incidente.rut}`;
     porAlumnoMes.set(clave, (porAlumnoMes.get(clave) || 0) + 1);
   }
 
-  const alertas = new Map();
-  for (const [clave, total] of porAlumnoMes) {
-    if (total < 3) continue;
-    const mes = clave.slice(0, 7);
-    alertas.set(mes, (alertas.get(mes) || 0) + 1);
+  const casosPorRut = new Map();
+  for (const caso of conexion.prepare('SELECT rut, creado_en, cerrado_en FROM caso').all()) {
+    if (!casosPorRut.has(caso.rut)) casosPorRut.set(caso.rut, []);
+    casosPorRut.get(caso.rut).push(caso);
   }
 
-  return { elegibles, alertas };
+  const detectados = new Map();
+  const atendidos = new Map();
+  for (const [clave, total] of porAlumnoMes) {
+    if (total < MINIMO_ATRASOS) continue;
+    const [mes, rut] = clave.split('::');
+    sumar(detectados, mes);
+    if (casoVigente(casosPorRut.get(rut) || [], mes)) sumar(atendidos, mes);
+  }
+
+  return { elegibles, detectados, atendidos };
 }
 
 router.get('/', (req, res) => {
@@ -119,9 +137,10 @@ router.get('/', (req, res) => {
       ORDER BY fecha DESC
       LIMIT 7
     `).all().reverse();
-    const { elegibles, alertas } = obtenerReincidenciasPorMes(conexion, anio, hoy);
+    const { elegibles, detectados, atendidos } = obtenerReincidenciasPorMes(conexion, { desde: `${anio}-01-01`, hasta: hoy });
     const totalElegibles = elegibles.get(mesActual) || 0;
-    const totalAlertas = alertas.get(mesActual) || 0;
+    const totalAlertas = detectados.get(mesActual) || 0;
+    const totalAtendidos = atendidos.get(mesActual) || 0;
     const rto = conexion.prepare(`
       SELECT AVG(duracion_ms) AS promedio_ms, COUNT(duracion_ms) AS mediciones
       FROM justificativo
@@ -199,11 +218,11 @@ router.get('/', (req, res) => {
             ? `${sincronizaciones.exitosas} de ${sincronizaciones.intentos} intentos · Meta ≥ 95%`
             : 'Sin intentos registrados · Meta ≥ 95%',
         },
+        // valor: % detectado (meta 100 %). conteo.atendidos: de los detectados, los que tienen un caso
+        // vigente este mes (abierto, o creado/cerrado en el mes); Inicio lo muestra como "1/3".
         tadr: {
           valor: valorTadr,
-          ayuda: totalElegibles
-            ? `${totalAlertas} de ${totalElegibles} detectados · Meta 100%`
-            : 'Sin alumnos con 3+ atrasos este mes · Meta 100%',
+          conteo: { elegibles: totalElegibles, detectados: totalAlertas, atendidos: totalAtendidos },
         },
         rto: {
           valor: valorRto,
@@ -240,7 +259,8 @@ router.get('/', (req, res) => {
         })),
         tadr: [...elegibles.entries()].map(([mes, total]) => ({
           dia: mes,
-          tadr: porcentaje(alertas.get(mes) || 0, total),
+          tadr: porcentaje(detectados.get(mes) || 0, total),
+          atendidos: porcentaje(atendidos.get(mes) || 0, detectados.get(mes) || 0),
         })),
         rto: rtoPorMes.map((fila) => ({
           dia: fila.mes,
@@ -255,3 +275,4 @@ router.get('/', (req, res) => {
 });
 
 module.exports = router;
+module.exports.obtenerReincidenciasPorMes = obtenerReincidenciasPorMes; // para las pruebas

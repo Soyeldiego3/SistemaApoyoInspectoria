@@ -1,11 +1,7 @@
 # TODO — Sistema de Apoyo a Inspectoría
 
 ## Pendiente
--Imprimir calendario (2 vistas(calendario rapido, informe completo))
-
--arreglar asistencia por alumno (no se registra bien la asistencia)
-
-
+- Imprimir calendario (2 vistas(calendario rapido, informe completo))
 
 - abrir Gmail desde telefono al seleccionar opcion "Gmail" en carta de citacion
 

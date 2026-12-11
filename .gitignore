@@ -8,3 +8,5 @@ env
 # Datos locales generados por la app (respaldos con datos de alumnos, claves): no se suben
 inspectoria-back/data/respaldos/
 *.inspbak
+
+Evaluacion2_Jara_Saravia.pdf

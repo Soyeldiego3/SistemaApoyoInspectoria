@@ -104,6 +104,13 @@ export default function GuiaEstilo() {
                   { id: 'pend', etiqueta: 'Pendientes', valor: 41, color: 'var(--bad)' },
                 ]} />
               </TarjetaKpi>
+              {/* Con cifras: varias cifras animadas lado a lado, cada una con su rótulo */}
+              <TarjetaKpi etiqueta="Reincidencia (ejemplo)" detalle="Texto que explica qué mide cada cifra"
+                cifras={[
+                  { valor: 100, sufijo: '%', rotulo: 'detectados' },
+                  { valor: 2, sufijo: '/3', rotulo: 'con caso' },
+                ]}
+                ayuda="3 alumnos · Meta 100%" />
             </div>
           </section>
 
