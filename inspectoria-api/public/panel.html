@@ -571,6 +571,8 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
       e.promedio != null ? `Asistencia promedio ${String(e.promedio).replace('.', ',')} % · mínimo por alumno ${String(e.minimo).replace('.', ',')} % · racha máxima de ausencias: ${e.rachaMax} día(s)` : '',
       e.tramos ? `Alumnos por tramo: ${Object.entries(e.tramos).map(([k, v]) => `${k}: ${v}`).join(' · ')}` : '',
       `Generado: asistencia ${r.asistencia} (P ${r.P} · T ${r.T} · A ${r.A}) · atrasos ${r.atrasos} · retiros ${r.retiros} · reingresos ${r.reingresos}`,
+      r.bloques ? `Faltas a un bloque (alumno presente ese día): ${r.bloques}` : '',
+      r.corte ? `Atrasos justificados antes del ${fmt(r.corte)}: ${r.atrasosJustificados} (desde esa fecha quedan sin justificar para revisarlos)` : '',
       `Perfiles: ${Object.entries(r.perfiles || {}).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
       e.huecos != null ? `Días-alumno sin registro en el rango: ${e.huecos}${e.huecos ? ' (usa «Completar» con modo rellenar para llenarlos)' : ''}` : '',
       r.alumnosNuevos ? `Alumnos creados: ${r.alumnosNuevos}` : '',
@@ -588,6 +590,13 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
     const finAnio = `${anio}-12-18`;
     const hastaDef = hoy < finAnio ? hoy : finAnio;
     const desdeCont = META.rango.max ? addDays(META.rango.max, 1) : `${anio}-03-02`;
+    // Opciones comunes a las dos pestañas (prefijo c_ o r_).
+    const extras = p => `
+          <div class="modal-field full"><label><input name="${p}_listo" type="checkbox" checked> Dejar listos los meses anteriores (atrasos justificados)</label>
+            <p class="hint">Solo los últimos meses quedan con atrasos sin justificar. Las inasistencias se justifican en el Sistema de Apoyo.</p></div>
+          <div class="modal-field"><label>Meses que quedan pendientes</label><input name="${p}_meses" type="number" min="1" max="6" value="2"><p class="hint">Cuenta el mes de «hasta». Con 2 y hasta diciembre: noviembre y diciembre.</p></div>
+          <div class="modal-field full"><label><input name="${p}_bloques" type="checkbox" checked> Variaciones por bloque (alumnos presentes que faltan a una clase)</label>
+            <p class="hint">Además, en «Asistencia por clase» los retiros, reingresos y atrasos largos se reflejan en los bloques que corresponden.</p></div>`;
     const cargas = options([['normal', 'Normal (≈ 93 % de asistencia)'], ['alta', 'Alta (≈ 89 %, cercano al promedio nacional)'], ['muy_alta', 'Muy alta (≈ 86 %, muchos casos críticos)']], 'alta');
     const b = modal(`<form class="modal" id="genForm" novalidate><h3>Generar datos realistas</h3>
       <div class="tabs"><button type="button" data-tab="continuar" class="on">Completar o continuar</button><button type="button" data-tab="regenerar">Regenerar todo desde cero</button></div>
@@ -601,7 +610,7 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
           <div class="modal-field full"><label>Modo</label>
             <label><input type="radio" name="c_modo" value="rellenar" checked> Rellenar: solo los días-alumno sin ningún registro (no toca lo existente; arregla alumnos con huecos o sin datos)</label><br>
             <label><input type="radio" name="c_modo" value="reemplazar"> Reemplazar: borra el rango y lo vuelve a generar</label></div>
-          <div class="modal-field"><label>Semilla (opcional)</label><input name="c_seed" type="number" placeholder="Para repetir el resultado"></div>
+          <div class="modal-field"><label>Semilla (opcional)</label><input name="c_seed" type="number" placeholder="Para repetir el resultado"></div>${extras('c')}
         </div>
       </div>
       <div data-pane="regenerar" hidden>
@@ -614,7 +623,7 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
           <div class="modal-field full"><label><input name="r_vac" type="checkbox" checked> Vacaciones de invierno (se agregan como días no lectivos en feriados)</label></div>
           <div class="modal-field"><label>Vacaciones desde</label><input name="r_vdesde" type="date" value="${anio}-06-22"></div>
           <div class="modal-field"><label>Vacaciones hasta</label><input name="r_vhasta" type="date" value="${anio}-07-03"></div>
-          <div class="modal-field"><label>Semilla (opcional)</label><input name="r_seed" type="number" placeholder="Para repetir el resultado"></div>
+          <div class="modal-field"><label>Semilla (opcional)</label><input name="r_seed" type="number" placeholder="Para repetir el resultado"></div>${extras('r')}
           <div class="modal-field"><label>Escribe REGENERAR para confirmar *</label><input name="r_ok" autocomplete="off"></div>
         </div>
       </div>
@@ -631,6 +640,9 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
     }));
     const sincVac = () => { f.r_vdesde.disabled = f.r_vhasta.disabled = !f.r_vac.checked; };
     f.r_vac.addEventListener('change', sincVac);
+    const sincListo = p => { f[`${p}_meses`].disabled = !f[`${p}_listo`].checked; };
+    ['c', 'r'].forEach(p => f[`${p}_listo`].addEventListener('change', () => sincListo(p)));
+    const opcionesExtra = p => ({ listo: f[`${p}_listo`].checked, mesesPendientes: f[`${p}_meses`].value, bloques: f[`${p}_bloques`].checked });
     f.addEventListener('submit', async event => {
       event.preventDefault();
       const btn = b.querySelector('#genBtn'), texto = btn.textContent;
@@ -640,13 +652,13 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
         if (f.r_ok.value.trim() !== 'REGENERAR') return alert('Escribe REGENERAR para confirmar.');
         url = '/admin/api/regenerar-todo';
         body = { confirmar: 'REGENERAR', seed: f.r_seed.value, options: { desde: f.r_desde.value, hasta: f.r_hasta.value, alumnosPorCurso: f.r_alumnos.value, carga: f.r_carga.value,
-          vacaciones: f.r_vac.checked ? { desde: f.r_vdesde.value, hasta: f.r_vhasta.value } : null } };
+          vacaciones: f.r_vac.checked ? { desde: f.r_vdesde.value, hasta: f.r_vhasta.value } : null, ...opcionesExtra('r') } };
       } else {
         if (!f.c_desde.value || !f.c_hasta.value) return alert('Indica el rango de fechas.');
         const modo = f.c_modo.value;
         if (modo === 'reemplazar' && !confirm(`Se borrarán los registros existentes entre ${fmt(f.c_desde.value)} y ${fmt(f.c_hasta.value)}${f.c_curso.value ? ' del curso elegido' : ''}. ¿Continuar?`)) return;
         url = '/admin/api/generar-escenario';
-        body = { seed: f.c_seed.value, options: { desde: f.c_desde.value, hasta: f.c_hasta.value, carga: f.c_carga.value, cursoId: f.c_curso.value, modo } };
+        body = { seed: f.c_seed.value, options: { desde: f.c_desde.value, hasta: f.c_hasta.value, carga: f.c_carga.value, cursoId: f.c_curso.value, modo, ...opcionesExtra('c') } };
       }
       btn.disabled = true; btn.textContent = 'Generando…';
       try {
@@ -712,7 +724,7 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
   // Filtros y botones se dibujan una sola vez por tabla; loadRows solo redibuja #tRows,
   // así el buscador no se reemplaza (ni pierde el foco) al escribir.
   function renderTablaShell() {
-    const actividad = ['asistencia', 'atrasos', 'retiros', 'reingresos'].includes(T.table);
+    const actividad = ['asistencia', 'atrasos', 'retiros', 'reingresos', 'bloques'].includes(T.table);
     const aviso = actividad ? '<div class="warn">Para asistencia, atrasos, retiros y reingresos es más seguro usar «Registros por día»: guarda las cuatro tablas de forma coherente.</div>'
       : T.table === 'alumnos' ? '<div class="warn">Para alumnos es más cómodo usar la vista «Alumnos». Aquí también se puede: al eliminar se borran sus registros y al cambiar su id se actualizan.</div>' : '';
     $('#content').innerHTML = `<div class="card">${aviso}<div class="filters"><div class="field"><label for="search">Buscar</label><input id="search" type="search" value="${esc(T.q)}" placeholder="Texto en cualquier columna" autocomplete="off"></div><button class="btn secondary" id="clear">Limpiar</button><button class="btn" id="newRow">Nuevo registro</button><button class="btn secondary" id="deleteSelected">Eliminar seleccionados</button><button class="btn secondary" id="importCsv">Importar CSV</button></div><div id="tRows"><div class="empty">Cargando…</div></div></div>`;

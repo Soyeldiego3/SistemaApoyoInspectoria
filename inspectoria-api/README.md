@@ -38,6 +38,8 @@ Abre `/panel.html` (por ejemplo `http://50.19.6.170:8080/panel.html`) o usa el e
   - *Completar o continuar*: genera todos los días lectivos de un rango sin huecos (modo rellenar no toca lo existente; modo reemplazar regenera el rango).
   - *Regenerar todo desde cero*: borra alumnos y actividad, crea cursos completos (~32 alumnos con RUT válido), agrega las vacaciones de invierno a `feriados` y genera el año. Antes guarda un respaldo en `data/backups/`.
   - Modelo: perfiles por alumno (regular, irregular, crónico, crítico, atrasador) derivados del RUT; ausencias en episodios de 1 a 5 días con enfriamiento; más ausencias en invierno, lunes, viernes y días puente; brotes por curso; días difíciles con más atrasos. Niveles: normal ≈ 93 %, alta ≈ 89 %, muy alta ≈ 86 % de asistencia.
+  - *Dejar listos los meses anteriores* (marcado por defecto): los atrasos anteriores al corte quedan justificados, también los que ya existían. El corte deja sin tocar los últimos N meses contando el de «hasta» (por defecto 2: con hasta en diciembre, noviembre y diciembre quedan con atrasos sin justificar). Las inasistencias se justifican en el Sistema de Apoyo.
+  - *Variaciones por bloque* (marcado por defecto): algunos alumnos presentes faltan a un bloque (sobre todo después de almuerzo); se guardan en la tabla `bloques`. En «Asistencia por clase», además, los retiros, reingresos y atrasos largos se reflejan en los bloques que corresponden.
 
 Las ediciones del panel no cambian la estructura de `index.html` ni de `/api/*`: solo los datos.
 
@@ -59,6 +61,7 @@ El panel puede borrar y regenerar todos los datos, y cualquiera que conozca la c
 | `GET /api/atrasos` | `rut, fecha, hora, just` |
 | `GET /api/retiros` | `rut, fecha, hora, quien, motivo` |
 | `GET /api/reingresos` | `rut, fecha, hora, motivo` |
+| `GET /api/bloques` | `[rut, fecha, bloque, estado]` (excepciones por bloque; la tabla se crea al iniciar el servidor) |
 
 ### Panel (requieren sesión)
 | Ruta | Contenido |

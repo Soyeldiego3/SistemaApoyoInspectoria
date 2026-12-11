@@ -213,10 +213,35 @@ const cmp=(a,b)=>a.apellidos.localeCompare(b.apellidos,'es')||a.nombres.localeCo
 const nombre=a=>a.apellidos+', '+a.nombres;
 
 // Registros por alumno y día, rellenados por cargar().
-const ASIS=new Map(),ATR=new Map(),RET=new Map(),REI=new Map();
+const ASIS=new Map(),ATR=new Map(),RET=new Map(),REI=new Map(),BLQ=new Map();
 const clave=(rut,f)=>rut+'|'+f;
 const estado=(rut,f)=>ASIS.get(clave(rut,f));
-function claseEstado(rut,f,b){const e=estado(rut,f);return e==='T'&&b!==1?'P':e}
+// Estado de un alumno en un bloque (1 a 5). Parte del estado del día y lo ajusta con lo que pasó en él:
+// una excepción guardada para ese bloque, el reingreso (llega a mitad de bloque → T; sin retiro, faltó al
+// bloque anterior), el retiro (ausente en los bloques que empiezan después) y la hora del atraso.
+const minutos=h=>{const[a,b]=String(h).split(':').map(Number);return a*60+b};
+const HORARIO=BLOQUES.map(t=>{const m=t.match(/(\d+):(\d+)\D+(\d+):(\d+)/);return{ini:+m[1]*60+ +m[2],fin:+m[3]*60+ +m[4]}});
+function claseEstado(rut,f,b){
+  const e=estado(rut,f);
+  if(e!=='P'&&e!=='T')return e;
+  const k=clave(rut,f),x=BLQ.get(k+'|'+b);
+  if(x)return x;
+  const{ini,fin}=HORARIO[b-1];
+  const ret=RET.get(k),rei=REI.get(k),atr=e==='T'?ATR.get(k):null;
+  const r=ret?minutos(ret.hora):null,i=rei?minutos(rei.hora):null;
+  const conRetiro=r!=null&&(i==null||i>r);
+  if(i!=null&&ini<i&&i<fin)return'T';
+  if(i!=null&&!conRetiro&&b===HORARIO.reduce((n,h,j)=>h.fin<=i?j+1:n,0))return'A';
+  if(conRetiro&&ini>=r&&(i==null||fin<=i))return'A';
+  if(e==='T'){
+    if(!atr)return b===1?'T':'P';
+    const h=minutos(atr.hora);
+    if(b===1)return h<fin?'T':'A';
+    if(ini<h&&h<fin)return'T';
+    if(fin<=h)return'A';
+  }
+  return'P';
+}
 const atraso=(a,f)=>ATR.get(clave(a.rut,f))||null;
 const retiro=(a,f)=>RET.get(clave(a.rut,f))||null;
 const reingreso=(a,f)=>REI.get(clave(a.rut,f))||null;
@@ -224,7 +249,7 @@ const reingreso=(a,f)=>REI.get(clave(a.rut,f))||null;
 // Pide los datos a la API (que lee SQLite) y deja listas las estructuras que usan las vistas.
 async function cargar(){
   const get=async u=>{const r=await fetch(u);if(!r.ok){const e=new Error(u+' '+r.status);e.expiro=r.status===401;throw e}return r.json()};
-  const [base,asis,atr,ret,rei]=await Promise.all(['base','asistencia','atrasos','retiros','reingresos'].map(n=>get('/api/'+n)));
+  const [base,asis,atr,ret,rei,blq]=await Promise.all(['base','asistencia','atrasos','retiros','reingresos','bloques'].map(n=>get('/api/'+n)));
   // "Hoy" = última fecha con cualquier registro (asistencia, atrasos, retiros o reingresos).
   TODAY=[base.hoy,...atr.map(x=>x.fecha),...ret.map(x=>x.fecha),...rei.map(x=>x.fecha)].filter(Boolean).reduce((a,b)=>b>a?b:a,'');
   if(!TODAY){const d=new Date();TODAY=iso(d.getFullYear(),d.getMonth()+1,d.getDate())}
@@ -232,7 +257,8 @@ async function cargar(){
   FER=new Set(base.feriados);CURSOS=base.cursos;AL=base.alumnos;
   ORD=AL.slice().sort(cmp);
   CURSO_OPT=CURSOS.map(c=>[c,c]);TODOS=[['','Todos los cursos'],...CURSO_OPT];
-  [ASIS,ATR,RET,REI].forEach(m=>m.clear());
+  [ASIS,ATR,RET,REI,BLQ].forEach(m=>m.clear());
+  blq.forEach(([rut,f,b,e])=>BLQ.set(clave(rut,f)+'|'+b,e));
   asis.forEach(([rut,f,e])=>ASIS.set(clave(rut,f),e));
   atr.forEach(x=>ATR.set(clave(x.rut,x.fecha),{hora:x.hora,just:!!x.just}));
   ret.forEach(x=>RET.set(clave(x.rut,x.fecha),x));

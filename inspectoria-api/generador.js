@@ -15,7 +15,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const ACT = ['asistencia', 'atrasos', 'retiros', 'reingresos'];
+// 'bloques' guarda solo las excepciones por bloque horario (p. ej. un alumno presente que falta a una clase).
+const ACT = ['asistencia', 'atrasos', 'retiros', 'reingresos', 'bloques'];
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const bad = message => Object.assign(new Error(message), { statusCode: 400 });
 
@@ -46,6 +47,12 @@ const semillaNum = seed => (seed === '' || seed == null || !Number.isFinite(Numb
 const weekday = f => new Date(`${f}T12:00:00Z`).getUTCDay();
 const sumarDias = (f, n) => { const d = new Date(`${f}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const hhmm = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+// Primer día del mes que está `meses - 1` meses antes del mes de `fecha`: lo anterior queda "listo".
+// corteMeses('2026-12-11', 2) → '2026-11-01'.
+const corteMeses = (fecha, meses) => {
+  const d = new Date(Date.UTC(Number(fecha.slice(0, 4)), Number(fecha.slice(5, 7)) - 1 - (meses - 1), 1));
+  return d.toISOString().slice(0, 10);
+};
 const checkRange = (desde, hasta) => {
   if (!ISO.test(desde || '') || !ISO.test(hasta || '') || desde > hasta) throw bad('Rango de fechas no válido.');
 };
@@ -89,6 +96,8 @@ const APELLIDOS = ['González', 'Muñoz', 'Rojas', 'Díaz', 'Pérez', 'Soto', 'C
   'Romero', 'Aravena', 'Vargas', 'Vidal', 'Pino', 'Bustos', 'Leiva', 'Toro', 'Ibáñez', 'Ruiz', 'Cáceres', 'Paredes', 'Lagos', 'Acuña'];
 const MOTIVOS_RETIRO = [['Control médico', 34], ['Malestar de salud', 22], ['Trámite familiar', 20], ['Emergencia familiar', 12], ['Hora dental', 12]];
 const QUIEN_RETIRA = [['Apoderado titular', 45], ['Apoderado suplente', 35], ['Madre', 10], ['Padre', 6], ['Abuela', 4]];
+// Bloque (2 a 5) al que falta un alumno que estaba presente: más después de almuerzo.
+const BLOQUE_FUGA = [[4, 40], [5, 25], [3, 20], [2, 15]];
 const MOTIVOS_REINGRESO = [['Retraso de transporte', 38], ['Control médico', 32], ['Trámite familiar', 22], ['Examen médico', 8]];
 const ponderado = (lista, rng) => {
   let u = rng() * lista.reduce((s, [, p]) => s + p, 0);
@@ -136,7 +145,10 @@ function rasgos(rut, carga) {
     aus: aus * c.aus,
     atr: (atrasador ? 0.10 + r() * 0.10 : 0.01 + r() * 0.03) * c.atr,
     ret: 0.004 + r() * 0.012,
-    rei: 0.002 + r() * 0.008
+    rei: 0.002 + r() * 0.008,
+    // Probabilidad diaria de faltar a un bloque estando presente; ~8 % de los alumnos lo hace seguido
+    // (se arranca de clases). Va al final para no cambiar los demás rasgos.
+    fug: ({ regular: 0.003, irregular: 0.01, 'crónico': 0.02, 'crítico': 0.03 }[perfil] + (r() < 0.08 ? 0.03 + r() * 0.03 : 0)) * c.aus
   };
 }
 
@@ -227,7 +239,9 @@ function createGenerador(db) {
 
   // Genera asistencia para [desde, hasta]. modo: 'rellenar' (solo días-alumno sin ningún registro)
   // o 'reemplazar' (borra el rango y lo vuelve a generar). No abre transacción.
-  function generar({ desde, hasta, cursoId = null, carga = 'alta', modo = 'rellenar', seed }) {
+  // listo: los atrasos anteriores al corte (deja `mesesPendientes` meses sin tocar, contando el de `hasta`)
+  // quedan justificados, también los que ya existían. bloques: genera faltas a bloques sueltos.
+  function generar({ desde, hasta, cursoId = null, carga = 'alta', modo = 'rellenar', seed, listo = false, mesesPendientes = 2, bloques = true }) {
     checkRange(desde, hasta);
     const cal = calendario(db);
     const dias = cal.diasLectivos(desde, hasta);
@@ -235,9 +249,14 @@ function createGenerador(db) {
     if (dias.length > 400) throw bad('El rango es demasiado largo (máximo 400 días lectivos).');
     if (!CARGAS[carga]) carga = 'alta';
     const curso = Number(cursoId) || null;
-    const rng = mulberry32(semillaNum(seed));
+    const semilla = semillaNum(seed);
+    const rng = mulberry32(semilla);
+    // Azar aparte para los bloques: así la misma semilla sigue dando los mismos P/A/T de siempre.
+    const rngB = mulberry32(semilla ^ 0x5BD1E995);
+    const corte = listo ? corteMeses(hasta, mesesPendientes) : null;
     const alumnos = db.prepare(`SELECT id, rut, curso_id FROM alumnos ${curso ? 'WHERE curso_id = ?' : ''} ORDER BY id`).all(...(curso ? [curso] : []));
-    const rep = { dias: dias.length, alumnos: alumnos.length, borrados: 0, asistencia: 0, P: 0, A: 0, T: 0, atrasos: 0, retiros: 0, reingresos: 0, omitidosExistentes: 0, perfiles: {} };
+    const rep = { dias: dias.length, alumnos: alumnos.length, borrados: 0, asistencia: 0, P: 0, A: 0, T: 0, atrasos: 0, retiros: 0, reingresos: 0, bloques: 0, omitidosExistentes: 0, perfiles: {} };
+    if (corte) { rep.corte = corte; rep.atrasosJustificados = 0; }
     if (!alumnos.length) return rep;
 
     const cond = `fecha BETWEEN ? AND ?${curso ? ' AND alumno_id IN (SELECT id FROM alumnos WHERE curso_id = ?)' : ''}`;
@@ -248,7 +267,7 @@ function createGenerador(db) {
     const existentes = new Map();
     const marcar = (id, f, e) => { if (!existentes.has(id)) existentes.set(id, new Map()); const m = existentes.get(id); if (!m.has(f) || e !== 'P') m.set(f, e); };
     db.prepare(`SELECT alumno_id, fecha, estado FROM asistencia WHERE ${cond}`).all(...params).forEach(r => marcar(r.alumno_id, r.fecha, r.estado));
-    ['atrasos', 'retiros', 'reingresos'].forEach(t => db.prepare(`SELECT alumno_id, fecha FROM ${t} WHERE ${cond}`).all(...params)
+    ['atrasos', 'retiros', 'reingresos', 'bloques'].forEach(t => db.prepare(`SELECT alumno_id, fecha FROM ${t} WHERE ${cond}`).all(...params)
       .forEach(r => { if (!existentes.get(r.alumno_id)?.has(r.fecha)) marcar(r.alumno_id, r.fecha, 'P'); }));
 
     const ultimos = db.prepare('SELECT estado FROM asistencia WHERE alumno_id = ? AND fecha < ? ORDER BY fecha DESC LIMIT 6');
@@ -256,6 +275,7 @@ function createGenerador(db) {
     const insT = db.prepare('INSERT INTO atrasos (alumno_id, fecha, hora_llegada, justificado) VALUES (?, ?, ?, ?)');
     const insR = db.prepare('INSERT INTO retiros (alumno_id, fecha, hora_retiro, retira, motivo) VALUES (?, ?, ?, ?, ?)');
     const insI = db.prepare('INSERT INTO reingresos (alumno_id, fecha, hora_reingreso, motivo) VALUES (?, ?, ?, ?)');
+    const insB = db.prepare('INSERT OR IGNORE INTO bloques (alumno_id, fecha, bloque, estado) VALUES (?, ?, ?, ?)');
 
     for (const al of alumnos) {
       al.rasgos = rasgos(al.rut, carga);
@@ -267,10 +287,23 @@ function createGenerador(db) {
       if (ex) rep.omitidosExistentes += [...ex.keys()].filter(f => cal.lectivo(f)).length;
       for (const fila of simularAlumno({ al, dias, cal, rng, existentes: ex, previo })) {
         insS.run(al.id, fila.fecha, fila.estado); rep.asistencia += 1; rep[fila.estado] += 1;
-        if (fila.atraso) { insT.run(al.id, fila.fecha, fila.atraso.hora, fila.atraso.justificado); rep.atrasos += 1; }
+        if (fila.atraso) {
+          const justificado = corte && fila.fecha < corte ? 1 : fila.atraso.justificado;
+          insT.run(al.id, fila.fecha, fila.atraso.hora, justificado); rep.atrasos += 1;
+          if (justificado && !fila.atraso.justificado) rep.atrasosJustificados += 1;
+        }
         if (fila.retiro) { insR.run(al.id, fila.fecha, fila.retiro.hora, fila.retiro.quien, fila.retiro.motivo); rep.retiros += 1; }
         if (fila.reingreso) { insI.run(al.id, fila.fecha, fila.reingreso.hora, fila.reingreso.motivo); rep.reingresos += 1; }
+        // Falta a un bloque estando presente (solo días sin retiro ni reingreso, que ya cambian los bloques).
+        if (bloques && fila.estado !== 'A' && rngB() < al.rasgos.fug && !fila.retiro && !fila.reingreso) {
+          rep.bloques += Number(insB.run(al.id, fila.fecha, ponderado(BLOQUE_FUGA, rngB), 'A').changes);
+        }
       }
+    }
+    // Atrasos que ya existían antes del corte: también quedan justificados.
+    if (corte) {
+      rep.atrasosJustificados += Number(db.prepare(`UPDATE atrasos SET justificado = 1 WHERE justificado = 0 AND fecha < ?${curso ? ' AND alumno_id IN (SELECT id FROM alumnos WHERE curso_id = ?)' : ''}`)
+        .run(...(curso ? [corte, curso] : [corte])).changes);
     }
     rep.estadisticas = estadisticas({ desde, hasta, cursoId: curso });
     return rep;
@@ -358,7 +391,7 @@ function createGenerador(db) {
   }
 
   // Borra alumnos y actividad, crea un curso completo nuevo y genera el año. Hace respaldo antes.
-  function regenerarTodo({ desde, hasta, alumnosPorCurso, carga, vacaciones, seed }) {
+  function regenerarTodo({ desde, hasta, alumnosPorCurso, carga, vacaciones, seed, listo, mesesPendientes, bloques }) {
     checkRange(desde, hasta);
     if (vacaciones) checkRange(vacaciones.desde, vacaciones.hasta);
     const porCurso = Math.max(10, Math.min(45, Number.parseInt(alumnosPorCurso, 10) || 32));
@@ -375,7 +408,7 @@ function createGenerador(db) {
         }
       }
       const alumnosNuevos = crearAlumnos(porCurso, mulberry32(semilla ^ 0x9E3779B9));
-      return { ...generar({ desde, hasta, carga, modo: 'reemplazar', seed: semilla }), borradosAntes: borrados, alumnosNuevos, diasVacaciones };
+      return { ...generar({ desde, hasta, carga, modo: 'reemplazar', seed: semilla, listo, mesesPendientes, bloques }), borradosAntes: borrados, alumnosNuevos, diasVacaciones };
     });
     return { ...rep, respaldo, semilla };
   }
@@ -389,4 +422,4 @@ function createGenerador(db) {
   };
 }
 
-module.exports = { createGenerador, ACT, ISO, bad, checkRange, weekday, sumarDias, hhmm };
+module.exports = { createGenerador, ACT, ISO, bad, checkRange, weekday, sumarDias, hhmm, corteMeses };

@@ -511,7 +511,8 @@ function createAdminRouter(db) {
       if (reingreso && (!HORA.test(reingreso.hora_reingreso || '') || !reingreso.motivo)) throw bad('Reingreso incompleto: hora (HH:MM) y motivo.');
       const key = [alumnoId, body.fecha];
       tx(() => {
-        ACT.forEach(t => db.prepare(`DELETE FROM ${t} WHERE alumno_id = ? AND fecha = ?`).run(...key));
+        // Las excepciones por bloque se conservan si el alumno sigue presente ese día.
+        ACT.filter(t => t !== 'bloques' || (estado !== 'P' && estado !== 'T')).forEach(t => db.prepare(`DELETE FROM ${t} WHERE alumno_id = ? AND fecha = ?`).run(...key));
         if (estado) db.prepare('INSERT INTO asistencia (alumno_id, fecha, estado) VALUES (?, ?, ?)').run(...key, estado);
         if (atraso) db.prepare('INSERT INTO atrasos (alumno_id, fecha, hora_llegada, justificado) VALUES (?, ?, ?, ?)').run(...key, atraso.hora_llegada, atraso.justificado ? 1 : 0);
         if (retiro) db.prepare('INSERT INTO retiros (alumno_id, fecha, hora_retiro, retira, motivo) VALUES (?, ?, ?, ?, ?)').run(...key, retiro.hora_retiro, String(retiro.retira), String(retiro.motivo));
@@ -578,8 +579,12 @@ function createAdminRouter(db) {
             WHERE s.estado IS NULL OR s.estado = 'A'`,
       fix: `INSERT INTO asistencia (alumno_id, fecha, estado) SELECT alumno_id, fecha, 'P' FROM (SELECT alumno_id, fecha FROM retiros UNION SELECT alumno_id, fecha FROM reingresos) WHERE true
             ON CONFLICT (alumno_id, fecha) DO UPDATE SET estado = 'P' WHERE estado = 'A'`, fixTxt: 'marca la asistencia como P' },
+    bloqueAusente: { txt: 'Excepción por bloque en un día sin presencia (A o sin asistencia)',
+      sql: `FROM bloques b LEFT JOIN asistencia s USING (alumno_id, fecha) WHERE s.estado IS NULL OR s.estado = 'A'`,
+      fix: `DELETE FROM bloques WHERE NOT EXISTS (SELECT 1 FROM asistencia s WHERE s.alumno_id = bloques.alumno_id AND s.fecha = bloques.fecha AND s.estado IN ('P', 'T'))`,
+      fixTxt: 'las elimina' },
     diaNoLectivo: { txt: 'Registros en fin de semana o feriado',
-      sql: `FROM (SELECT fecha FROM asistencia UNION ALL SELECT fecha FROM atrasos UNION ALL SELECT fecha FROM retiros UNION ALL SELECT fecha FROM reingresos)
+      sql: `FROM (SELECT fecha FROM asistencia UNION ALL SELECT fecha FROM atrasos UNION ALL SELECT fecha FROM retiros UNION ALL SELECT fecha FROM reingresos UNION ALL SELECT fecha FROM bloques)
             WHERE strftime('%w', fecha) IN ('0', '6') OR fecha IN (SELECT fecha FROM feriados)`,
       fixAll: ACT.map(t => `DELETE FROM ${t} WHERE strftime('%w', fecha) IN ('0', '6') OR fecha IN (SELECT fecha FROM feriados)`), fixTxt: 'los elimina' }
   };
@@ -591,7 +596,7 @@ function createAdminRouter(db) {
   router.get('/coherencia', (req, res) => { try { res.json(revisar()); } catch (error) { sendError(res, error); } });
   router.post('/coherencia/reparar', (req, res) => {
     try {
-      tx(() => ['diaNoLectivo', 'atrasoSinT', 'tSinAtraso', 'salidaAusente'].forEach(id => {
+      tx(() => ['diaNoLectivo', 'atrasoSinT', 'tSinAtraso', 'salidaAusente', 'bloqueAusente'].forEach(id => {
         const p = PROBLEMAS[id];
         (p.fixAll || [p.fix]).forEach(sql => db.prepare(sql).run());
       }));
@@ -600,6 +605,11 @@ function createAdminRouter(db) {
   });
 
   /* ---------- Generación realista (motor en generador.js) ---------- */
+  // Opciones comunes: dejar listos los meses anteriores y generar faltas por bloque.
+  const opcionesExtra = o => {
+    const meses = Number.parseInt(o.mesesPendientes, 10);
+    return { listo: o.listo === true, mesesPendientes: meses >= 1 && meses <= 6 ? meses : 2, bloques: o.bloques !== false };
+  };
   // Borra alumnos y actividad, crea cursos completos y genera el año. Crea un respaldo antes.
   router.post('/regenerar-todo', (req, res) => {
     try {
@@ -607,7 +617,7 @@ function createAdminRouter(db) {
       if (body.confirmar !== 'REGENERAR') throw bad('Falta la confirmación: escribe REGENERAR.');
       const o = body.options || {};
       const vacaciones = o.vacaciones && o.vacaciones.desde && o.vacaciones.hasta ? { desde: o.vacaciones.desde, hasta: o.vacaciones.hasta } : null;
-      res.json(gen.regenerarTodo({ desde: o.desde, hasta: o.hasta, alumnosPorCurso: o.alumnosPorCurso, carga: o.carga, vacaciones, seed: body.seed }));
+      res.json(gen.regenerarTodo({ desde: o.desde, hasta: o.hasta, alumnosPorCurso: o.alumnosPorCurso, carga: o.carga, vacaciones, seed: body.seed, ...opcionesExtra(o) }));
     } catch (error) { sendError(res, sqliteError(error)); }
   });
 
@@ -616,7 +626,7 @@ function createAdminRouter(db) {
     try {
       const body = req.body || {};
       const o = body.options || {};
-      res.json(gen.generar({ desde: o.desde, hasta: o.hasta, cursoId: o.cursoId, carga: o.carga, modo: o.modo === 'reemplazar' ? 'reemplazar' : 'rellenar', seed: body.seed }));
+      res.json(gen.generar({ desde: o.desde, hasta: o.hasta, cursoId: o.cursoId, carga: o.carga, modo: o.modo === 'reemplazar' ? 'reemplazar' : 'rellenar', seed: body.seed, ...opcionesExtra(o) }));
     } catch (error) { sendError(res, sqliteError(error)); }
   });
 
@@ -703,7 +713,7 @@ function createAdminRouter(db) {
           const just = body.justificado != null ? (body.justificado ? 1 : 0) : (actual ? actual.justificado : 0);
           db.prepare('INSERT INTO atrasos (alumno_id, fecha, hora_llegada, justificado) VALUES (?, ?, ?, ?) ON CONFLICT (alumno_id, fecha) DO UPDATE SET hora_llegada = excluded.hora_llegada, justificado = excluded.justificado').run(...key, hora, just);
         } else db.prepare('DELETE FROM atrasos WHERE alumno_id = ? AND fecha = ?').run(...key);
-        if (estado === 'A') ['retiros', 'reingresos'].forEach(t => db.prepare(`DELETE FROM ${t} WHERE alumno_id = ? AND fecha = ?`).run(...key));
+        if (estado === 'A') ['retiros', 'reingresos', 'bloques'].forEach(t => db.prepare(`DELETE FROM ${t} WHERE alumno_id = ? AND fecha = ?`).run(...key));
       });
       res.json(filaDia(alumnoId, body.fecha));
     } catch (error) { sendError(res, sqliteError(error)); }

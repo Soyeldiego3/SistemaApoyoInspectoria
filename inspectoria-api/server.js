@@ -11,6 +11,15 @@ const DB_FILE = process.env.DB_FILE || path.join(__dirname, 'data', 'inspectoria
 
 const db = new DatabaseSync(DB_FILE);
 db.exec('PRAGMA foreign_keys = ON');
+// Excepciones por bloque horario (1 a 5) de un alumno presente ese día, p. ej. faltó a la clase de después de almuerzo.
+// Lo demás de cada bloque se deduce del día (atraso, retiro, reingreso) en index.html.
+db.exec(`CREATE TABLE IF NOT EXISTS bloques (
+  alumno_id INTEGER NOT NULL REFERENCES alumnos(id),
+  fecha     TEXT    NOT NULL,
+  bloque    INTEGER NOT NULL CHECK (bloque BETWEEN 1 AND 5),
+  estado    TEXT    NOT NULL CHECK (estado IN ('P','A','T')),
+  PRIMARY KEY (alumno_id, fecha, bloque)
+) WITHOUT ROWID`);
 const todas = sql => db.prepare(sql).all();
 
 const app = express();
@@ -104,6 +113,11 @@ app.get('/api/asistencia', (req, res) => {
 app.get('/api/atrasos', (req, res) => {
   res.json(todas(`SELECT a.rut, t.fecha, t.hora_llegada AS hora, t.justificado AS just
                   FROM atrasos t JOIN alumnos a ON a.id = t.alumno_id`));
+});
+// Excepciones por bloque: [rut, fecha, bloque, estado].
+app.get('/api/bloques', (req, res) => {
+  res.json(todas(`SELECT a.rut, b.fecha, b.bloque, b.estado FROM bloques b
+                  JOIN alumnos a ON a.id = b.alumno_id ORDER BY b.fecha, a.id`).map(r => [r.rut, r.fecha, r.bloque, r.estado]));
 });
 app.get('/api/retiros', (req, res) => {
   res.json(todas(`SELECT a.rut, t.fecha, t.hora_retiro AS hora, t.retira AS quien, t.motivo
