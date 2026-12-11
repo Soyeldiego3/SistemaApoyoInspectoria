@@ -76,6 +76,29 @@ test('primer arranque: crear el administrador y entrar desde el PC', async () =>
   assert.equal((await api(pc, '/ajustes', { token: tokenPc })).status, 200);
 });
 
+test('datos de demostración: solo admin, valida los meses y la revisión no guarda nada', async () => {
+  const ruta = '/ajustes/demo/completar';
+  const revision = await api(pc, ruta, { method: 'POST', token: tokenPc, body: { meses: 2, alertas: true, casos: true, simular: true } });
+  assert.equal(revision.status, 200, JSON.stringify(revision.datos));
+  assert.equal(revision.datos.simulado, true);
+  assert.equal(revision.datos.respaldo, null); // la revisión no respalda
+  assert.match(revision.datos.corte, /^\d{4}-\d{2}-01$/);
+  assert.deepEqual(revision.datos.inasistencias, { justificativos: 0, dias: 0 });
+
+  assert.equal((await api(pc, ruta, { method: 'POST', token: tokenPc, body: { meses: 0 } })).status, 400);
+  assert.equal((await api(pc, ruta, { method: 'POST', token: tokenPc, body: { meses: 2, casos: 'si' } })).status, 400);
+  const deshacer = await api(pc, '/ajustes/demo/deshacer', { method: 'POST', token: tokenPc, body: { simular: true } });
+  assert.equal(deshacer.status, 200);
+  assert.equal(deshacer.datos.justificativos, 0);
+
+  // Un inspector no puede
+  const inspector = { nombre: 'inspector.demo', password: 'ClavePrueba123' };
+  assert.equal((await api(pc, '/usuarios', { method: 'POST', token: tokenPc, body: inspector })).status, 201);
+  const { datos } = await api(pc, '/auth/login', { method: 'POST', body: { usuario: inspector.nombre, password: inspector.password } });
+  assert.equal((await api(pc, ruta, { method: 'POST', token: datos.token, body: { simular: true } })).status, 403);
+  assert.equal((await api(pc, '/usuarios/inspector.demo', { method: 'DELETE', token: tokenPc })).status, 200);
+});
+
 test('asistencia por clase de una semana: días, faltantes y bloques por alumno', async () => {
   const { abrirDb, guardar } = require('../src/services/asistencia');
   const db = abrirDb();

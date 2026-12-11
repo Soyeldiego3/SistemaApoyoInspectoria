@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
-import { getAuditoriaEstado } from '../api.js';
+import { getAuditoriaEstado, getCredencialesPortal } from '../api.js';
 import { useAvisos } from '../avisos.jsx';
 import { useDetalleSync } from '../detalleSync.js';
 import { haceCuanto } from '../fechas.js';
@@ -95,9 +95,32 @@ export default function BarraSincronizacion({ onSincronizado }) {
     }
   };
 
-  const cargarEstado = () => getAuditoriaEstado()
-    .then((estado) => setUltima(estado?.ultimaSincronizacionExitosa || null))
+  // Estado actual en refs: cargarEstado corre desde listeners registrados una sola vez
+  const requiereRef = useRef(requiere);
+  requiereRef.current = requiere;
+  const ultimaRef = useRef(ultima);
+  ultimaRef.current = ultima;
+
+  // Si faltaban credenciales y alguien las configuró (Ajustes, la hoja de credenciales) o
+  // sincronizó con éxito por otro lado (p. ej. "Sincronizar todos"), el aviso se quita.
+  const revisarCredenciales = () => getCredencialesPortal()
+    .then((c) => {
+      if (!montado.current || !requiereRef.current) return;
+      if ((c.guardadas || c.enMemoria) && !c.invalidas) { setRequiere(false); setError(''); }
+    })
     .catch(() => {});
+
+  const cargarEstado = () => {
+    if (esPc && requiereRef.current) revisarCredenciales();
+    return getAuditoriaEstado()
+      .then((estado) => {
+        const nueva = estado?.ultimaSincronizacionExitosa || null;
+        // Una sincronización más reciente (hecha desde otra pantalla) deja atrás el error anterior
+        if (nueva && ultimaRef.current && nueva > ultimaRef.current) { setRequiere(false); setError(''); }
+        setUltima(nueva);
+      })
+      .catch(() => {});
+  };
 
   const terminoBien = async () => {
     setError('');

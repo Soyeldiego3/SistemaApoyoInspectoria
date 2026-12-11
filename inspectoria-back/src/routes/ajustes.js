@@ -3,6 +3,9 @@ const configuracion = require('../services/configuracion');
 const auditoria = require('../services/auditoria_sistema');
 const inicioWindows = require('../services/inicio_windows');
 const { requerirRol } = require('../middleware/roles');
+const { abrirDb } = require('../services/asistencia');
+const demo = require('../services/demo_meses');
+const { respaldarAhora } = require('../services/respaldo_programado');
 
 const router = express.Router();
 
@@ -49,6 +52,62 @@ router.put('/inicio-windows', async (req, res) => {
   } catch (error) {
     console.error('Error al cambiar el inicio con Windows:', error.message);
     res.status(500).json({ error: 'No se pudo cambiar el inicio con Windows.' });
+  }
+});
+
+// ---- Datos de demostración (solo admin) ----
+// "Completar meses anteriores": deja pendiente solo lo de los últimos N meses (services/demo_meses.js).
+// Body: { meses: 1..12, alertas: bool, casos: bool, simular: bool }. Con simular responde los conteos
+// sin guardar nada. Antes de guardar se hace un respaldo de los datos propios de la app.
+let dbWritable;
+const obtenerDbWritable = () => {
+  if (!dbWritable) dbWritable = abrirDb();
+  return dbWritable;
+};
+
+router.post('/demo/completar', requerirRol('admin'), (req, res) => {
+  const { meses = 2, alertas = false, casos = false, simular = false } = req.body ?? {};
+  if (!demo.mesesValidos(meses) || typeof alertas !== 'boolean' || typeof casos !== 'boolean'
+    || typeof simular !== 'boolean') {
+    return res.status(400).json({ error: `Indica cuántos meses dejar pendientes (${demo.MESES_MIN} a ${demo.MESES_MAX}).` });
+  }
+  try {
+    const respaldo = simular ? null : respaldarAhora();
+    const resultado = demo.completarMesesAnteriores(obtenerDbWritable(), {
+      meses, alertas, casos, simular, usuario: req.usuario.nombre,
+    });
+    if (!simular) {
+      try {
+        auditoria.registrar('demo.meses_completados', req.usuario.nombre, resultado);
+      } catch (error) {
+        console.error('No se pudo registrar en la auditoría:', error.message);
+      }
+    }
+    res.json({ ok: true, ...resultado, respaldo: respaldo?.resultado ?? null });
+  } catch (error) {
+    console.error('Error al completar los meses anteriores:', error.message);
+    res.status(500).json({ error: 'No se pudieron completar los meses anteriores.' });
+  }
+});
+
+// Deshacer: revierte todo lo que hizo "Completar meses anteriores". Body: { simular: bool }
+router.post('/demo/deshacer', requerirRol('admin'), (req, res) => {
+  const { simular = false } = req.body ?? {};
+  if (typeof simular !== 'boolean') return res.status(400).json({ error: 'Solicitud inválida.' });
+  try {
+    const respaldo = simular ? null : respaldarAhora();
+    const resultado = demo.deshacer(obtenerDbWritable(), { simular });
+    if (!simular) {
+      try {
+        auditoria.registrar('demo.meses_deshechos', req.usuario.nombre, resultado);
+      } catch (error) {
+        console.error('No se pudo registrar en la auditoría:', error.message);
+      }
+    }
+    res.json({ ok: true, ...resultado, respaldo: respaldo?.resultado ?? null });
+  } catch (error) {
+    console.error('Error al deshacer los meses completados:', error.message);
+    res.status(500).json({ error: 'No se pudo deshacer.' });
   }
 });
 

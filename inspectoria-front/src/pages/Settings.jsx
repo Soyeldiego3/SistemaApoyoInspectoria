@@ -15,6 +15,7 @@ import CredencialesPortal from '../components/CredencialesPortal.jsx';
 import ExtraccionAutomatica from '../components/ExtraccionAutomatica.jsx';
 import CopiasSeguridad from '../components/CopiasSeguridad.jsx';
 import AccesoTelefono from '../components/AccesoTelefono.jsx';
+import DatosDemostracion from '../components/DatosDemostracion.jsx';
 import Users from './Users.jsx';
 
 // Opciones del selector de paleta, con una muestra de color antes del nombre
@@ -26,13 +27,15 @@ const OPCIONES_PALETA = PALETAS.map((p) => ({
 // Subsecciones de Ajustes. "Red y equipo" solo existe en el PC (acceso desde el teléfono e inicio con Windows).
 // Las credenciales del portal van en "Sincronización" junto a la extracción automática, porque es
 // ExtraccionAutomatica la que abre el panel de credenciales cuando otra pantalla lo pide.
-// "Usuarios" (antes una pestaña del menú) solo la ve el administrador.
+// "Usuarios" (antes una pestaña del menú) solo la ve el administrador. "Demostración" (completar meses
+// anteriores para presentar la app) es del administrador en el PC: /api/ajustes exige loopback.
 const SECCIONES = [
   { id: 'sincronizacion', label: 'Sincronización' },
   { id: 'red', label: 'Red y equipo', soloPc: true },
   { id: 'apariencia', label: 'Apariencia' },
   { id: 'respaldo', label: 'Respaldo' },
   { id: 'usuarios', label: 'Usuarios', soloAdmin: true },
+  { id: 'demo', label: 'Demostración', soloAdmin: true, soloPc: true },
 ];
 
 export default function Settings() {
@@ -186,6 +189,9 @@ export default function Settings() {
 
       {/* ── Usuarios (solo administrador; pages/Users.jsx sin su encabezado) ── */}
       {seccion === 'usuarios' && esAdmin && <Users embebido />}
+
+      {/* ── Datos de demostración (admin, solo PC; components/DatosDemostracion.jsx) ── */}
+      {seccion === 'demo' && esAdmin && esPc && <DatosDemostracion />}
     </div>
   );
 }

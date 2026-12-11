@@ -199,8 +199,8 @@ export default function CaseDetail() {
             <ol className="linea-tiempo">
               <li>
                 <div className="linea-tiempo-cab">
-                  <b>Caso abierto</b>
-                  <span className="muted">{fechaDeIso(caso.creado_en)}{caso.creado_por ? ` · ${caso.creado_por}` : ''}</span>
+                  <b>Caso abierto {fechaDeIso(caso.creado_en)}</b>
+                  <span className="muted">{caso.creado_por ? ` · ${caso.creado_por}` : ''}</span>
                 </div>
                 <p className="muted">Motivo: {etiquetaMotivo(caso.motivo)}</p>
               </li>

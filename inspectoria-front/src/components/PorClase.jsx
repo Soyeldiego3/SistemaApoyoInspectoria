@@ -352,8 +352,11 @@ function Matriz({ bloques, filas, ficha, abrir }) {
           {filas.map((a) => (
             <tr key={a.rut} className="clase-fila" onClick={alClicFila(abrir, a.rut)}>
               <th scope="row">
-                <Link {...ficha(a.rut)}>{a.apellidos}, {a.nombres}</Link>
-                {a.parcial && <span className="tag bad clase-parcial">Faltó a {plural(a.ausencias, 'bloque')}</span>}
+                {/* Nombre y aviso en una línea; si no caben, el aviso baja (flex-wrap) */}
+                <span className="clase-alumno">
+                  <Link {...ficha(a.rut)}>{a.apellidos}, {a.nombres}</Link>
+                  {a.parcial && <span className="tag bad clase-parcial">Faltó a {plural(a.ausencias, 'bloque')}</span>}
+                </span>
               </th>
               {a.estados.map((estado, i) => (
                 <td key={bloques[i].hora_inicio} className={estado ? `estado-${estado}` : undefined}

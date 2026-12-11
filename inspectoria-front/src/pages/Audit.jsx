@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import NumberFlow from '@number-flow/react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -13,7 +14,6 @@ import MenuAcciones from '../components/MenuAcciones.jsx';
 import Paginacion from '../components/Paginacion.jsx';
 import PorClase from '../components/PorClase.jsx';
 import Subsecciones from '../components/Subsecciones.jsx';
-import TarjetaKpi from '../components/TarjetaKpi.jsx';
 import { EmptyState } from '../components/Skeleton.jsx';
 import {
   descargarRespaldo,
@@ -28,7 +28,7 @@ import { useAvisos } from '../avisos.jsx';
 import { descargar } from '../descargas.js';
 import { diaSemana, fechaCorta, fechaLocal, tituloMes } from '../fechas.js';
 import {
-  ORDENES_ALERTAS, PERIODO_AVISO, memoriaAuditar, opcionesOrdenPrioridad, ordenarAlertas, ordenarPrioridad, paginar,
+  ORDENES_ALERTAS, PERIODO_AVISO, fechasDelPeriodo, memoriaAuditar, opcionesOrdenPrioridad, ordenarAlertas, ordenarPrioridad, paginar,
 } from '../filtrosAuditar.js';
 import {
   PERIODOS, PREFIJO_MES, claveMes, esPeriodoMes, rangoPeriodo, rangoSemanaClase,
@@ -141,9 +141,10 @@ function FinDeSemana({ fecha, onVerViernes }) {
   );
 }
 
-function mostrarRango(datos) {
-  if (!datos?.rango?.desde || !datos?.rango?.hasta) return 'No hay suficientes datos para este período';
-  return `Mostrando del ${fechaCorta(datos.rango.desde)} al ${fechaCorta(datos.rango.hasta)}`;
+// "del 01-12-2026 al 11-12-2026" (null si el período no tiene datos suficientes)
+function textoRango(datos) {
+  if (!datos?.rango?.desde || !datos?.rango?.hasta) return null;
+  return `del ${fechaCorta(datos.rango.desde)} al ${fechaCorta(datos.rango.hasta)}`;
 }
 
 const NIVELES = {
@@ -152,42 +153,16 @@ const NIVELES = {
   baja: { label: 'Prioridad baja', clase: '' },
 };
 
-// Resumen del período: plegado muestra una línea con las tres cifras (animadas); al abrirlo,
-// los mismos indicadores con su detalle. Lo abierto se recuerda mientras la app siga abierta.
-function Resumen({ datos }) {
-  const [abierto, setAbiertoEstado] = useState(memoriaAuditar.resumenAbierto);
-  const alternar = () => setAbiertoEstado((v) => { memoriaAuditar.resumenAbierto = !v; return !v; });
-  const resumen = datos?.resumen;
+// Cifras del período para la línea del contador (antes, la tarjeta "Resumen"): faltas y atrasos
+// del período y qué parte sigue sin justificar. Animadas al cambiar los filtros.
+function cifrasPeriodo(resumen) {
   const incidencias = resumen?.incidencias ?? null;
-  const sinJustificar = incidencias ? Math.round((resumen.sinJustificar / incidencias) * 1000) / 10 : null;
-  const afectados = resumen?.alumnosAfectados ?? null;
-  const cifra = (valor, sufijo = '') => (valor == null ? '—'
-    : <NumberFlow value={valor} suffix={sufijo} locales="es-CL" format={{ maximumFractionDigits: 1 }} />);
-  return (
-    <section className={`card audit-resumen${abierto ? ' abierto' : ''}`}>
-      <button type="button" className="audit-resumen-cab" aria-expanded={abierto} aria-controls="audit-resumen-cuerpo"
-        onClick={alternar}>
-        <span className="audit-resumen-linea">
-          <span><b>{cifra(incidencias)}</b> faltas y atrasos</span>
-          <span><b>{cifra(sinJustificar, ' %')}</b> sin justificar</span>
-          <span><b>{cifra(afectados)}</b> {afectados === 1 ? 'alumno' : 'alumnos'} con pendientes</span>
-        </span>
-        <ChevronDown size={18} className="audit-resumen-flecha" aria-hidden="true" />
-        <span className="sr-solo">{abierto ? 'Ocultar detalle del período' : 'Ver detalle del período'}</span>
-      </button>
-      {abierto && (
-        <div id="audit-resumen-cuerpo" className="grupo-kpi audit-resumen-cuerpo">
-          <TarjetaKpi etiqueta="Faltas y atrasos" valor={incidencias}
-            ayuda={incidencias != null
-              ? `${plural(resumen.inasistencias ?? 0, 'inasistencia')} · ${plural(resumen.atrasos ?? 0, 'atraso')}` : null} />
-          <TarjetaKpi etiqueta="Sin justificar" valor={sinJustificar} sufijo=" %" formato={{ maximumFractionDigits: 1 }}
-            ayuda={incidencias ? `${resumen.sinJustificar} de ${incidencias} faltas y atrasos` : null} />
-          <TarjetaKpi etiqueta="Alumnos con pendientes" valor={afectados}
-            ayuda="Tienen al menos una falta o atraso sin justificar" />
-        </div>
-      )}
-    </section>
-  );
+  if (incidencias == null) return [];
+  const sinJustificar = incidencias ? Math.round((resumen.sinJustificar / incidencias) * 1000) / 10 : 0;
+  return [
+    <><NumberFlow value={incidencias} locales="es-CL" /> {incidencias === 1 ? 'falta o atraso' : 'faltas y atrasos'}</>,
+    <><NumberFlow value={sinJustificar} suffix=" %" locales="es-CL" format={{ maximumFractionDigits: 1 }} /> sin justificar</>,
+  ];
 }
 
 function describirMeses(meses = []) {
@@ -255,7 +230,9 @@ const coincideAlumno = (q, a) => coincide(q, a.rut, a.nombres, a.apellidos, a.cu
 
 const POR_PAGINA_PRIORIDAD = 10;
 
-function Prioridad({ datos, tipo, rutaRetorno, q, nivel, setNivel, claveFiltros, hayFiltros, onLimpiar }) {
+function Prioridad({
+  datos, tipo, rutaRetorno, q, nivel, setNivel, claveFiltros, hayFiltros, onLimpiar, ranura,
+}) {
   const [orden, setOrdenEstado] = useState(memoriaAuditar.ordenPrioridad);
   const setOrden = (valor) => { memoriaAuditar.ordenPrioridad = valor; setOrdenEstado(valor); };
   // Página: se recuerda mientras la app siga abierta (al volver de la ficha queda igual) y
@@ -323,16 +300,19 @@ function Prioridad({ datos, tipo, rutaRetorno, q, nivel, setNivel, claveFiltros,
   const desde = (pagina - 1) * POR_PAGINA_PRIORIDAD + 1;
   return (
     <>
-      <p className="muted audit-nota">
-        Primero los alumnos que más conviene citar: baja asistencia del año, faltas seguidas o atrasos sin justificar.
-      </p>
       {/* Nivel (desplegable) + orden (un botón que cicla: por prioridad → media primero → menor
-          asistencia → más pendientes); en el teléfono el botón muestra solo el orden actual */}
-      <div className="prioridad-filtros">
-        <Desplegable valor={nivel} onChange={setNivel} etiqueta="Nivel de prioridad" opciones={opciones} />
-        <BotonOrden opciones={ordenesNivel} valor={ordenActual.id} onChange={setOrden} />
-      </div>
-      <Contador cantidad={visibles.length} singular="alumno" hayFiltros={hayFiltros} onLimpiar={onLimpiar} />
+          asistencia → más pendientes), dentro de la tarjeta de filtros (ranura) */}
+      {ranura && createPortal(
+        <div className="prioridad-filtros">
+          <Desplegable valor={nivel} onChange={setNivel} etiqueta="Nivel de prioridad" opciones={opciones} />
+          <BotonOrden opciones={ordenesNivel} valor={ordenActual.id} onChange={setOrden} />
+        </div>,
+        ranura,
+      )}
+      <Contador cantidad={visibles.length} singular="alumno" hayFiltros={hayFiltros} onLimpiar={onLimpiar}
+        detalle={[...cifrasPeriodo(datos.resumen), textoRango(datos)]}
+        ayuda={'Primero los alumnos que más conviene citar: baja asistencia del año, faltas seguidas o atrasos sin '
+          + 'justificar. Las cifras son del período elegido: todas las faltas y atrasos, y qué parte sigue sin justificar.'} />
       {!visibles.length && (
         <p className="muted">
           {q.trim() ? 'Ningún alumno coincide con la búsqueda.' : 'Ningún alumno en este nivel.'}
@@ -393,14 +373,15 @@ function Cursos({ datos, q, hayFiltros, onLimpiar, periodoAlumnos }) {
   };
   return (
     <>
-    {datos.promedioGeneralInasistencia != null && (
-      <p className="muted">
-        Promedio de inasistencia del colegio: {datos.promedioGeneralInasistencia}%.
-        "Sobre el promedio" falta más que el resto; "bajo el promedio", menos.
-        Toca un curso para ver sus alumnos.
-      </p>
-    )}
-    <Contador cantidad={visibles.length} singular="curso" hayFiltros={hayFiltros} onLimpiar={onLimpiar} />
+    <Contador cantidad={visibles.length} singular="curso" hayFiltros={hayFiltros} onLimpiar={onLimpiar}
+      detalle={[
+        datos.promedioGeneralInasistencia != null
+          && `inasistencia del colegio ${String(datos.promedioGeneralInasistencia).replace('.', ',')} %`,
+        ...cifrasPeriodo(datos.resumen),
+        textoRango(datos),
+      ]}
+      ayuda={'"Sobre el promedio" falta más que el resto del colegio; "bajo el promedio", menos. '
+        + 'Toca un curso para ver sus alumnos.'} />
     {!visibles.length && <p className="muted">Ningún curso coincide con la búsqueda.</p>}
     <div className="list">
       {visibles.map((curso) => (
@@ -452,7 +433,7 @@ const POR_PAGINA_ALERTAS = 10;
 
 // Una alerta como fila compacta: alumno, título y prioridad; al tocarla se despliega el detalle
 // (fechas, gestión, nota y acciones). mostrarTipo: con el chip "Todas", el título lleva el tipo.
-function FilaAlerta({ alerta, mostrarTipo, rutaRetorno, onCambio, onVerPorClase, onAbrirCaso, cola }) {
+function FilaAlerta({ alerta, mostrarTipo, rutaRetorno, onCambio, onVerPorClase, onAbrirCaso, cola, rango }) {
   const avisar = useAvisos();
   const [abierta, setAbierta] = useState(false);
   const [nota, setNota] = useState(alerta.gestion?.nota || '');
@@ -461,7 +442,8 @@ function FilaAlerta({ alerta, mostrarTipo, rutaRetorno, onCambio, onVerPorClase,
   const [error, setError] = useState('');
   const gestion = alerta.gestion;
   const estado = ESTADOS_ALERTA[alerta.estado];
-  const fechas = alerta.evidencia || [];
+  // Chips: solo las fechas del período elegido (la de asistencia trae las faltas de todo el año)
+  const { enPeriodo: fechas, antes } = fechasDelPeriodo(alerta.evidencia, rango);
   const idCuerpo = `alerta-${alerta.clave}`;
   // Ficha en Inasistencias con todas las faltas: la evidencia puede incluir justificadas (licencias)
   const ficha = {
@@ -516,18 +498,26 @@ function FilaAlerta({ alerta, mostrarTipo, rutaRetorno, onCambio, onVerPorClase,
       {abierta && (
         <div className="alerta-fila-cuerpo" id={idCuerpo}>
           {alerta.detalle && <p className="muted">{alerta.detalle}</p>}
-          {fechas.length > 0 && (
+          {(fechas.length > 0 || antes > 0) && (
             <div className="tags start">
               {fechas.slice(-MAX_FECHAS).map((fecha) => <span key={fecha} className="tag">{fechaCorta(fecha)}</span>)}
               {fechas.length > MAX_FECHAS && <span className="muted">y {fechas.length - MAX_FECHAS} más</span>}
+              {antes > 0 && (
+                <span className="muted">{fechas.length ? 'y ' : ''}{antes} antes del período</span>
+              )}
             </div>
           )}
           {gestion && (
             <p className="muted">
               {alerta.casosNuevos > 0 && (
                 <span className="tag warn" style={{ marginRight: 6 }}>
-                  {plural(alerta.casosNuevos, 'falta nueva', 'faltas nuevas')} desde que se atendió
+                  {alerta.tipo === 'asistencia_riesgo'
+                    ? plural(alerta.casosNuevos, 'falta sin justificar', 'faltas sin justificar')
+                    : plural(alerta.casosNuevos, 'falta nueva', 'faltas nuevas')} desde que se atendió
                 </span>
+              )}
+              {alerta.cayoBajoMinimo && (
+                <span className="tag bad" style={{ marginRight: 6 }}>Bajó del 85 % después de atenderla</span>
               )}
               {ESTADOS_ALERTA[gestion.estado]?.label} el {fechaCorta(fechaLocal(new Date(gestion.actualizado_en)))}
               {gestion.usuario ? ` por ${gestion.usuario}` : ''}.
@@ -584,7 +574,7 @@ function FilaAlerta({ alerta, mostrarTipo, rutaRetorno, onCambio, onVerPorClase,
 
 function Alertas({
   datos, rutaRetorno, periodo, onUltimos30, onRangoCompleto, onCambio, onVerPorClase, onAbrirCaso,
-  q, tipoAlerta, setTipoAlerta, ordenAlertas, setOrdenAlertas, hayFiltros, onLimpiar,
+  q, tipoAlerta, setTipoAlerta, ordenAlertas, setOrdenAlertas, hayFiltros, onLimpiar, ranura,
 }) {
   const [filtro, setFiltroEstado] = useState(memoriaAuditar.filtroAlertas);
   const setFiltro = (valor) => { memoriaAuditar.filtroAlertas = valor; setFiltroEstado(valor); };
@@ -612,7 +602,7 @@ function Alertas({
   const nuevas = filtradas.filter((a) => a.estado === 'nueva').length;
   const opciones = [
     { id: 'nuevas', label: `Pendientes (${nuevas})` },
-    { id: 'gestionadas', label: `Atendidas (${filtradas.length - nuevas})` },
+    { id: 'gestionadas', label: `Revisadas (${filtradas.length - nuevas})` },
     { id: 'todas', label: `Todas (${filtradas.length})` },
   ];
   const visibles = ordenarAlertas(filtradas.filter(porEstado), ordenAlertas);
@@ -644,19 +634,21 @@ function Alertas({
           )}
         </div>
       )}
-      {/* Estado y tipo (desplegables) + orden (botón que cicla). En el teléfono, estado y tipo en
-          una fila y el botón debajo, a la derecha */}
-      <div className="filtros-con-orden">
-        <Desplegable valor={filtro} onChange={setFiltro} etiqueta="Estado de las alertas" opciones={aOpciones(opciones)} />
-        <Desplegable valor={tipoAlerta} onChange={setTipoAlerta} etiqueta="Tipo de alerta" opciones={aOpciones(tipos)} />
-        <BotonOrden opciones={ORDENES_ALERTAS} valor={ordenAlertas} onChange={setOrdenAlertas} />
-      </div>
-      {(tipoAlerta === 'asistencia_riesgo' || tipoAlerta === 'todos') && enEstado.some((a) => a.tipo === 'asistencia_riesgo') && (
-        <p className="muted alertas-nota">
-          Asistencia: % del año escolar; aparecen los alumnos que faltaron en el período.
-        </p>
+      {/* Estado y tipo (desplegables) + orden (botón que cicla), dentro de la tarjeta de filtros
+          (ranura). En el teléfono, estado y tipo en una fila y el botón debajo, a la derecha */}
+      {ranura && createPortal(
+        <div className="filtros-con-orden">
+          <Desplegable valor={filtro} onChange={setFiltro} etiqueta="Estado de las alertas" opciones={aOpciones(opciones)} />
+          <Desplegable valor={tipoAlerta} onChange={setTipoAlerta} etiqueta="Tipo de alerta" opciones={aOpciones(tipos)} />
+          <BotonOrden opciones={ORDENES_ALERTAS} valor={ordenAlertas} onChange={setOrdenAlertas} />
+        </div>,
+        ranura,
       )}
-      <Contador cantidad={visibles.length} singular="alerta" hayFiltros={hayFiltros} onLimpiar={onLimpiar} />
+      <Contador cantidad={visibles.length} singular="alerta" hayFiltros={hayFiltros} onLimpiar={onLimpiar}
+        detalle={[textoRango(datos)]}
+        ayuda={'Las fechas de cada alerta son las del período elegido. "Asistencia del año" usa el % de todo el año '
+          + 'escolar y aparece si el alumno faltó en el período. Una alerta ya atendida vuelve a pendientes si hay '
+          + 'faltas nuevas sin justificar o si el alumno baja del 85 %.'} />
       {!visibles.length ? (
         <p className="muted">
           {conFiltros ? 'Ninguna alerta coincide con los filtros.'
@@ -668,7 +660,7 @@ function Alertas({
             {items.map((alerta) => (
               <FilaAlerta key={`${alerta.clave}:${alerta.estado}`} alerta={alerta} cola={cola}
                 mostrarTipo={tipoAlerta === 'todos'} rutaRetorno={rutaRetorno} onCambio={onCambio}
-                onVerPorClase={onVerPorClase} onAbrirCaso={onAbrirCaso} />
+                onVerPorClase={onVerPorClase} onAbrirCaso={onAbrirCaso} rango={datos.rango} />
             ))}
           </ul>
           {total > 1 && (
@@ -768,6 +760,8 @@ export default function Audit() {
   const [error, setError] = useState('');
   const [avisoRango, setAvisoRango] = useState('');
   const [recarga, setRecarga] = useState(0);
+  // Segunda fila de la tarjeta de filtros: Alertas y A quién citar ponen ahí sus filtros (portal)
+  const [ranura, setRanura] = useState(null);
   // "Respaldar notas de alertas" (menú ⋮ del encabezado)
   const respaldo = useRespaldarNotas();
   // Último día con datos cuando hoy no tiene registros (se ofrece verlo con un botón)
@@ -821,7 +815,7 @@ export default function Audit() {
     setDatos((previo) => {
       if (!previo?.alertas) return previo;
       const alertas = previo.alertas.map((a) => (a.clave === clave
-        ? { ...a, gestion, estado: gestion ? gestion.estado : 'nueva', casosNuevos: 0 }
+        ? { ...a, gestion, estado: gestion ? gestion.estado : 'nueva', casosNuevos: 0, cayoBajoMinimo: false }
         : a));
       return { ...previo, alertas };
     });
@@ -1108,6 +1102,9 @@ export default function Audit() {
             <input className="input" type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} aria-label="Fecha hasta" />
           </div>
         )}
+        {/* Filtros propios de la pestaña (Alertas: estado, tipo y orden; A quién citar: nivel y orden).
+            Los pone cada pestaña con createPortal; vacía se oculta */}
+        <div className="audit-filtros-tab" ref={setRanura} />
       </section>
 
       {avisoRango && <p className="msg" role="status">{avisoRango}</p>}
@@ -1119,7 +1116,9 @@ export default function Audit() {
           </button>
         </div>
       )}
-      {datos && tab !== 'clase' && <p className="muted">{mostrarRango(datos)}</p>}
+      {datos && datos.tab === tab && tab !== 'clase' && !textoRango(datos) && (
+        <p className="muted">No hay suficientes datos para este período.</p>
+      )}
       {error && <p className="msg error" role="alert">{error}</p>}
 
       {tab === 'clase' ? (
@@ -1143,7 +1142,8 @@ export default function Audit() {
         <FinDeSemana fecha={finDeSemana} onVerViernes={verDia} />
       ) : cargando || (datos && datos.tab !== tab) ? (
         // También mientras llegan los datos de la pestaña recién elegida
-        <EmptyState texto="Revisando los datos…" filas={4} />
+        // Aparece con un retraso corto: si los datos llegan al tiro, no parpadea
+        <div className="audit-cargando"><EmptyState texto="Revisando los datos…" filas={4} /></div>
       ) : (
         <>
           <Avisos datos={datos} descargando={sincronizando}
@@ -1151,16 +1151,15 @@ export default function Audit() {
           {tab === 'alertas' ? (
             <Alertas key={reinicioAlertas} datos={datos} rutaRetorno={rutaRetorno} onCambio={actualizarAlerta}
               periodo={periodo} onUltimos30={() => cambiarPeriodo('30dias')} onVerPorClase={verPorClase}
-              onAbrirCaso={abrirCasoDesdeAlerta}
+              onAbrirCaso={abrirCasoDesdeAlerta} ranura={ranura}
               onRangoCompleto={estadoDatos?.primeraFechaAsistencia ? usarRangoCompleto : null}
               q={q} tipoAlerta={tipoAlerta} setTipoAlerta={setTipoAlerta}
               ordenAlertas={ordenAlertas} setOrdenAlertas={setOrdenAlertas}
               hayFiltros={hayFiltros} onLimpiar={limpiarFiltros} />
           ) : (
             <>
-              <Resumen datos={datos} />
               {tab === 'prioridad'
-                ? <Prioridad datos={datos} tipo={tipo} rutaRetorno={rutaRetorno} q={q}
+                ? <Prioridad datos={datos} tipo={tipo} rutaRetorno={rutaRetorno} q={q} ranura={ranura}
                     nivel={nivel} setNivel={setNivel} claveFiltros={[tipo, curso, periodo, desde, hasta].join('|')}
                     hayFiltros={hayFiltros} onLimpiar={limpiarFiltros} />
                 : <Cursos datos={datos} q="" hayFiltros={hayFiltros} onLimpiar={limpiarFiltros}

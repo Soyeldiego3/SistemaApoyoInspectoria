@@ -11,8 +11,6 @@ export const memoriaAuditar = {
   ordenPrioridad: 'alta',
   // "A quién citar": página actual para la combinación de filtros `clave` (vuelve a 1 si cambia)
   paginaPrioridad: { clave: '', pagina: 1 },
-  // Resumen del período (arriba de A quién citar / Por curso): plegado o abierto
-  resumenAbierto: false,
   // "Por clase", todos los cursos: Set de cursos abiertos; null = solo el primero
   clasesAbiertas: null,
   // "Alertas": nuevas | gestionadas | todas
@@ -32,6 +30,16 @@ export function paginar(lista, pagina, porPagina) {
   const total = Math.max(1, Math.ceil(lista.length / porPagina));
   const actual = Math.min(Math.max(1, pagina || 1), total);
   return { items: lista.slice((actual - 1) * porPagina, actual * porPagina), pagina: actual, total };
+}
+
+// Fechas de una alerta (ordenadas) separadas según el período elegido: las del período (chips) y
+// cuántas son anteriores (la alerta de asistencia trae las faltas de todo el año). Sin rango, todas.
+export function fechasDelPeriodo(fechas = [], rango = null) {
+  if (!rango?.desde || !rango?.hasta) return { enPeriodo: [...fechas], antes: 0 };
+  return {
+    enPeriodo: fechas.filter((f) => f >= rango.desde && f <= rango.hasta),
+    antes: fechas.filter((f) => f < rango.desde).length,
+  };
 }
 
 // Orden de la lista de alertas (BotonOrden). El primero es el del back: pendientes,

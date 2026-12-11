@@ -564,6 +564,24 @@ export function setNavegadorHeadless(headless) {
   });
 }
 
+// Datos de demostración (admin, solo PC). "Completar meses anteriores": deja pendiente solo lo de
+// los últimos `meses` meses. { meses, alertas, casos, simular } → { corte, inasistencias:{justificativos, dias},
+// atrasos:{justificativos, dias}, alertas:{revisadas, siguenPendientes}|null, citaciones|null, casos|null, respaldo }
+export function completarMesesDemo({ meses, alertas = false, casos = false, simular = false }) {
+  return request('/ajustes/demo/completar', {
+    method: 'POST',
+    body: JSON.stringify({ meses, alertas, casos, simular }),
+  });
+}
+
+// Revierte lo anterior. → { justificativos, alertas, citaciones, casos, simulado, respaldo }
+export function deshacerMesesDemo({ simular = false } = {}) {
+  return request('/ajustes/demo/deshacer', {
+    method: 'POST',
+    body: JSON.stringify({ simular }),
+  });
+}
+
 export function getUsuarios() {
   return request('/usuarios');
 }

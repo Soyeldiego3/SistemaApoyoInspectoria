@@ -341,18 +341,20 @@ a { color: inherit; text-decoration: none; }
   .filtros-con-orden { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .filtros-con-orden > .boton-orden { grid-column: 1 / -1; justify-self: end; }
 }
-/* Resumen del período (A quién citar / Comparar cursos): una línea con las cifras; se despliega */
-.audit-resumen { padding: 0; overflow: hidden; }
-.audit-resumen-cab { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 18px;
-  background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.audit-resumen-cab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.audit-resumen-linea { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--muted); font-size: .88rem; }
-.audit-resumen-linea b { color: var(--text); font-size: 1.15rem; font-weight: 600; margin-right: 4px; }
-.audit-resumen-flecha { flex: none; color: var(--muted); transition: transform .2s ease; }
-.audit-resumen.abierto .audit-resumen-flecha { transform: rotate(180deg); }
-.audit-resumen-cuerpo { padding: 4px 18px 18px; border-top: 1px solid var(--borde); padding-top: 16px; }
-@media (hover: hover) { .audit-resumen-cab:hover .audit-resumen-flecha { color: var(--text); } }
-@media (prefers-reduced-motion: reduce) { .audit-resumen-flecha { transition: none; } }
+/* Segunda fila de la tarjeta de filtros: los de la pestaña (Alertas / A quién citar), por portal */
+.audit-filtros-tab { grid-column: 1 / -1; border-top: 1px solid var(--borde); padding-top: 10px; }
+.audit-filtros-tab:empty { display: none; }
+/* Línea del contador: cifra · detalle · detalle (ⓘ); hace salto de línea en el teléfono */
+.contador { display: grid; gap: 6px; }
+.contador-texto { flex: 1 1 auto; min-width: 0; overflow: hidden; padding-block: 2px; }
+.contador-partes { display: flex; flex-wrap: wrap; align-items: center; row-gap: 2px; margin-left: -18px; }
+.contador-partes > span::before { content: '·'; display: inline-block; width: 18px; text-align: center; }
+.contador-ayuda-btn { display: inline-grid; place-items: center; width: 26px; height: 26px; margin: -4px 0 -4px 4px; vertical-align: middle;
+  border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.contador-ayuda-btn[aria-expanded="true"] { color: var(--accent); background: var(--accent-soft); }
+.contador-ayuda-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) { .contador-ayuda-btn:hover { color: var(--text); background: var(--card-2); } }
+.contador-ayuda { margin: 0; font-size: .85rem; line-height: 1.4; }
 .audit-filters :disabled { opacity: .5; cursor: not-allowed; }
 .audit-custom-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .audit-custom-dates .input { min-width: 0; padding: 10px 8px; }
@@ -477,7 +479,6 @@ a { color: inherit; text-decoration: none; }
 .audit-senales { margin-top: 8px; }
 .audit-razones { display: block; margin-top: 6px; font-size: .8rem; }
 .audit-nivel { flex-direction: column; align-items: flex-end; }
-.audit-nota { font-size: .85rem; }
 
 /* Badge de alertas nuevas sobre "Auditar" */
 .nav-icono { position: relative; display: inline-grid; place-items: center; }
@@ -486,7 +487,6 @@ a { color: inherit; text-decoration: none; }
   line-height: 18px; text-align: center; }
 
 /* Auditar → Alertas */
-.alertas-nota { font-size: .85rem; margin-top: -4px; }
 /* Lista compacta: una tarjeta por alerta (alumno, título y prioridad); al tocarla se despliega */
 .alertas-lista, .audit-paginada { scroll-margin-top: 140px; }
 .alertas-lista > ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
@@ -591,7 +591,8 @@ button.calendario-dia:hover { outline: 2px solid var(--text); outline-offset: -2
 .clase-tabla td.estado-P { color: var(--ok); }
 .clase-tabla td.estado-A { color: var(--bad); background: var(--bad-soft); }
 .clase-tabla td.estado-T { color: var(--warn); }
-.clase-parcial { display: table; margin-top: 4px; }
+.clase-alumno { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.clase-parcial { white-space: nowrap; font-size: .72rem; padding-block: 1px; }
 .clase-leyenda b { margin-right: 4px; }
 .clase-leyenda .estado-P { color: var(--ok); }
 .clase-leyenda .estado-A { color: var(--bad); }
@@ -1296,11 +1297,13 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
   .orden-icono { animation: orden-girar .3s cubic-bezier(.2, .8, .2, 1); }
   .list.reordenada > * { animation: orden-entrar .35s cubic-bezier(.2, .8, .2, 1) both; }
   /* Auditoría: la lista entra suave al cambiar de página, orden o filtro */
-  .audit-entrada > * { animation: orden-entrar .3s cubic-bezier(.2, .8, .2, 1) both; }
-  .audit-entrada > :nth-child(2) { animation-delay: 20ms; }
-  .audit-entrada > :nth-child(3) { animation-delay: 40ms; }
-  .audit-entrada > :nth-child(4) { animation-delay: 60ms; }
-  .audit-entrada > :nth-child(n+5) { animation-delay: 80ms; }
+  /* Corta: los datos llegan casi al instante, así que una entrada larga se siente acelerada */
+  .audit-entrada > * { animation: orden-entrar .18s cubic-bezier(.2, .8, .2, 1) both; }
+  .audit-entrada > :nth-child(2) { animation-delay: 12ms; }
+  .audit-entrada > :nth-child(3) { animation-delay: 24ms; }
+  .audit-entrada > :nth-child(n+4) { animation-delay: 36ms; }
+  /* "Revisando los datos…" aparece solo si la carga tarda más de 200 ms (si no, no parpadea) */
+  .audit-cargando { animation: audit-aparece .15s ease-out 200ms both; }
   .list.reordenada > :nth-child(2) { animation-delay: 20ms; }
   .list.reordenada > :nth-child(3) { animation-delay: 40ms; }
   .list.reordenada > :nth-child(4) { animation-delay: 60ms; }
@@ -1309,3 +1312,19 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 }
 @keyframes orden-girar { from { transform: rotate(-180deg) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes orden-entrar { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ── Datos de demostración (Ajustes, components/DatosDemostracion.jsx) ── */
+.demo-datos-opciones { display: grid; gap: 10px; margin-top: 14px; }
+.demo-datos-opciones .row { flex-wrap: wrap; row-gap: 6px; }
+.row.demo-datos-check { justify-content: flex-start; gap: 8px; flex-wrap: nowrap; align-items: flex-start; cursor: pointer; }
+.demo-datos-check input { margin-top: 3px; flex: none; }
+.demo-datos-revision {
+  margin-top: 14px; padding: 12px 14px; border-radius: var(--r-sm);
+  background: var(--card-2); box-shadow: inset 0 0 0 1px var(--line);
+}
+.demo-datos-revision p { margin: 0 0 6px; }
+.demo-datos-revision ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.demo-datos-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.demo-datos-acciones .btn { width: auto; }
+.demo-datos-revision .btn.ghost { background: var(--card); }
+@keyframes audit-aparece { from { opacity: 0; } to { opacity: 1; } }

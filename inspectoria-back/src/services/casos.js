@@ -385,6 +385,7 @@ module.exports = {
   agenda,
   crearCaso,
   actualizarCaso,
+  estadoSegunCitaciones,
   crearCitacion,
   actualizarCitacion,
   datosCarta,

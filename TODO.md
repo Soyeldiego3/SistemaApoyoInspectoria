@@ -19,10 +19,31 @@
 
 - Quitar código sin uso: KpiCard.jsx y clases CSS antiguas (.inicio-*, .kpis.ficha, .alumnos-exportar).
 
+- Mejorar vista de JustifySheet. de los alumnos. Mejorar vista del calendario, agregar seleccion multiple manteniendo y soltando. exportar vista de calendario.
+
+- Integrar de mejor forma el slider selector de cantidad de inasistencias y atrasos en seccion de alumnos.
+
+- Mejorar distribucion de incio, dejarla mas constante y con menos cambios de tamaño. (proximas citaciones tiene limite??)
+
+- Relleno de datos automatico falla al completar datos antiguos. revisar generacion de datos en portal y demostracion como admin en el sistema.
+
+- Auditoría/Alertas: cuando un alumno ya no alcanza el 85 % este año, decir "Ya no alcanza el 85 % este año (quedan N días de clases)" en vez de "necesita 232 días seguidos…" (services/alertas.js detectarAsistenciaRiesgo + riesgo_asistencia.js; los días que quedan se pueden calcular con feriados.diasDeClase).
+
+- Auditoría/Alertas: agrupar las alertas por alumno (una tarjeta con todos sus motivos) para no repetir al mismo alumno y que el número se acerque a los alumnos reales.
+
+- Auditoría/Alertas: título más claro para "Faltando más": "faltó N de los últimos M días" en vez de solo el cambio de % (detectarCaida).
+
+
 ## En progreso
  
 
 ## Completado
+- Auditoría: las fechas de cada alerta corresponden al período elegido ("y N antes del período"); una alerta de asistencia ya atendida solo vuelve a pendientes con faltas nuevas sin justificar o si el alumno baja del 85 %.
+
+- Auditoría: filtros de cada pestaña dentro de la tarjeta de filtros y resumen en una sola línea con el contador (sin tarjeta "Resumen").
+
+- Auditoría: animación de carga más corta; el esqueleto solo aparece si la carga tarda.
+
 - Linea de tiempo con las justificaciones realizadas en el año. casos, etc.
 
 - revisar que los alumnos citados existan en la base de datos

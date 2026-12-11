@@ -1,7 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ORDENES_ALERTAS, opcionesOrdenPrioridad, ordenarAlertas, ordenarPrioridad, paginar, siguienteOrden,
+  ORDENES_ALERTAS, fechasDelPeriodo, opcionesOrdenPrioridad, ordenarAlertas, ordenarPrioridad, paginar, siguienteOrden,
 } from '../filtrosAuditar.js';
+
+describe('fechasDelPeriodo (chips de una alerta)', () => {
+  const fechas = ['2026-08-19', '2026-10-13', '2026-11-18', '2026-12-07', '2026-12-11'];
+
+  it('deja en los chips solo las fechas del período y cuenta las anteriores', () => {
+    expect(fechasDelPeriodo(fechas, { desde: '2026-11-12', hasta: '2026-12-11' }))
+      .toEqual({ enPeriodo: ['2026-11-18', '2026-12-07', '2026-12-11'], antes: 2 });
+  });
+
+  it('una fecha posterior al período no se muestra ni cuenta como anterior', () => {
+    expect(fechasDelPeriodo(fechas, { desde: '2026-10-01', hasta: '2026-11-30' }))
+      .toEqual({ enPeriodo: ['2026-10-13', '2026-11-18'], antes: 1 });
+  });
+
+  it('sin rango muestra todas', () => {
+    expect(fechasDelPeriodo(fechas, null)).toEqual({ enPeriodo: fechas, antes: 0 });
+    expect(fechasDelPeriodo(undefined, null)).toEqual({ enPeriodo: [], antes: 0 });
+  });
+});
 
 const lista = Array.from({ length: 12 }, (_, i) => i + 1);
 

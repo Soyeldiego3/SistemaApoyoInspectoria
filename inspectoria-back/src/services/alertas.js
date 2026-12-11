@@ -270,6 +270,22 @@ function asistenciaEnRiesgo(db, { hasta, curso }) {
     const faltas = filas.filter(esFalta);
     const riesgo = riesgoAsistencia({ dias: filas.length, presentes: filas.length - faltas.length });
     if (!riesgo) continue;
+    // Última falta con la que el % del año pasó de ≥85 % a <85 % (solo si hoy sigue bajo; se cuenta
+    // desde que hay días suficientes para que el % sea confiable)
+    let fechaCruce = null;
+    if (riesgo.nivel === 'bajo') {
+      let dias = 0;
+      let presentes = 0;
+      let estabaBajo = false;
+      for (const fila of filas) {
+        dias += 1;
+        if (!esFalta(fila)) presentes += 1;
+        if (dias < ALERTAS.asistencia.minDias) continue;
+        const bajo = presentes * 100 < ASISTENCIA_MINIMA * dias;
+        if (bajo && !estabaBajo) fechaCruce = fila.fecha;
+        estabaBajo = bajo;
+      }
+    }
     alumnos.push({
       rut,
       curso: cursoAlumno,
@@ -279,6 +295,8 @@ function asistenciaEnRiesgo(db, { hasta, curso }) {
       justificadas: faltas.filter((f) => f.justificado).length,
       desde: filas[0].fecha, // las filas vienen ordenadas por fecha
       fechasFaltas: faltas.map((f) => f.fecha),
+      fechasSinJustificar: faltas.filter((f) => !f.justificado).map((f) => f.fecha),
+      fechaCruce,
       riesgo,
     });
   }
@@ -310,8 +328,13 @@ function detectarAsistenciaRiesgo(db, { desde, hasta, curso }) {
         + ` en ${a.dias} días con clases desde el ${fechaCorta(a.desde)}`
         + (faltanMeses ? ' (faltan meses por descargar)' : '')
         + `. El ${ASISTENCIA_MINIMA} % es el mínimo de asistencia para la promoción.`,
-      // Las faltas del año: si falta de nuevo, la alerta ya atendida vuelve a pendientes
+      // Las faltas del año (chips y conteos)
       evidencia: [...a.fechasFaltas],
+      // Lo que devuelve a pendientes una alerta ya atendida: una falta nueva SIN justificar o haber
+      // bajado del 85 % después (una falta ya justificada no le pide nada nuevo al inspector)
+      reabreCon: [...a.fechasSinJustificar, a.fechaCruce].filter(Boolean),
+      fechasSinJustificar: [...a.fechasSinJustificar],
+      fechaCruce: a.fechaCruce,
     };
   });
 }
@@ -361,22 +384,29 @@ function detectarAlertas(db, { desde, hasta, curso }) {
 }
 
 // Cruza las alertas con su gestión. Una alerta gestionada vuelve a "nueva" si aparece
-// evidencia posterior a la fecha en que se gestionó.
+// evidencia posterior a la fecha en que se gestionó (alerta.reabreCon si la regla lo define;
+// si no, toda la evidencia). cayoBajoMinimo: la de asistencia volvió por bajar del 85 % después.
 function aplicarGestion(alertas, gestiones) {
   const porClave = new Map(gestiones.map((g) => [g.clave, g]));
   const orden = { alta: 0, media: 1 };
   return alertas.map((alerta) => {
     const gestion = porClave.get(alerta.clave) || null;
-    if (!gestion) return { ...alerta, estado: 'nueva', gestion: null, casosNuevos: 0 };
+    if (!gestion) return { ...alerta, estado: 'nueva', gestion: null, casosNuevos: 0, cayoBajoMinimo: false };
     // Fecha local del PC (actualizado_en está en UTC; de noche en Chile ya sería "mañana")
     const momento = new Date(gestion.actualizado_en);
     const desdeGestion = `${momento.getFullYear()}-${String(momento.getMonth() + 1).padStart(2, '0')}-${String(momento.getDate()).padStart(2, '0')}`;
-    const casosNuevos = alerta.evidencia.filter((fecha) => fecha > desdeGestion).length;
+    const nuevas = new Set((alerta.reabreCon ?? alerta.evidencia).filter((fecha) => fecha > desdeGestion));
+    const cayoBajoMinimo = Boolean(alerta.fechaCruce && alerta.fechaCruce > desdeGestion);
+    // casosNuevos: faltas nuevas que cuentan (el cruce bajo el 85 % no es una falta aparte)
+    const casosNuevos = alerta.tipo === 'asistencia_riesgo'
+      ? (alerta.fechasSinJustificar || []).filter((fecha) => fecha > desdeGestion).length
+      : nuevas.size;
     return {
       ...alerta,
-      estado: casosNuevos ? 'nueva' : gestion.estado,
+      estado: nuevas.size ? 'nueva' : gestion.estado,
       gestion,
       casosNuevos,
+      cayoBajoMinimo,
     };
   }).sort((a, b) => (a.estado === 'nueva' ? 0 : 1) - (b.estado === 'nueva' ? 0 : 1)
     || orden[a.prioridad] - orden[b.prioridad]
