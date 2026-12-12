@@ -27,7 +27,13 @@
 
 - Limpiar Pruebas (tests) dejar solo lo mas necesario y essencial.
 
+- Implementar seccion de "observaciones" para cada alumno en su ficha. (fecha de observacion, ingresada por, asignatura, tipo de observacion)
+
+- Observaciones influye en Auditoria. muchas observaciones pueden llegar a citacion del apoderado. 
+
 ## En progreso
+
+
 
 ## Completado
 
