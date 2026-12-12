@@ -140,6 +140,37 @@ tfoot td{border-top:1px solid var(--line);font-weight:600}
 .bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
 .bar.low i{background:var(--bad)}
 .bar::after{content:"";position:absolute;left:85%;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+/* Observaciones */
+.thb{padding:0;background:none;border:0;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer}
+.thb:hover{color:var(--ink)}
+th[aria-sort=ascending] .thb::after{content:" ▲"}
+th[aria-sort=descending] .thb::after{content:" ▼"}
+td.wr{white-space:normal;min-width:96px}
+td.txt{white-space:normal;min-width:220px;line-height:1.45}
+.obs th{white-space:normal;vertical-align:bottom}
+.obs th,.obs td{padding:8px 9px}
+.obs td{vertical-align:top}
+.obs td.acc{width:1%}
+.obs td.fe{font-size:.82rem}
+.obs .mono{white-space:nowrap}
+.obs td.acc .ico{display:grid;margin:0 0 4px}
+input.chk{width:18px;height:18px;margin:0;padding:0;vertical-align:middle;cursor:pointer}
+.ico{display:inline-grid;place-items:center;width:30px;height:28px;margin:0 3px 3px 0;border:0;border-radius:5px;color:#fff;cursor:pointer}
+.ico:hover{filter:brightness(1.1)}
+.ico.ed{background:#d98a1c}.ico.del{background:var(--bad)}.ico.ver{background:#2f86bf}
+.pager{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px;color:var(--muted);font-size:.85rem}
+.pager .btn[disabled]{opacity:.45;cursor:default}
+dialog.dlg{width:min(700px,94vw);max-height:92vh;padding:0;border:1px solid var(--line);border-radius:10px;color:var(--ink)}
+dialog.dlg::backdrop{background:rgba(11,22,38,.55)}
+.dlg form,.dlg .bd{display:flex;flex-direction:column;gap:14px;padding:22px 24px}
+.dlg h2{margin:0;font-size:1.25rem}
+.dlg .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.dlg .acts{display:flex;justify-content:flex-end;gap:10px}
+.dlg label.inl{display:flex;align-items:center;gap:8px;margin:28px 0 0;color:var(--ink);font-size:.9rem}
+.dlg dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 16px;margin:0;font-size:.9rem}
+.dlg dt{color:var(--muted);font-weight:600}
+.dlg dd{margin:0;white-space:pre-wrap}
+textarea{width:100%;min-height:160px;padding:9px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;font:inherit;color:inherit;resize:vertical}
 </style>
 </head>
 <body>
@@ -634,7 +665,147 @@ function vAnual(){
   redraw();
 }
 
-const VIEWS={inicio:vInicio,'asistencia-clase':vClase,atrasos:()=>vLista('atrasos'),retiro:()=>vLista('retiro'),reingreso:()=>vLista('reingreso'),mensual:vMensual,anual:vAnual};
+// Observaciones del libro de clases. Se piden al entrar a la vista (no son parte de cargar()).
+const TIPOS_OBS=['ANOTACIÓN NEGATIVA','ANOTACIÓN POSITIVA','OBSERVACIÓN GENERAL','CITACIÓN APODERADO','ENTREVISTA ESTUDIANTE','ENTREVISTA APODERADO'];
+const ETAPAS_OBS=['Ingreso','En seguimiento','Cerrada'];
+const ASIG_SUG=['Lenguaje y Literatura','Matemática','Historia, Geografía y Ciencias Sociales','Ciencias Naturales','Inglés','Educación Física y Salud','Artes Visuales','Música','Tecnología','Religión','Orientación','Inspectoría General','UCE'];
+const COLS_O=[['alumno','Alumno'],['curso','Curso'],['fecha','Fecha observación'],['fecha_ingreso','Fecha ingreso'],['ingresada_por','Ingresada por'],['asignatura','Asignatura'],['tipo','Tipo observación'],['observacion','Observación'],['etapa','Etapa'],['revisado','Revisado'],[null,'Acción']];
+const O={curso:'',por:'',asig:'',tipo:'',q:'',n:'10',pag:1,ord:'fecha_ingreso',dir:-1,datos:[]};
+const CAB_O='<h1>Observaciones</h1><p class="lead">Anotaciones, citaciones y entrevistas registradas en el libro de clases.</p>';
+const fmtO=f=>f.split('-').reverse().join('-');
+const fmtI=f=>fmtO(f.slice(0,10))+'<br>'+f.slice(11);
+const ETAPA_K={Ingreso:'T','En seguimiento':'N',Cerrada:'P'};
+const optE=(list,v)=>list.map(([k,l])=>'<option value="'+xe(k)+'"'+(k===v?' selected':'')+'>'+xe(l)+'</option>').join('');
+const selE=(id,label,list,v)=>'<div><label for="'+id+'">'+label+'</label><select id="'+id+'">'+optE(list,v)+'</select></div>';
+const icoO=p=>'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
+const IC_ED=icoO('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>'),IC_DEL=icoO('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),IC_VER=icoO('<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/>');
+const porDef=()=>{try{return localStorage.getItem('obsPor')||'Inspector'}catch(e){return'Inspector'}};
+// fetch con JSON; un 401 vuelve al login como el resto de la página.
+async function api(u,o){
+  const r=await fetch(u,o?{method:o.method,headers:{'Content-Type':'application/json'},body:o.body?JSON.stringify(o.body):undefined}:undefined);
+  if(r.status===401){salir(EXPIRO);const e=new Error(EXPIRO);e.expiro=true;throw e}
+  if(!r.ok){let m='El servidor respondió con un error ('+r.status+').';try{m=(await r.json()).error||m}catch(e){}throw new Error(m)}
+  return r.status===204?null:r.json();
+}
+const recargarO=async()=>{O.datos=await api('/api/observaciones')};
+async function vObs(){
+  W(CAB_O+'<p class="empty">Cargando observaciones…</p>');
+  try{await recargarO()}catch(e){if(!e.expiro&&cur==='observaciones')W(CAB_O+'<p class="err">No se pudieron cargar las observaciones. '+xe(e.message)+'</p>');return}
+  if(cur!=='observaciones')return;
+  const uniq=k=>[...new Set(O.datos.map(x=>x[k]))].sort((a,b)=>a.localeCompare(b,'es')).map(v=>[v,v]);
+  W(CAB_O+'<div class="actions"><button type="button" class="btn" id="oNueva">Ingresar nueva observación</button></div>'+
+    '<div class="filters">'+sel('oCurso','Curso',TODOS,O.curso)+selE('oPor','Ingresada por',[['','Todos'],...uniq('ingresada_por')],O.por)+
+    selE('oAsig','Asignatura',[['','Todas'],...uniq('asignatura')],O.asig)+selE('oTipo','Tipo observación',[['','Todos'],...TIPOS_OBS.map(t=>[t,t])],O.tipo)+
+    '<div><label for="oQ">Buscar</label><input id="oQ" type="search" placeholder="Alumno, RUT o texto" autocomplete="off" value="'+xe(O.q)+'"></div>'+
+    sel('oN','Mostrar',[10,25,50,100].map(n=>[n,n+' registros']),O.n,'max-width:140px')+'</div>'+
+    '<p class="count" id="cnt"></p><div class="tw" id="tbl"></div><div class="pager" id="oPag"></div>');
+  // El buscador reacciona al escribir; los selects, al cambiar. Solo vuelve a la página 1 si el valor cambió.
+  [['oCurso','curso'],['oPor','por'],['oAsig','asig'],['oTipo','tipo'],['oQ','q'],['oN','n']].forEach(([id,k])=>{const e=$('#'+id);e[id==='oQ'?'oninput':'onchange']=()=>{if(O[k]===e.value)return;O[k]=e.value;O.pag=1;redraw()}});
+  $('#oNueva').onclick=()=>formObs(null);
+  $('#tbl').onclick=e=>{
+    const b=e.target.closest('button');if(!b)return;
+    const x=O.datos.find(o=>o.id===+(b.dataset.oed||b.dataset.odel||b.dataset.over));
+    if(b.dataset.ord){const k=b.dataset.ord;O.dir=O.ord===k?-O.dir:(k==='fecha'||k==='fecha_ingreso'?-1:1);O.ord=k;redraw();const t=document.querySelector('[data-ord="'+k+'"]');if(t)t.focus()}
+    else if(b.dataset.oed&&x)formObs(x);
+    else if(b.dataset.over&&x)verObs(x);
+    else if(b.dataset.odel&&x)borrarObs(x);
+  };
+  $('#tbl').onchange=e=>{
+    const c=e.target;
+    if(c.dataset.rev)return revisarObs([+c.dataset.rev],c.checked);
+    if(c.id==='oTodas'){
+      const ids=visiblesO().map(x=>x.id);
+      if(!ids.length||!confirm('¿Marcar '+(c.checked?'como revisadas':'como no revisadas')+' las '+ids.length+' observaciones de esta página?')){c.checked=!c.checked;return}
+      revisarObs(ids,c.checked);
+    }
+  };
+  $('#oPag').onclick=e=>{const b=e.target.closest('[data-pag]');if(b){O.pag+=+b.dataset.pag;redraw();$('#work').scrollTop=0}};
+  redraw=pintarO;
+  redraw();
+}
+function filtradasO(){
+  const q=O.q.trim().toLowerCase(),k=O.ord,ci=c=>CURSOS.indexOf(c),cs=(a,b)=>a<b?-1:a>b?1:0;
+  return O.datos.filter(x=>(!O.curso||x.curso===O.curso)&&(!O.por||x.ingresada_por===O.por)&&(!O.asig||x.asignatura===O.asig)&&(!O.tipo||x.tipo===O.tipo)&&
+    (!q||[x.alumno,x.rut,x.observacion,x.ingresada_por,x.asignatura,x.tipo,x.etapa].join(' ').toLowerCase().includes(q)))
+   .sort((a,b)=>O.dir*(k==='curso'?ci(a.curso)-ci(b.curso):k==='revisado'?a.revisado-b.revisado:k==='alumno'||k==='observacion'||k==='ingresada_por'||k==='asignatura'?String(a[k]).localeCompare(String(b[k]),'es'):cs(String(a[k]),String(b[k])))||b.id-a.id);
+}
+function visiblesO(){const n=+O.n,f=filtradasO(),pags=Math.max(1,Math.ceil(f.length/n));O.pag=Math.min(Math.max(1,O.pag),pags);return f.slice((O.pag-1)*n,O.pag*n)}
+function pintarO(){
+  const f=filtradasO(),vis=visiblesO(),n=+O.n,pags=Math.max(1,Math.ceil(f.length/n)),ini=(O.pag-1)*n;
+  $('#cnt').textContent=f.length+(f.length===1?' registro':' registros')+(f.length<O.datos.length?' (de '+O.datos.length+')':'');
+  if(!vis.length){$('#tbl').innerHTML='<p class="empty">'+(O.datos.length?'No hay observaciones con estos filtros.':'Todavía no hay observaciones registradas.')+'</p>';$('#oPag').innerHTML='';return}
+  const todas=vis.every(x=>x.revisado);
+  $('#tbl').innerHTML='<table class="obs"><thead><tr>'+COLS_O.map(([k,l])=>
+    k==='revisado'?'<th>'+l+' <input type="checkbox" class="chk" id="oTodas" aria-label="Marcar como revisadas las observaciones de esta página"'+(todas?' checked':'')+'></th>':
+    k?'<th aria-sort="'+(O.ord===k?(O.dir>0?'ascending':'descending'):'none')+'"><button type="button" class="thb" data-ord="'+k+'">'+l+'</button></th>':'<th>'+l+'</th>').join('')+
+    '</tr></thead><tbody>'+vis.map(x=>{const nm=xe(x.alumno);return'<tr><td class="wr">'+nm+'<br><span class="mono">'+xe(x.rut)+'</span></td><td>'+xe(x.curso)+'</td><td class="fe">'+fmtO(x.fecha)+'</td><td class="fe">'+fmtI(x.fecha_ingreso)+'</td>'+
+      '<td class="wr">'+xe(x.ingresada_por)+'</td><td class="wr">'+xe(x.asignatura)+'</td><td class="wr">'+xe(x.tipo)+'</td><td class="txt">'+xe(x.observacion)+'</td>'+
+      '<td>'+chip(ETAPA_K[x.etapa]||'N',xe(x.etapa))+'</td><td><input type="checkbox" class="chk" data-rev="'+x.id+'"'+(x.revisado?' checked':'')+' aria-label="Revisada: observación de '+nm+' del '+fmtO(x.fecha)+'"></td>'+
+      '<td class="acc"><button type="button" class="ico ed" data-oed="'+x.id+'" title="Editar" aria-label="Editar observación de '+nm+'">'+IC_ED+'</button>'+
+      '<button type="button" class="ico del" data-odel="'+x.id+'" title="Eliminar" aria-label="Eliminar observación de '+nm+'">'+IC_DEL+'</button>'+
+      '<button type="button" class="ico ver" data-over="'+x.id+'" title="Ver" aria-label="Ver observación de '+nm+'">'+IC_VER+'</button></td></tr>'}).join('')+'</tbody></table>';
+  $('#oPag').innerHTML='<button type="button" class="btn ghost sm" data-pag="-1"'+(O.pag<=1?' disabled':'')+'>Anterior</button>'+
+    '<span>Mostrando '+(ini+1)+' a '+(ini+vis.length)+' · Página '+O.pag+' de '+pags+'</span>'+
+    '<button type="button" class="btn ghost sm" data-pag="1"'+(O.pag>=pags?' disabled':'')+'>Siguiente</button>';
+}
+async function revisarObs(ids,v){
+  try{await api('/api/observaciones/revisado',{method:'PATCH',body:{ids,revisado:v}});O.datos.forEach(x=>{if(ids.includes(x.id))x.revisado=v?1:0})}
+  catch(e){if(!e.expiro)alert(e.message)}
+  if(cur==='observaciones'&&redraw)redraw();
+}
+async function borrarObs(x){
+  if(!confirm('¿Eliminar la observación de '+x.alumno+' del '+fmtO(x.fecha)+'? No se puede deshacer.'))return;
+  try{await api('/api/observaciones/'+x.id,{method:'DELETE'});O.datos=O.datos.filter(o=>o.id!==x.id);redraw()}
+  catch(e){if(!e.expiro)alert(e.message)}
+}
+function dialogo(html){
+  const d=document.createElement('dialog');d.className='dlg';d.innerHTML=html;
+  document.body.appendChild(d);d.addEventListener('close',()=>d.remove());d.showModal();
+  return d;
+}
+function verObs(x){
+  const d=dialogo('<div class="bd"><h2>Observación</h2><dl>'+
+    [['Alumno',x.alumno+' · '+x.rut],['Curso',x.curso],['Fecha observación',fmtO(x.fecha)],['Fecha ingreso',fmtO(x.fecha_ingreso.slice(0,10))+' '+x.fecha_ingreso.slice(11)],
+     ['Ingresada por',x.ingresada_por],['Asignatura',x.asignatura],['Tipo',x.tipo],['Etapa',x.etapa],['Revisado',x.revisado?'Sí':'No'],['Observación',x.observacion]]
+    .map(([t,v])=>'<dt>'+t+'</dt><dd>'+xe(v)+'</dd>').join('')+'</dl><div class="acts"><button type="button" class="btn" id="dCerrar">Cerrar</button></div></div>');
+  d.querySelector('#dCerrar').onclick=()=>d.close();
+}
+function formObs(x){
+  const al=x&&AL.find(a=>a.rut===x.rut),curso0=al?al.curso:(O.curso||CURSOS[0]);
+  const asigs=[...new Set([...ASIG_SUG,...O.datos.map(o=>o.asignatura)])].sort((a,b)=>a.localeCompare(b,'es'));
+  const d=dialogo('<form novalidate><h2>'+(x?'Editar observación':'Ingresar nueva observación')+'</h2>'+
+    '<div class="row">'+sel('dCur','Curso',CURSO_OPT,curso0)+'<div><label for="dAl">Alumno</label><select id="dAl"></select></div></div>'+
+    '<div class="row"><div><label for="dFe">Fecha observación</label><input id="dFe" type="date" max="'+TODAY+'" value="'+(x?x.fecha:TODAY)+'"></div>'+
+    '<div><label for="dPor">Ingresada por</label><input id="dPor" type="text" maxlength="120" value="'+xe(x?x.ingresada_por:porDef())+'"></div></div>'+
+    '<div class="row"><div><label for="dAs">Asignatura</label><input id="dAs" type="text" list="dAsL" maxlength="120" autocomplete="off" placeholder="Escribe o elige una asignatura" value="'+xe(x?x.asignatura:'')+'">'+
+    '<datalist id="dAsL">'+asigs.map(a=>'<option value="'+xe(a)+'">').join('')+'</datalist></div>'+selE('dTi','Tipo observación',TIPOS_OBS.map(t=>[t,t]),x?x.tipo:TIPOS_OBS[0])+'</div>'+
+    '<div class="row">'+selE('dEt','Etapa',ETAPAS_OBS.map(t=>[t,t]),x?x.etapa:'Ingreso')+'<div><label class="inl"><input type="checkbox" class="chk" id="dRev"'+(x&&x.revisado?' checked':'')+'> Revisado</label></div></div>'+
+    '<div><label for="dTx">Observación</label><textarea id="dTx" maxlength="4000">'+xe(x?x.observacion:'')+'</textarea></div>'+
+    '<p class="err" id="dErr" role="alert" hidden></p>'+
+    '<div class="acts"><button type="button" class="btn ghost" id="dCan">Cancelar</button><button type="submit" class="btn" id="dOk">'+(x?'Guardar cambios':'Guardar observación')+'</button></div></form>');
+  const q=s=>d.querySelector(s),cur0=q('#dCur'),alSel=q('#dAl');
+  const llenar=rut=>{alSel.innerHTML=optE(ORD.filter(a=>a.curso===cur0.value).map(a=>[a.rut,nombre(a)]),rut)};
+  llenar(al?al.rut:'');cur0.onchange=()=>llenar('');
+  q('#dCan').onclick=()=>d.close();
+  const falla=t=>{const e=q('#dErr');e.textContent=t;e.hidden=false};
+  q('form').onsubmit=async ev=>{
+    ev.preventDefault();
+    const b={rut:alSel.value,fecha:q('#dFe').value,ingresada_por:q('#dPor').value.trim(),asignatura:q('#dAs').value.trim(),tipo:q('#dTi').value,etapa:q('#dEt').value,revisado:q('#dRev').checked,observacion:q('#dTx').value.trim()};
+    if(!b.rut)return falla('Elige un alumno.');
+    if(!b.fecha)return falla('Indica la fecha de la observación.');
+    if(!esDia(b.fecha))return falla('Esa fecha no es día de clases (fin de semana, feriado o vacaciones).');
+    if(!b.ingresada_por||!b.asignatura||!b.observacion)return falla('Completa quién la ingresa, la asignatura y el texto de la observación.');
+    const ok=q('#dOk');ok.disabled=true;
+    try{
+      await api('/api/observaciones'+(x?'/'+x.id:''),{method:x?'PUT':'POST',body:b});
+      try{localStorage.setItem('obsPor',b.ingresada_por)}catch(e){}
+      d.close();await recargarO();if(cur==='observaciones'&&redraw)redraw();
+    }catch(e){if(e.expiro)d.close();else falla(e.message)}
+    finally{ok.disabled=false}
+  };
+}
+
+const VIEWS={inicio:vInicio,'asistencia-clase':vClase,atrasos:()=>vLista('atrasos'),retiro:()=>vLista('retiro'),reingreso:()=>vLista('reingreso'),mensual:vMensual,anual:vAnual,observaciones:vObs};
 
 /* ---------- Eventos ---------- */
 $('#nav').addEventListener('click',e=>{

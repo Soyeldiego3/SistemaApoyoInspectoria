@@ -99,6 +99,93 @@ const QUIEN_RETIRA = [['Apoderado titular', 45], ['Apoderado suplente', 35], ['M
 // Bloque (2 a 5) al que falta un alumno que estaba presente: más después de almuerzo.
 const BLOQUE_FUGA = [[4, 40], [5, 25], [3, 20], [2, 15]];
 const MOTIVOS_REINGRESO = [['Retraso de transporte', 38], ['Control médico', 32], ['Trámite familiar', 22], ['Examen médico', 8]];
+
+/* ---------- Observaciones (anotaciones, citaciones, entrevistas) ----------
+ * Independientes de la asistencia: no están en ACT. Son raras: la mayoría de los alumnos no tiene ninguna. */
+const SQL_OBSERVACIONES = `CREATE TABLE IF NOT EXISTS observaciones (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  alumno_id     INTEGER NOT NULL REFERENCES alumnos(id),
+  fecha         TEXT    NOT NULL,
+  fecha_ingreso TEXT    NOT NULL,
+  ingresada_por TEXT    NOT NULL,
+  asignatura    TEXT    NOT NULL,
+  tipo          TEXT    NOT NULL,
+  observacion   TEXT    NOT NULL,
+  etapa         TEXT    NOT NULL DEFAULT 'Ingreso' CHECK (etapa IN ('Ingreso','En seguimiento','Cerrada')),
+  revisado      INTEGER NOT NULL DEFAULT 0 CHECK (revisado IN (0,1))
+);
+CREATE INDEX IF NOT EXISTS observaciones_fecha ON observaciones(fecha);`;
+const TIPOS_OBS = ['ANOTACIÓN NEGATIVA', 'ANOTACIÓN POSITIVA', 'OBSERVACIÓN GENERAL', 'CITACIÓN APODERADO', 'ENTREVISTA ESTUDIANTE', 'ENTREVISTA APODERADO'];
+const ETAPAS_OBS = ['Ingreso', 'En seguimiento', 'Cerrada'];
+// Quién ingresa la observación: [nombre, rol, asignatura]. Personas inventadas.
+const PERSONAL = [
+  ['CAROLINA PAZ MUÑOZ TAPIA', 'profe', 'Lenguaje y Literatura'],
+  ['RODRIGO ANDRÉS SOTO VERGARA', 'profe', 'Matemática'],
+  ['MARCELA IVONNE FUENTES ARAYA', 'profe', 'Historia, Geografía y Ciencias Sociales'],
+  ['FELIPE IGNACIO ROJAS CARRASCO', 'profe', 'Ciencias Naturales'],
+  ['DANIELA ALEJANDRA PIZARRO LEIVA', 'profe', 'Inglés'],
+  ['CRISTIAN EDUARDO NAVARRO TORO', 'profe', 'Educación Física y Salud'],
+  ['PAULA ANDREA SALAZAR VIDAL', 'profe', 'Artes Visuales'],
+  ['JORGE LUIS CÁCERES BRAVO', 'profe', 'Música'],
+  ['VALERIA SOLEDAD ORTIZ CAMPOS', 'profe', 'Tecnología'],
+  ['MAURICIO ESTEBAN HENRÍQUEZ PARRA', 'insp', 'Inspectoría General'],
+  ['PATRICIA ELENA GALLARDO RIVERA', 'insp', 'Inspectoría General'],
+  ['SEBASTIÁN ALONSO ARAVENA LAGOS', 'uce', 'UCE'],
+  ['LORENA BEATRIZ MOLINA GUZMÁN', 'ori', 'Orientación']
+];
+// Plantillas: [tipo, categoría, quién la ingresa, texto]. Marcadores: {n} nombre de pila, {E}/{e} «El/el estudiante»
+// o «La/la estudiante», {o} terminación o/a, {asig} asignatura de quien la ingresa, {dia} «el lunes 5 de octubre», {hora}.
+const PLANTILLAS_OBS = [
+  ['ANOTACIÓN NEGATIVA', 'conducta', 'profe', '{n} utiliza el celular durante la clase de {asig} pese a que se le pidió guardarlo en dos oportunidades. Al solicitarle que lo entregue, se niega y responde de forma desafiante.'],
+  ['ANOTACIÓN NEGATIVA', 'conducta', 'profe', '{E} interrumpe reiteradamente la clase conversando en voz alta y lanzando papeles a sus compañeros. Se le llama la atención en tres ocasiones sin cambio de actitud.'],
+  ['ANOTACIÓN NEGATIVA', 'conducta', 'profe', '{E} sale de la sala durante la clase de {asig} sin autorización y regresa veinte minutos después sin una justificación.'],
+  ['ANOTACIÓN NEGATIVA', 'conducta', 'profe', 'Durante la evaluación de {asig}, {n} es sorprendid{o} utilizando un torpedo. Se le retira la prueba y se informa a UTP para aplicar el reglamento de evaluación.'],
+  ['ANOTACIÓN NEGATIVA', 'conducta', 'profe', '{n} no trabaja durante la clase de {asig}: no saca sus materiales, no desarrolla la guía y se mantiene con audífonos pese a las indicaciones.'],
+  ['ANOTACIÓN NEGATIVA', 'conducta', 'profe', '{E} responde de manera irrespetuosa al profesor cuando se le pide tomar asiento, usando garabatos frente al curso.'],
+  ['ANOTACIÓN NEGATIVA', 'responsabilidad', 'profe', '{n} no presenta el trabajo de {asig} en la fecha acordada, por tercera vez en el semestre. Se le da un nuevo plazo y se informa al apoderado por libreta de comunicaciones.'],
+  ['ANOTACIÓN NEGATIVA', 'responsabilidad', 'profe', '{E} no trae los materiales solicitados con anticipación para la clase de {asig}, lo que le impide realizar la actividad práctica.'],
+  ['OBSERVACIÓN GENERAL', 'responsabilidad', 'profe', '{n} no se presenta a la evaluación de {asig} y no entrega justificativo. Se recalendariza según el reglamento de evaluación.'],
+  ['OBSERVACIÓN GENERAL', 'responsabilidad', 'profe', 'Se informa al apoderado de {n}, mediante libreta de comunicaciones, la baja de sus calificaciones en {asig} durante el semestre. Se ofrece apoyo en horario de atención.'],
+  ['ANOTACIÓN POSITIVA', 'positiva', 'profe', '{n} demuestra excelente disposición en la clase de {asig}, apoyando a compañeros que tenían dificultades con la actividad.'],
+  ['ANOTACIÓN POSITIVA', 'positiva', 'profe', '{E} destaca por su participación y responsabilidad en el proyecto de {asig}, con un trabajo de muy buena calidad.'],
+  ['ANOTACIÓN POSITIVA', 'positiva', 'profe', '{n} muestra una notable mejoría en su conducta y en su rendimiento en {asig} durante las últimas semanas. Se felicita su esfuerzo.'],
+  ['ANOTACIÓN POSITIVA', 'positiva', 'profe', '{E} colabora voluntariamente en el orden de la sala y de los materiales al término de la clase.'],
+  ['ANOTACIÓN POSITIVA', 'positiva', 'insp', '{n} entrega en inspectoría un celular que encontró en el patio durante el recreo. Se destaca su honestidad.'],
+  ['CITACIÓN APODERADO', 'convivencia', 'insp', '{E} reconoce que {dia} se retiró del establecimiento a las {hora} horas sin autorización. Al encontrarse con el inspector en el pasillo, lo evadió y se dirigió a la salida junto a otro compañero. Uno de los inspectores sale a buscarl{o} y le solicita que regrese, a lo que accede. Se informa al apoderado y se le cita a entrevista con Inspectoría General.'],
+  ['ANOTACIÓN NEGATIVA', 'convivencia', 'insp', 'Durante el recreo, {n} protagoniza un conflicto con un compañero de otro curso que termina en empujones. Se separa a los involucrados y se conversa con ambos en inspectoría. Se aplica medida formativa según el Reglamento Interno.'],
+  ['ANOTACIÓN NEGATIVA', 'convivencia', 'insp', '{E} es sorprendid{o} fuera de la sala en horario de clases, en el sector de los baños, a las {hora} horas. Señala que no quería entrar a clases. Se le acompaña de vuelta a la sala.'],
+  ['ANOTACIÓN NEGATIVA', 'convivencia', 'insp', '{n} ingresa al establecimiento sin el uniforme oficial y sin comunicación del apoderado. Se registra y se informa por libreta de comunicaciones.'],
+  ['CITACIÓN APODERADO', 'convivencia', 'insp', 'Se cita al apoderado de {n} por agresión verbal reiterada hacia una compañera durante la jornada. El apoderado asiste, toma conocimiento de la situación y firma un compromiso de mejora.'],
+  ['ENTREVISTA ESTUDIANTE', 'convivencia', 'uce', 'Se entrevista a {n} por un conflicto con compañeros de curso a través de redes sociales. Reconoce haber publicado comentarios ofensivos y se compromete a no repetir la conducta. Se mantendrá seguimiento desde la UCE.'],
+  ['ENTREVISTA ESTUDIANTE', 'convivencia', 'uce', 'Entrevista con {n} luego de ser señalad{o} como partícipe de burlas hacia un compañero. Se trabaja la reparación del daño y se acuerda ofrecer disculpas. Se informa al profesor jefe.'],
+  ['CITACIÓN APODERADO', 'inasistencias', 'insp', 'Se cita al apoderado por inasistencias reiteradas de {n}. A la fecha tiene una asistencia bajo el 85 % exigido para la promoción. Se acuerda un plan de acompañamiento y la entrega de los certificados médicos pendientes.'],
+  ['ENTREVISTA APODERADO', 'inasistencias', 'insp', 'Entrevista con el apoderado de {n} por ausencias sin justificar. Indica problemas de salud en la familia; se compromete a enviar los justificativos y a mejorar la asistencia.'],
+  ['OBSERVACIÓN GENERAL', 'inasistencias', 'insp', 'Se llama por teléfono al apoderado de {n} tras varios días de inasistencia sin aviso. No contesta; se envía comunicación escrita y se deja registro.'],
+  ['ENTREVISTA APODERADO', 'inasistencias', 'ori', 'Se entrevista al apoderado de {n} junto a Orientación para revisar su asistencia y su rendimiento. Se acuerda seguimiento quincenal con el profesor jefe.'],
+  ['CITACIÓN APODERADO', 'atrasos', 'insp', 'Se cita al apoderado de {n} por atrasos reiterados al inicio de la jornada. Se le informa que, según el Reglamento Interno, si sigue acumulando atrasos se aplicarán medidas formativas.'],
+  ['OBSERVACIÓN GENERAL', 'atrasos', 'insp', '{n} acumula varios atrasos en el mes. Se conversa con {e}, quien indica problemas con el transporte. Se le recuerda que el ingreso es a las 08:00 horas.'],
+  ['ANOTACIÓN NEGATIVA', 'atrasos', 'insp', '{E} llega a la sala después del recreo de las {hora} sin pase de inspectoría, por segunda vez en la semana.'],
+  ['ENTREVISTA ESTUDIANTE', 'general', 'ori', '{n} se acerca a Orientación manifestando desmotivación y dificultades para concentrarse. Se realiza contención y se acuerda una nueva entrevista; se informará al apoderado.'],
+  ['OBSERVACIÓN GENERAL', 'general', 'ori', 'El profesor jefe informa que {n} se ha mostrado retraíd{o} y con bajo ánimo durante las últimas semanas. Se deriva a Orientación para entrevista.']
+];
+// Peso de cada categoría según el perfil del alumno (sesgo leve).
+const CATEGORIAS_OBS = perfil => [
+  ['conducta', 30], ['convivencia', 18], ['responsabilidad', 16], ['positiva', perfil === 'excelente' ? 60 : 18], ['general', 8],
+  ['inasistencias', perfil === 'crónico' || perfil === 'crítico' ? 35 : 3], ['atrasos', perfil === 'atrasador' ? 30 : 4]
+];
+// Grupo de conducta fijo por alumno (derivado del RUT): peso 0 (nunca), 1 (ocasional) o 2,5 («caso»).
+// [P(caso), P(ocasional)] por perfil. En un año completo quedan ≈ 4 observaciones por curso.
+const GRUPO_OBS = { excelente: [0, 0.03], regular: [0.01, 0.07], atrasador: [0.01, 0.07], irregular: [0.03, 0.12], 'crónico': [0.08, 0.18], 'crítico': [0.12, 0.2] };
+const BASE_OBS = 0.0045;   // probabilidad diaria (día presente) con peso 1
+const TOPE_OBS = 3;        // máximo por alumno en una generación
+const TOPE_OBS_CURSO = 8;  // máximo por curso en una generación
+const pesoObs = (rut, perfil) => {
+  const u = azarDe(`conducta|${rut}`), [caso, ocasional] = GRUPO_OBS[perfil] || GRUPO_OBS.regular;
+  return u < caso ? 2.5 : u < caso + ocasional ? 1 : 0;
+};
+const DIAS_TXT = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MESES_TXT = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const diaTxt = f => `el ${DIAS_TXT[weekday(f)]} ${Number(f.slice(8, 10))} de ${MESES_TXT[Number(f.slice(5, 7)) - 1]}`;
 const ponderado = (lista, rng) => {
   let u = rng() * lista.reduce((s, [, p]) => s + p, 0);
   for (const [valor, peso] of lista) { u -= peso; if (u < 0) return valor; }
@@ -260,8 +347,42 @@ const vacacionesInvierno = anio => {
   return { desde: lunes, hasta: sumarDias(lunes, 11) };
 };
 
+// Arma una observación de un alumno para la fecha `f` (día en que estuvo presente).
+// cal: para que la fecha de ingreso caiga en día hábil; hasta: tope de la fecha de ingreso; corte: con «listo», lo anterior queda cerrado.
+function crearObservacion({ al, f, hasta, cal, rng, corte }) {
+  const cat = ponderado(CATEGORIAS_OBS(al.rasgos.perfil), rng);
+  const opciones = PLANTILLAS_OBS.filter(p => p[1] === cat);
+  const [tipo, , rol, texto] = opciones[Math.floor(rng() * opciones.length)];
+  const equipo = PERSONAL.filter(p => p[1] === rol);
+  const [quien, , asignatura] = equipo[Math.floor(rng() * equipo.length)];
+  const mujer = NOMBRES_F.some(n => al.nombres === n || al.nombres.startsWith(`${n} `));
+  const pila = NOMBRES_F.concat(NOMBRES_M).filter(n => al.nombres === n || al.nombres.startsWith(`${n} `)).sort((a, b) => b.length - a.length)[0] || al.nombres.split(' ')[0];
+  const hora = hhmm(9 * 60 + 5 * Math.floor(rng() * 85));   // 09:00 a 16:00
+  const observacion = texto.replace(/\{(\w+)\}/g, (_, k) => ({
+    n: pila, E: mujer ? 'La estudiante' : 'El estudiante', e: mujer ? 'la estudiante' : 'el estudiante', o: mujer ? 'a' : 'o',
+    asig: asignatura, dia: diaTxt(f), hora
+  }[k] ?? ''));
+  // Fecha de ingreso: casi siempre el mismo día; a veces días después (nunca después de `hasta` ni en fin de semana).
+  const u = rng();
+  let ingreso = sumarDias(f, u < 0.6 ? 0 : u < 0.85 ? 1 + Math.floor(rng() * 3) : 4 + Math.floor(rng() * 17));
+  while (!cal.lectivo(ingreso) && ingreso < hasta) ingreso = sumarDias(ingreso, 1);
+  if (ingreso > hasta) ingreso = hasta;
+  if (ingreso < f) ingreso = f;
+  const noche = rng() < 0.1;
+  const minutos = noche ? 20 * 60 + Math.floor(rng() * 210) : 8 * 60 + 30 + Math.floor(rng() * 600);
+  const fechaIngreso = `${ingreso} ${hhmm(minutos)}:${String(Math.floor(rng() * 60)).padStart(2, '0')}`;
+  let etapa, revisado;
+  if (corte && f < corte) { etapa = 'Cerrada'; revisado = 1; }
+  else {
+    etapa = ponderado([['Ingreso', 70], ['En seguimiento', 20], ['Cerrada', 10]], rng);
+    revisado = etapa === 'Cerrada' || rng() < 0.2 ? 1 : 0;
+  }
+  return { fecha: f, fechaIngreso, quien, asignatura, tipo, observacion, etapa, revisado };
+}
+
 /* ---------- Operaciones sobre la base ---------- */
 function createGenerador(db) {
+  db.exec(SQL_OBSERVACIONES);
   const tx = fn => {
     db.prepare('BEGIN').run();
     try { const result = fn(); db.prepare('COMMIT').run(); return result; }
@@ -272,7 +393,8 @@ function createGenerador(db) {
   // o 'reemplazar' (borra el rango y lo vuelve a generar). No abre transacción.
   // listo: los atrasos anteriores al corte (deja `mesesPendientes` meses sin tocar, contando el de `hasta`)
   // quedan justificados, también los que ya existían. bloques: genera faltas a bloques sueltos.
-  function generar({ desde, hasta, cursoId = null, carga = CARGA_DEFECTO, modo = 'rellenar', seed, listo = false, mesesPendientes = 2, bloques = true }) {
+  // observaciones: genera unas pocas observaciones (anotaciones, citaciones…) en días presentes recién generados.
+  function generar({ desde, hasta, cursoId = null, carga = CARGA_DEFECTO, modo = 'rellenar', seed, listo = false, mesesPendientes = 2, bloques = true, observaciones = true }) {
     checkRange(desde, hasta);
     const cal = calendario(db);
     const dias = cal.diasLectivos(desde, hasta);
@@ -284,15 +406,16 @@ function createGenerador(db) {
     const rng = mulberry32(semilla);
     // Azar aparte para los bloques: así la misma semilla sigue dando los mismos P/A/T de siempre.
     const rngB = mulberry32(semilla ^ 0x5BD1E995);
+    const rngO = mulberry32(semilla ^ 0x27D4EB2F);   // ídem para las observaciones
     const corte = listo ? corteMeses(hasta, mesesPendientes) : null;
-    const alumnos = db.prepare(`SELECT id, rut, curso_id FROM alumnos ${curso ? 'WHERE curso_id = ?' : ''} ORDER BY id`).all(...(curso ? [curso] : []));
-    const rep = { dias: dias.length, alumnos: alumnos.length, borrados: 0, asistencia: 0, P: 0, A: 0, T: 0, atrasos: 0, retiros: 0, reingresos: 0, bloques: 0, omitidosExistentes: 0, perfiles: {} };
+    const alumnos = db.prepare(`SELECT id, rut, nombres, curso_id FROM alumnos ${curso ? 'WHERE curso_id = ?' : ''} ORDER BY id`).all(...(curso ? [curso] : []));
+    const rep = { dias: dias.length, alumnos: alumnos.length, borrados: 0, asistencia: 0, P: 0, A: 0, T: 0, atrasos: 0, retiros: 0, reingresos: 0, bloques: 0, observaciones: 0, omitidosExistentes: 0, perfiles: {} };
     if (corte) { rep.corte = corte; rep.atrasosJustificados = 0; }
     if (!alumnos.length) return rep;
 
     const cond = `fecha BETWEEN ? AND ?${curso ? ' AND alumno_id IN (SELECT id FROM alumnos WHERE curso_id = ?)' : ''}`;
     const params = curso ? [desde, hasta, curso] : [desde, hasta];
-    if (modo === 'reemplazar') ACT.forEach(t => { rep.borrados += Number(db.prepare(`DELETE FROM ${t} WHERE ${cond}`).run(...params).changes); });
+    if (modo === 'reemplazar') [...ACT, 'observaciones'].forEach(t => { rep.borrados += Number(db.prepare(`DELETE FROM ${t} WHERE ${cond}`).run(...params).changes); });
 
     // Días ya ocupados (cualquier tabla). Si solo hay atraso/retiro/reingreso, cuenta como presente.
     const existentes = new Map();
@@ -307,7 +430,10 @@ function createGenerador(db) {
     const insR = db.prepare('INSERT INTO retiros (alumno_id, fecha, hora_retiro, retira, motivo) VALUES (?, ?, ?, ?, ?)');
     const insI = db.prepare('INSERT INTO reingresos (alumno_id, fecha, hora_reingreso, motivo) VALUES (?, ?, ?, ?)');
     const insB = db.prepare('INSERT OR IGNORE INTO bloques (alumno_id, fecha, bloque, estado) VALUES (?, ?, ?, ?)');
+    const insO = db.prepare(`INSERT INTO observaciones (alumno_id, fecha, fecha_ingreso, ingresada_por, asignatura, tipo, observacion, etapa, revisado)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
 
+    const obsCurso = new Map();   // curso_id → observaciones creadas en esta generación
     for (const al of alumnos) {
       al.rasgos = rasgos(al.rut, carga);
       rep.perfiles[al.rasgos.perfil] = (rep.perfiles[al.rasgos.perfil] || 0) + 1;
@@ -316,6 +442,8 @@ function createGenerador(db) {
       while (previo < previos.length && previos[previo].estado === 'A') previo += 1;
       const ex = existentes.get(al.id);
       if (ex) rep.omitidosExistentes += [...ex.keys()].filter(f => cal.lectivo(f)).length;
+      const pesoO = observaciones ? pesoObs(al.rut, al.rasgos.perfil) : 0;
+      let nObs = 0;
       for (const fila of simularAlumno({ al, dias, cal, rng, existentes: ex, previo })) {
         insS.run(al.id, fila.fecha, fila.estado); rep.asistencia += 1; rep[fila.estado] += 1;
         if (fila.atraso) {
@@ -328,6 +456,12 @@ function createGenerador(db) {
         // Falta a un bloque estando presente (solo días sin retiro ni reingreso, que ya cambian los bloques).
         if (bloques && fila.estado !== 'A' && rngB() < al.rasgos.fug && !fila.retiro && !fila.reingreso) {
           rep.bloques += Number(insB.run(al.id, fila.fecha, ponderado(BLOQUE_FUGA, rngB), 'A').changes);
+        }
+        // Observación: rara y solo en días presentes (la mayoría de los alumnos tiene peso 0).
+        if (pesoO && fila.estado !== 'A' && nObs < TOPE_OBS && (obsCurso.get(al.curso_id) || 0) < TOPE_OBS_CURSO && rngO() < BASE_OBS * pesoO) {
+          const o = crearObservacion({ al, f: fila.fecha, hasta, cal, rng: rngO, corte });
+          insO.run(al.id, o.fecha, o.fechaIngreso, o.quien, o.asignatura, o.tipo, o.observacion, o.etapa, o.revisado);
+          nObs += 1; rep.observaciones += 1; obsCurso.set(al.curso_id, (obsCurso.get(al.curso_id) || 0) + 1);
         }
       }
     }
@@ -377,6 +511,10 @@ function createGenerador(db) {
     const atrasos = db.prepare(`SELECT COUNT(*) AS n FROM atrasos t JOIN alumnos a ON a.id = t.alumno_id
       WHERE t.fecha BETWEEN ? AND ? ${curso ? 'AND a.curso_id = ?' : ''}`).get(...(curso ? [desde, hasta, curso] : [desde, hasta])).n;
     const conDatos = alumnos.length - sinDatos;
+    const obs = db.prepare(`SELECT c.nombre AS curso, o.alumno_id, COUNT(*) AS n FROM observaciones o JOIN alumnos a ON a.id = o.alumno_id
+      JOIN cursos c ON c.id = a.curso_id WHERE o.fecha BETWEEN ? AND ? ${curso ? 'AND a.curso_id = ?' : ''} GROUP BY o.alumno_id ORDER BY c.id`).all(...(curso ? [desde, hasta, curso] : [desde, hasta]));
+    const obsCurso = {};
+    obs.forEach(r => { obsCurso[r.curso] = (obsCurso[r.curso] || 0) + r.n; });
     return {
       diasLectivos: dias.size, alumnos: alumnos.length, esperados: dias.size * alumnos.length, huecos: dias.size * alumnos.length - enDiasLectivos,
       sinDatos, promedio: totalN ? uno(100 * (totalN - totalA) / totalN) : null,
@@ -385,7 +523,9 @@ function createGenerador(db) {
       inasistenciaMes: Object.fromEntries([...meses].sort().map(([m, x]) => [m, uno(100 * x.a / x.n)])),
       rachas3: { total: rachas3, porAlumno: conDatos ? Math.round(100 * rachas3 / conDatos) / 100 : null, maximo: rachas3Max },
       pocasFaltas,                                          // alumnos con 0 a 4 faltas en el rango
-      atrasosPorAlumno: conDatos ? uno(atrasos / conDatos) : null
+      atrasosPorAlumno: conDatos ? uno(atrasos / conDatos) : null,
+      // Deben ser raras: ≈ 1 a 8 por curso en un año, la gran mayoría de los alumnos sin ninguna.
+      observaciones: { total: obs.reduce((s, r) => s + r.n, 0), porCurso: obsCurso, alumnosConObs: obs.length, maxPorAlumno: obs.reduce((m, r) => Math.max(m, r.n), 0) }
     };
   }
 
@@ -440,7 +580,7 @@ function createGenerador(db) {
 
   // Borra alumnos y actividad, crea un curso completo nuevo y genera el año. Hace respaldo antes.
   // vacaciones: { desde, hasta }; sin indicar → dos semanas de invierno por defecto; null → sin vacaciones.
-  function regenerarTodo({ desde, hasta, alumnosPorCurso, carga, vacaciones, seed, listo, mesesPendientes, bloques }) {
+  function regenerarTodo({ desde, hasta, alumnosPorCurso, carga, vacaciones, seed, listo, mesesPendientes, bloques, observaciones }) {
     checkRange(desde, hasta);
     if (vacaciones === undefined) vacaciones = vacacionesInvierno(Number(desde.slice(0, 4)));
     if (vacaciones) checkRange(vacaciones.desde, vacaciones.hasta);
@@ -448,7 +588,8 @@ function createGenerador(db) {
     const semilla = semillaNum(seed);
     const respaldo = respaldar('antes-de-regenerar');
     const rep = tx(() => {
-      const borrados = Object.fromEntries([...ACT, 'alumnos'].map(t => [t, Number(db.prepare(`DELETE FROM ${t}`).run().changes)]));
+      // observaciones antes que alumnos (clave foránea).
+      const borrados = Object.fromEntries([...ACT, 'observaciones', 'alumnos'].map(t => [t, Number(db.prepare(`DELETE FROM ${t}`).run().changes)]));
       let diasVacaciones = 0;
       if (vacaciones) {
         const ins = db.prepare('INSERT OR IGNORE INTO feriados (fecha) VALUES (?)');
@@ -458,7 +599,7 @@ function createGenerador(db) {
         }
       }
       const alumnosNuevos = crearAlumnos(porCurso, mulberry32(semilla ^ 0x9E3779B9));
-      return { ...generar({ desde, hasta, carga, modo: 'reemplazar', seed: semilla, listo, mesesPendientes, bloques }), borradosAntes: borrados, alumnosNuevos, diasVacaciones };
+      return { ...generar({ desde, hasta, carga, modo: 'reemplazar', seed: semilla, listo, mesesPendientes, bloques, observaciones }), borradosAntes: borrados, alumnosNuevos, diasVacaciones };
     });
     return { ...rep, respaldo, semilla };
   }
@@ -472,4 +613,4 @@ function createGenerador(db) {
   };
 }
 
-module.exports = { createGenerador, ACT, ISO, bad, checkRange, weekday, sumarDias, hhmm, corteMeses, vacacionesInvierno, rasgos, CARGA_DEFECTO };
+module.exports = { createGenerador, SQL_OBSERVACIONES, TIPOS_OBS, ETAPAS_OBS, ACT, ISO, bad, checkRange, weekday, sumarDias, hhmm, corteMeses, vacacionesInvierno, rasgos, CARGA_DEFECTO };

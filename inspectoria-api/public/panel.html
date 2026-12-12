@@ -576,6 +576,8 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
       e.inasistenciaMes ? `Inasistencia por mes: ${Object.entries(e.inasistenciaMes).map(([m, p]) => `${m.slice(5)}/${m.slice(2, 4)} ${String(p).replace('.', ',')} %`).join(' · ')}` : '',
       `Generado: asistencia ${r.asistencia} (P ${r.P} · T ${r.T} · A ${r.A}) · atrasos ${r.atrasos} · retiros ${r.retiros} · reingresos ${r.reingresos}`,
       r.bloques ? `Faltas a un bloque (alumno presente ese día): ${r.bloques}` : '',
+      r.observaciones ? `Observaciones nuevas: ${r.observaciones}` : '',
+      e.observaciones && e.observaciones.total ? `Observaciones en el rango: ${e.observaciones.total} · por curso: ${Object.entries(e.observaciones.porCurso).map(([c, n]) => `${c} ${n}`).join(' · ')} · alumnos con alguna: ${e.observaciones.alumnosConObs} de ${e.alumnos}` : '',
       r.corte ? `Atrasos justificados antes del ${fmt(r.corte)}: ${r.atrasosJustificados} (desde esa fecha quedan sin justificar para revisarlos)` : '',
       `Perfiles: ${Object.entries(r.perfiles || {}).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
       e.huecos != null ? `Días-alumno sin registro en el rango: ${e.huecos}${e.huecos ? ' (usa «Completar» con modo rellenar para llenarlos)' : ''}` : '',
@@ -600,7 +602,9 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
             <p class="hint">Solo los últimos meses quedan con atrasos sin justificar. Las inasistencias se justifican en el Sistema de Apoyo.</p></div>
           <div class="modal-field"><label>Meses que quedan pendientes</label><input name="${p}_meses" type="number" min="1" max="6" value="2"><p class="hint">Cuenta el mes de «hasta». Con 2 y hasta diciembre: noviembre y diciembre.</p></div>
           <div class="modal-field full"><label><input name="${p}_bloques" type="checkbox" checked> Variaciones por bloque (alumnos presentes que faltan a una clase)</label>
-            <p class="hint">Además, en «Asistencia por clase» los retiros, reingresos y atrasos largos se reflejan en los bloques que corresponden.</p></div>`;
+            <p class="hint">Además, en «Asistencia por clase» los retiros, reingresos y atrasos largos se reflejan en los bloques que corresponden.</p></div>
+          <div class="modal-field full"><label><input name="${p}_obs" type="checkbox" checked> Generar observaciones (anotaciones, citaciones, entrevistas)</label>
+            <p class="hint">Son pocas: en un año, cerca de 1 a 8 por curso, y la gran mayoría de los alumnos no tiene ninguna.</p></div>`;
     const cargas = options([['normal', 'Normal (≈ 93 % de asistencia, recomendado)'], ['alta', 'Alta (≈ 89 %)'], ['muy_alta', 'Muy alta (≈ 87 %, muchos casos críticos)']], 'normal');
     const b = modal(`<form class="modal" id="genForm" novalidate><h3>Generar datos realistas</h3>
       <div class="tabs"><button type="button" data-tab="continuar" class="on">Completar o continuar</button><button type="button" data-tab="regenerar">Regenerar todo desde cero</button></div>
@@ -618,7 +622,7 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
         </div>
       </div>
       <div data-pane="regenerar" hidden>
-        <div class="warn">Borra <b>todos</b> los alumnos y toda la asistencia, atrasos, retiros y reingresos, y crea cursos completos con un año escolar nuevo. Cursos, meses y feriados se mantienen. Antes se guarda un respaldo automático en data/backups/.</div>
+        <div class="warn">Borra <b>todos</b> los alumnos y toda la asistencia, atrasos, retiros, reingresos y observaciones, y crea cursos completos con un año escolar nuevo. Cursos, meses y feriados se mantienen. Antes se guarda un respaldo automático en data/backups/.</div>
         <div class="modal-grid">
           <div class="modal-field"><label>Alumnos por curso (aprox.)</label><input name="r_alumnos" type="number" min="10" max="45" value="32"><p class="hint">Cada curso varía ±3 para que no sean todos iguales.</p></div>
           <div class="modal-field"><label>Nivel de ausencias y atrasos</label><select name="r_carga">${cargas}</select></div>
@@ -647,7 +651,7 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
     f.r_vac.addEventListener('change', sincVac);
     const sincListo = p => { f[`${p}_meses`].disabled = !f[`${p}_listo`].checked; };
     ['c', 'r'].forEach(p => f[`${p}_listo`].addEventListener('change', () => sincListo(p)));
-    const opcionesExtra = p => ({ listo: f[`${p}_listo`].checked, mesesPendientes: f[`${p}_meses`].value, bloques: f[`${p}_bloques`].checked });
+    const opcionesExtra = p => ({ listo: f[`${p}_listo`].checked, mesesPendientes: f[`${p}_meses`].value, bloques: f[`${p}_bloques`].checked, observaciones: f[`${p}_obs`].checked });
     f.addEventListener('submit', async event => {
       event.preventDefault();
       const btn = b.querySelector('#genBtn'), texto = btn.textContent;
@@ -679,7 +683,7 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
   /* ---------- Borrar rango ---------- */
   function openDeleteRange() {
     const b = modal(`<form class="modal" id="delForm"><h3>Borrar datos de un rango</h3>
-      <p class="hint" style="margin-bottom:14px">Borra asistencia, atrasos, retiros y reingresos del rango. No toca alumnos, cursos, meses ni feriados, así que no rompe ninguna clave.</p>
+      <p class="hint" style="margin-bottom:14px">Borra asistencia, atrasos, retiros, reingresos, bloques y observaciones del rango. No toca alumnos, cursos, meses ni feriados, así que no rompe ninguna clave.</p>
       <div class="modal-grid">
         <div class="modal-field"><label>Desde *</label><input name="desde" type="date" value="${esc(R.desde)}" required></div>
         <div class="modal-field"><label>Hasta *</label><input name="hasta" type="date" value="${esc(R.hasta)}" required></div>

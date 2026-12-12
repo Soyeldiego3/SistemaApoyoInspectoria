@@ -4,6 +4,8 @@ const crypto = require('crypto');
 const express = require('express');
 const { DatabaseSync } = require('node:sqlite');
 const { createAdminRouter } = require('./admin-routes');
+const { createObservacionesRouter } = require('./observaciones-routes');
+const { SQL_OBSERVACIONES } = require('./generador');
 
 const PORT = Number(process.env.PORT) || 8080;  // mantener puerto e ip para funcionar en aws
 const HOST = process.env.HOST || '0.0.0.0';
@@ -20,6 +22,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS bloques (
   estado    TEXT    NOT NULL CHECK (estado IN ('P','A','T')),
   PRIMARY KEY (alumno_id, fecha, bloque)
 ) WITHOUT ROWID`);
+// Observaciones del libro de clases (anotaciones, citaciones, entrevistas). Independientes de la asistencia.
+db.exec(SQL_OBSERVACIONES);
 const todas = sql => db.prepare(sql).all();
 
 const app = express();
@@ -127,6 +131,8 @@ app.get('/api/reingresos', (req, res) => {
   res.json(todas(`SELECT a.rut, t.fecha, t.hora_reingreso AS hora, t.motivo
                   FROM reingresos t JOIN alumnos a ON a.id = t.alumno_id`));
 });
+// Observaciones: listar, crear, editar, marcar revisadas y eliminar (con sesión, por app.use('/api', requiereSesion)).
+app.use('/api/observaciones', createObservacionesRouter(db));
 
 /* ---------- Panel de datos (mismo login que la página) ---------- */
 app.use('/admin/api', requiereSesion, createAdminRouter(db));

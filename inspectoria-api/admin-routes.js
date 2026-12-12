@@ -540,9 +540,11 @@ function createAdminRouter(db) {
       const curso = Number(req.body.cursoId) || null;
       const cond = `fecha BETWEEN ? AND ?${curso ? ' AND alumno_id IN (SELECT id FROM alumnos WHERE curso_id = ?)' : ''}`;
       const params = curso ? [desde, hasta, curso] : [desde, hasta];
-      const counts = Object.fromEntries(ACT.map(t => [t, db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE ${cond}`).get(...params).n]));
+      // También las observaciones del rango (no están en ACT porque no se tratan por alumno y día).
+      const tablas = [...ACT, 'observaciones'];
+      const counts = Object.fromEntries(tablas.map(t => [t, db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE ${cond}`).get(...params).n]));
       if (preview) return res.json({ preview: true, counts });
-      const deleted = tx(() => Object.fromEntries(ACT.map(t => [t, Number(db.prepare(`DELETE FROM ${t} WHERE ${cond}`).run(...params).changes)])));
+      const deleted = tx(() => Object.fromEntries(tablas.map(t => [t, Number(db.prepare(`DELETE FROM ${t} WHERE ${cond}`).run(...params).changes)])));
       res.json({ deleted });
     } catch (error) { sendError(res, sqliteError(error)); }
   });
@@ -605,10 +607,10 @@ function createAdminRouter(db) {
   });
 
   /* ---------- Generación realista (motor en generador.js) ---------- */
-  // Opciones comunes: dejar listos los meses anteriores y generar faltas por bloque.
+  // Opciones comunes: dejar listos los meses anteriores, generar faltas por bloque y observaciones.
   const opcionesExtra = o => {
     const meses = Number.parseInt(o.mesesPendientes, 10);
-    return { listo: o.listo === true, mesesPendientes: meses >= 1 && meses <= 6 ? meses : 2, bloques: o.bloques !== false };
+    return { listo: o.listo === true, mesesPendientes: meses >= 1 && meses <= 6 ? meses : 2, bloques: o.bloques !== false, observaciones: o.observaciones !== false };
   };
   // Borra alumnos y actividad, crea cursos completos y genera el año. Crea un respaldo antes.
   router.post('/regenerar-todo', (req, res) => {

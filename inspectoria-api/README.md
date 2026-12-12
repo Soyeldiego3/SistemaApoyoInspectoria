@@ -40,6 +40,7 @@ Abre `/panel.html` (por ejemplo `http://50.19.6.170:8080/panel.html`) o usa el e
   - Modelo: perfiles por alumno (excelente, regular, irregular, crónico, crítico, atrasador) derivados del RUT; ausencias en episodios de 1 a 5 días con enfriamiento; más ausencias en invierno, lunes, viernes y días puente; brotes por curso; días difíciles con más atrasos. Niveles: normal ≈ 93 % (por defecto), alta ≈ 89 %, muy alta ≈ 87 % de asistencia. Hay ~15 % de alumnos excelentes; las rachas de 3 o más faltas se concentran en crónico y crítico. *Regenerar todo* agrega por defecto dos semanas de vacaciones de invierno (2026, RM: 22 de junio al 3 de julio).
   - *Dejar listos los meses anteriores* (marcado por defecto): los atrasos anteriores al corte quedan justificados, también los que ya existían. El corte deja sin tocar los últimos N meses contando el de «hasta» (por defecto 2: con hasta en diciembre, noviembre y diciembre quedan con atrasos sin justificar). Las inasistencias se justifican en el Sistema de Apoyo.
   - *Variaciones por bloque* (marcado por defecto): algunos alumnos presentes faltan a un bloque (sobre todo después de almuerzo); se guardan en la tabla `bloques`. En «Asistencia por clase», además, los retiros, reingresos y atrasos largos se reflejan en los bloques que corresponden.
+  - *Generar observaciones* (marcado por defecto): anotaciones, citaciones y entrevistas en la tabla `observaciones`. Son raras: en un año, unas 1 a 8 por curso (≈ 3 a 4 en promedio), más del 85 % de los alumnos sin ninguna y como máximo 3 por alumno. Caen en días en que el alumno estuvo presente; con «Dejar listos», las anteriores al corte quedan cerradas y revisadas.
 
 Las ediciones del panel no cambian la estructura de `index.html` ni de `/api/*`: solo los datos.
 
@@ -62,6 +63,19 @@ El panel puede borrar y regenerar todos los datos, y cualquiera que conozca la c
 | `GET /api/retiros` | `rut, fecha, hora, quien, motivo` |
 | `GET /api/reingresos` | `rut, fecha, hora, motivo` |
 | `GET /api/bloques` | `[rut, fecha, bloque, estado]` (excepciones por bloque; la tabla se crea al iniciar el servidor) |
+
+### Observaciones (requieren sesión; vista «Libro de clases › Observaciones»)
+La tabla `observaciones` se crea al iniciar el servidor (`observaciones-routes.js`). Es independiente de la asistencia: no está en `ACT` ni la tocan «Registros por día», pasar lista ni la grilla.
+
+| Ruta | Contenido |
+|---|---|
+| `GET /api/observaciones` | `id, rut, alumno, curso, fecha, fecha_ingreso, ingresada_por, asignatura, tipo, observacion, etapa, revisado` (más recientes primero) |
+| `POST /api/observaciones` | Crear: `{rut, fecha, ingresada_por, asignatura, tipo, observacion, etapa, revisado}`. La fecha debe ser un día de clases y no futura; `fecha_ingreso` la pone el servidor (hora de Chile) |
+| `PUT /api/observaciones/:id` | Editar los mismos campos (la fecha de ingreso no cambia) |
+| `PATCH /api/observaciones/revisado` | `{ids, revisado}`: marcar una o varias |
+| `DELETE /api/observaciones/:id` | Eliminar |
+
+Tipos: ANOTACIÓN NEGATIVA, ANOTACIÓN POSITIVA, OBSERVACIÓN GENERAL, CITACIÓN APODERADO, ENTREVISTA ESTUDIANTE, ENTREVISTA APODERADO. Etapas: Ingreso, En seguimiento, Cerrada. La asignatura es texto libre.
 
 ### Panel (requieren sesión)
 | Ruta | Contenido |
