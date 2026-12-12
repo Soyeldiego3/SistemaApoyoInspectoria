@@ -1,6 +1,7 @@
 const express = require('express');
 const { abrirDb } = require('../services/asistencia');
 const { obtenerIncidentes } = require('../services/incidentes');
+const { motivoSinClases } = require('../services/feriados');
 const { SIN_JUSTIFICAR, sqlJustificado } = require('../services/justificativos');
 
 const router = express.Router();
@@ -235,6 +236,8 @@ router.get('/', (req, res) => {
       reincidencias: totalAlertas,
       serie,
       hoy: resumenHoy,
+      // Por qué hoy no hay clases (fin de semana, feriado, vacaciones) o null: título de "Cómo va el día"
+      sinClasesHoy: motivoSinClases(hoy),
       pendientesMes,
       inasistenciasSemana,
       inasistencias: [

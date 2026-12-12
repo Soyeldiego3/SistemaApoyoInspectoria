@@ -4,7 +4,7 @@ import Desplegable from './Desplegable.jsx';
 import ListaEstable from './ListaEstable.jsx';
 import MenuAcciones from './MenuAcciones.jsx';
 import Paginacion from './Paginacion.jsx';
-import { coincide } from '../../texto.js';
+import { coincide } from '../../utilidades/texto.js';
 
 const POR_PAGINA = [10, 25, 50];
 

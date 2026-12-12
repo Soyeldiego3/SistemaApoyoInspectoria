@@ -1,8 +1,8 @@
-// Orden de la lista de Alumnos (src/ordenAlumnos.js). Datos ficticios.
+// Orden de la lista de Alumnos (src/logica/ordenAlumnos.js). Datos ficticios.
 import { describe, expect, it } from 'vitest';
 import {
   cantidadPara, conteosChips, esSentido, estaAlDia, opcionesOrden, ordenarAlumnos, siguienteSentido,
-} from '../ordenAlumnos.js';
+} from '../logica/ordenAlumnos.js';
 
 // En el orden del backend: curso, apellidos, nombres
 const ALUMNOS = [

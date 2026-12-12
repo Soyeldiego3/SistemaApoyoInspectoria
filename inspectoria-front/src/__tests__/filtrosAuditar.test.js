@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ORDENES_ALERTAS, fechasDelPeriodo, opcionesOrdenPrioridad, ordenarAlertas, ordenarPrioridad, paginar, siguienteOrden,
-} from '../filtrosAuditar.js';
+} from '../logica/filtrosAuditar.js';
 
 describe('fechasDelPeriodo (chips de una alerta)', () => {
   const fechas = ['2026-08-19', '2026-10-13', '2026-11-18', '2026-12-07', '2026-12-11'];

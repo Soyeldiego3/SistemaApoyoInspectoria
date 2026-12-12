@@ -9,10 +9,10 @@ import ListaEstable from '../ui/ListaEstable.jsx';
 import MenuAcciones from '../ui/MenuAcciones.jsx';
 import Paginacion from '../ui/Paginacion.jsx';
 import { EmptyState } from '../ui/Skeleton.jsx';
-import { fechaDeIso } from '../../casos.js';
-import { fechaCorta } from '../../fechas.js';
-import { paginar } from '../../filtrosAuditar.js';
-import { useEscritorio, volverAlInicioSiHaceFalta } from '../../pantalla.js';
+import { fechaDeIso } from '../../logica/casos.js';
+import { fechaCorta } from '../../utilidades/fechas.js';
+import { paginar } from '../../logica/filtrosAuditar.js';
+import { useEscritorio, volverAlInicioSiHaceFalta } from '../../hooks/pantalla.js';
 
 // Filtros de la línea de tiempo (el id es el origen del hito; 'todo' los muestra todos)
 const FILTROS = [

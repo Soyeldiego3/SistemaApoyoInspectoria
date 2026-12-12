@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import {
   getAjustes, setInicioWindows, setNavegadorHeadless,
-} from '../api.js';
-import { useAuth } from '../auth.jsx';
-import { useAvisos } from '../avisos.jsx';
+} from '../servicios/api.js';
+import { useAuth } from '../contextos/auth.jsx';
+import { useAvisos } from '../contextos/avisos.jsx';
 import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
 import Subsecciones from '../components/ui/Subsecciones.jsx';
-import { esPc } from '../portal.js';
-import { MODOS, PALETAS, TAMANOS, useTema } from '../tema.jsx';
+import { esPc } from '../servicios/portal.js';
+import { MODOS, PALETAS, TAMANOS, useTema } from '../contextos/tema.jsx';
 import Segmented from '../components/ui/Segmented.jsx';
 import Chips from '../components/ui/Chips.jsx';
 import CredencialesPortal from '../components/ajustes/CredencialesPortal.jsx';

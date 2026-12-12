@@ -1,7 +1,8 @@
 // Feriados nacionales de Chile (calculados en services/feriados.js), para los calendarios y las
-// citaciones: GET /api/feriados?desde=YYYY-MM-DD&hasta=YYYY-MM-DD → { feriados: [{ fecha, nombre }] }
+// citaciones: GET /api/feriados?desde=YYYY-MM-DD&hasta=YYYY-MM-DD → { feriados: [{ fecha, nombre }] }.
+// También si un día tiene clases (GET /dia, más abajo).
 const express = require('express');
-const { feriadosEntre } = require('../services/feriados');
+const { feriadosEntre, motivoSinClases, diaDeClasesAnterior } = require('../services/feriados');
 
 const router = express.Router();
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -16,6 +17,16 @@ router.get('/', (req, res) => {
     return res.status(400).json({ error: 'El período es demasiado largo.' });
   }
   res.json({ feriados: feriadosEntre(desde, hasta) });
+});
+
+// ¿Hay clases ese día? GET /api/feriados/dia?fecha=YYYY-MM-DD → { fecha, sinClases, anteriorDeClases }
+// sinClases: null o { tipo: 'fin_de_semana'|'feriado'|'vacaciones'|'futuro', nombre }; anteriorDeClases:
+// el día de clases anterior (solo si ese día no hay clases). Lo usan Auditoría e Inicio, también en el teléfono.
+router.get('/dia', (req, res) => {
+  const { fecha } = req.query;
+  if (!FECHA.test(String(fecha))) return res.status(400).json({ error: 'La fecha no es válida.' });
+  const sinClases = motivoSinClases(fecha);
+  res.json({ fecha, sinClases, anteriorDeClases: sinClases ? diaDeClasesAnterior(fecha) : null });
 });
 
 module.exports = router;

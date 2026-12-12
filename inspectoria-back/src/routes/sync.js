@@ -343,10 +343,9 @@ async function sincronizarCompleta(body) {
     }
 
     // Asistencia por clase de hoy, con la misma sesión. Es un extra: si falla, se avisa
-    // pero la sincronización sigue. Los fines de semana no hay clases.
+    // pero la sincronización sigue. Solo en días de clases (no fin de semana, feriado ni vacaciones).
     let clase = { datos: [], advertencias: [] };
-    const diaSemana = new Date().getDay();
-    if (!aPedido && diaSemana !== 0 && diaSemana !== 6) {
+    if (!aPedido && diasDeClase(fechaLocal(), fechaLocal()).length) {
       try {
         clase = parsearTablasClase(await extraerAsistenciaClaseDia(sesion.page, { fecha: fechaLocal(), cursos }));
       } catch (error) {
@@ -543,7 +542,9 @@ router.post('/asistencia-clase', (req, res) => {
   if (!FECHA_ISO.test(fecha || '')) {
     return res.status(400).json({ ok: false, codigo: 'DATOS_INVALIDOS', mensaje: 'Indica la fecha (YYYY-MM-DD).' });
   }
-  return correrTarea(req, res, { tipo: 'clase', parametros: { fecha } }, () => traerAsistenciaClase(req.body, [fecha]));
+  // Un día sin clases (fin de semana, feriado, vacaciones o futuro) no se pide al portal
+  return correrTarea(req, res, { tipo: 'clase', parametros: { fecha } },
+    () => traerAsistenciaClase(req.body, diasDeClase(fecha, fecha)));
 });
 
 module.exports = router;

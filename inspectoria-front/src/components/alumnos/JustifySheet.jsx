@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import Desplegable from '../ui/Desplegable.jsx';
 import DocumentoAdjunto from './DocumentoAdjunto.jsx';
-import { fechaCorta } from '../../fechas.js';
-import { leerEvidencia } from '../../api.js';
-import { autocompletar, rutValido, TIPO_LICENCIA } from '../../evidencia.js';
-import { prepararArchivo } from '../../imagenes.js';
-import { formatearRut } from '../../texto.js';
+import { fechaCorta } from '../../utilidades/fechas.js';
+import { leerEvidencia } from '../../servicios/api.js';
+import { autocompletar, rutValido, TIPO_LICENCIA } from '../../logica/evidencia.js';
+import { prepararArchivo } from '../../utilidades/imagenes.js';
+import { formatearRut } from '../../utilidades/texto.js';
 
 // Se guarda como registro (mismo formato que el portal), pero deja las fechas SIN justificar:
 // para cada día manda el justificativo más reciente.

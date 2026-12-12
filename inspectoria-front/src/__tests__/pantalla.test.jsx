@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-// Listas paginadas (src/pantalla.js): alto que no se achica al pasar de página y scroll al inicio
+// Listas paginadas (src/hooks/pantalla.js): alto que no se achica al pasar de página y scroll al inicio
 // solo bajo 900 px. jsdom no calcula el diseño: el alto se simula con getBoundingClientRect.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
-import { useAltoEstable, volverAlInicioSiHaceFalta } from '../pantalla.js';
+import { useAltoEstable, volverAlInicioSiHaceFalta } from '../hooks/pantalla.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 

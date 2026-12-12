@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
-import { fechaLocal } from '../../fechas.js';
+import { fechaLocal } from '../../utilidades/fechas.js';
 import { DIAS, aplicarArrastre, rangoArrastre } from './fechasCalendario.js';
 
 // Mantener presionado (táctil) antes de empezar a arrastrar; si el dedo se mueve antes, es scroll

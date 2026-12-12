@@ -1,0 +1,19 @@
+// Textos de la tarjeta de día sin clases (components/ui/SinClases.jsx)
+import { describe, expect, it } from 'vitest';
+import { textoSinClases } from '../components/ui/SinClases.jsx';
+
+describe('textoSinClases', () => {
+  const hoy = '2026-12-12';
+  it('fin de semana: hoy u otro día', () => {
+    expect(textoSinClases('2026-12-12', { tipo: 'fin_de_semana', nombre: 'sábado' }, hoy))
+      .toBe('Hoy es sábado (12-12-2026): no hay clases.');
+    expect(textoSinClases('2026-11-15', { tipo: 'fin_de_semana', nombre: 'domingo' }, hoy))
+      .toBe('El domingo 15-11-2026 no hay clases.');
+  });
+  it('feriado y vacaciones con su nombre', () => {
+    expect(textoSinClases('2026-09-18', { tipo: 'feriado', nombre: 'Independencia Nacional' }, hoy))
+      .toBe('El viernes 18-09-2026 es feriado (Independencia Nacional): no hay clases.');
+    expect(textoSinClases('2026-06-24', { tipo: 'vacaciones', nombre: 'Vacaciones de invierno' }, hoy))
+      .toBe('El miércoles 24-06-2026 no hay clases: Vacaciones de invierno (Ajustes → Año escolar).');
+  });
+});

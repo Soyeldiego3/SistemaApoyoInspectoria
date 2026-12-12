@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import Desplegable from '../ui/Desplegable.jsx';
 import SelectorHora, { NotaHorarios } from '../ui/SelectorHora.jsx';
-import { actualizarCitacion, crearCitacion } from '../../api.js';
+import { actualizarCitacion, crearCitacion } from '../../servicios/api.js';
 import {
   LUGAR_POR_DEFECTO, enDias, fechaHora, horaPropuesta, horariosDisponibles, proximoDiaHabil, useHorasOcupadas,
-} from '../../casos.js';
-import { useFeriados } from '../../feriados.js';
-import { fechaLocal } from '../../fechas.js';
+} from '../../logica/casos.js';
+import { useFeriados } from '../../hooks/feriados.js';
+import { fechaLocal } from '../../utilidades/fechas.js';
 
 // Resultados posibles de una citación (la "agendada" es la de partida)
 const RESULTADOS = [

@@ -1,7 +1,7 @@
 import Desplegable from './Desplegable.jsx';
-import { esFinDeSemana } from '../../casos.js';
-import { diaSemana } from '../../fechas.js';
-import { plural } from '../../texto.js';
+import { esFinDeSemana } from '../../logica/casos.js';
+import { diaSemana } from '../../utilidades/fechas.js';
+import { plural } from '../../utilidades/texto.js';
 
 // Campo "Hora" de una citación (NuevoCasoSheet, CitacionSheet): lista solo con los horarios libres
 // de la fecha elegida (bloques de 30 minutos de 08:00 a 17:30; ver horariosDisponibles en casos.js).

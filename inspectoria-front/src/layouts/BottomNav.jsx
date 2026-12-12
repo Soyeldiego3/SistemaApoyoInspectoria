@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { LayoutGrid, ClipboardCheck, FolderOpen, Users, BarChart3, Settings } from 'lucide-react';
-import { getConteoAlertas } from '../api.js';
+import { getConteoAlertas } from '../servicios/api.js';
 import {
   PERIODO_AVISO, RUTA_AVISO, memoriaAuditar, prepararAvisoAlertas,
-} from '../filtrosAuditar.js';
-import { rangoPeriodo } from '../periodos.js';
+} from '../logica/filtrosAuditar.js';
+import { rangoPeriodo } from '../utilidades/periodos.js';
 
 const tabs = [
   { to: '/', label: 'Inicio', Icon: LayoutGrid, end: true },

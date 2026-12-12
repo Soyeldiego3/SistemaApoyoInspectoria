@@ -2,8 +2,8 @@ import { useState } from 'react';
 import Chips from '../ui/Chips.jsx';
 import { EmptyState } from '../ui/Skeleton.jsx';
 import MesPlegable from './MesPlegable.jsx';
-import { agruparPorMes, fechaCorta, mesesAbiertosPorDefecto, partesFecha } from '../../fechas.js';
-import { plural } from '../../texto.js';
+import { agruparPorMes, fechaCorta, mesesAbiertosPorDefecto, partesFecha } from '../../utilidades/fechas.js';
+import { plural } from '../../utilidades/texto.js';
 
 // Color según el tipo que trae el portal ("Anotación negativa", "Anotación positiva"…)
 const tono = (tipo) => (/negativ/i.test(tipo) ? 'bad' : /positiv/i.test(tipo) ? 'ok' : '');

@@ -1,6 +1,6 @@
 import NumberFlow from '@number-flow/react';
 import { Skeleton } from '../ui/Skeleton.jsx';
-import { useFeriados } from '../../feriados.js';
+import { useFeriados } from '../../hooks/feriados.js';
 import Calendario from './Calendario.jsx';
 import { celdasRango } from './fechasCalendario.js';
 

@@ -17,11 +17,11 @@ import VistaPreviaArchivo from '../components/ui/VistaPreviaArchivo.jsx';
 import InformeImpresion, { ContenidoInforme } from '../components/graficos/InformeMensual.jsx';
 import {
   getCursos, getDatosInformeMensual, getGraficos, getInformeMensual,
-} from '../api.js';
-import { useAvisos } from '../avisos.jsx';
-import { descargar } from '../descargas.js';
-import { useTema } from '../tema.jsx';
-import { fechaLocal } from '../fechas.js';
+} from '../servicios/api.js';
+import { useAvisos } from '../contextos/avisos.jsx';
+import { descargar } from '../servicios/descargas.js';
+import { useTema } from '../contextos/tema.jsx';
+import { fechaLocal } from '../utilidades/fechas.js';
 
 const CURSO_STORAGE_KEY = 'inspectoria.graficos.curso';
 const ESCALA_STORAGE_KEY = 'inspectoria.graficos.escala';

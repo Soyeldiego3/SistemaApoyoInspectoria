@@ -1,8 +1,8 @@
-// Períodos de los filtros de fecha (src/periodos.js). El año escolar parte en marzo.
+// Períodos de los filtros de fecha (src/utilidades/periodos.js). El año escolar parte en marzo.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   esPeriodoMes, rangoPeriodo, rangoRelleno, rangoSemanaClase,
-} from '../periodos.js';
+} from '../utilidades/periodos.js';
 
 describe('rangoPeriodo (hoy = miércoles 13 de mayo de 2026)', () => {
   beforeEach(() => {

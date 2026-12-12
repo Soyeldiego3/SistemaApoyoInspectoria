@@ -1,6 +1,6 @@
 // Lógica pura de los calendarios (sin React): armado de la grilla y selección por arrastre.
 // La usan Calendario.jsx (base), CalendarioAlumno (ficha) y CalendarioInasistencias (Gráficos).
-import { fechaLocal } from '../../fechas.js';
+import { fechaLocal } from '../../utilidades/fechas.js';
 
 export const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 

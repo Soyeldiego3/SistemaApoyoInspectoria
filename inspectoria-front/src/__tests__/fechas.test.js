@@ -1,8 +1,8 @@
-// Fechas 'YYYY-MM-DD' sin desfase de zona horaria (src/fechas.js)
+// Fechas 'YYYY-MM-DD' sin desfase de zona horaria (src/utilidades/fechas.js)
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   agruparPorMes, diaSemana, fechaCorta, fechaLocal, haceCuanto, mesesAbiertosPorDefecto, partesFecha, tituloMes,
-} from '../fechas.js';
+} from '../utilidades/fechas.js';
 
 describe('fechas', () => {
   afterEach(() => vi.useRealTimers());

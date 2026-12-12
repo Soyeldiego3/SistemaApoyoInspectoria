@@ -24,7 +24,7 @@ const FIJOS = [
 // Día de junio de cada año (verificado: 2025, 2026 y 2027). Sin dato, se usa el 21: REVISAR.
 const SOLSTICIO_JUNIO = { 2025: 20, 2026: 21, 2027: 21 };
 
-const { vacacionesEn } = require('./calendario_escolar');
+const { vacacionesEn, calendarioDelAnio } = require('./calendario_escolar');
 
 // Feriados extra decretados para un año (elecciones, interferiados): { 'YYYY-MM-DD': 'Nombre' }.
 // 2026 y 2027 no tienen (según los calendarios publicados).
@@ -170,24 +170,52 @@ function quitarRegistrosFuturos(db, hoy = hoyLocal()) {
     .reduce((total, tabla) => total + db.prepare(`DELETE FROM ${tabla} WHERE fecha > ?`).run(hoy).changes, 0);
 }
 
-// Días de clases de un rango (YYYY-MM-DD, ambos incluidos): lunes a viernes que no son feriado,
-// ni vacaciones (Ajustes → Año escolar, services/calendario_escolar.js), ni futuros. Lo usan la vista
-// semanal de "Por clase" (qué días faltan descargar) y el riesgo por asistencia (días que quedan).
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const fechaDe = (iso) => { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d); };
+const isoDe = (dia) => `${dia.getFullYear()}-${pad(dia.getMonth() + 1)}-${pad(dia.getDate())}`;
+
+// Por qué un día (YYYY-MM-DD) no tiene clases, o null si es día de clases:
+// { tipo: 'fin_de_semana' | 'feriado' | 'vacaciones' | 'futuro', nombre }. Vacaciones = las de
+// Ajustes → Año escolar y el verano (después del último día de clases y antes de marzo).
+function motivoSinClases(fecha, hoy = hoyLocal()) {
+  const semana = fechaDe(fecha).getDay();
+  if (semana === 0 || semana === 6) return { tipo: 'fin_de_semana', nombre: DIAS[semana] };
+  const feriado = esFeriado(fecha);
+  if (feriado) return { tipo: 'feriado', nombre: feriado };
+  const vacaciones = vacacionesEn(fecha);
+  if (vacaciones) return { tipo: 'vacaciones', nombre: vacaciones };
+  if (fecha.slice(5, 7) < '03' || fecha > calendarioDelAnio(fecha.slice(0, 4)).fin) {
+    return { tipo: 'vacaciones', nombre: 'Vacaciones de verano' };
+  }
+  if (esFutura(fecha, hoy)) return { tipo: 'futuro', nombre: 'día que todavía no ocurre' };
+  return null;
+}
+
+// Días de clases de un rango (YYYY-MM-DD, ambos incluidos): los que no tienen motivoSinClases.
+// Lo usan la vista semanal de "Por clase" (qué días faltan descargar), la asistencia por clase de
+// hoy en la sincronización y el riesgo por asistencia (días que quedan).
 function diasDeClase(desde, hasta, hoy = hoyLocal()) {
   const dias = [];
-  const [a, m, d] = desde.split('-').map(Number);
-  for (const dia = new Date(a, m - 1, d); ; dia.setDate(dia.getDate() + 1)) {
-    const fecha = `${dia.getFullYear()}-${pad(dia.getMonth() + 1)}-${pad(dia.getDate())}`;
+  for (const dia = fechaDe(desde); ; dia.setDate(dia.getDate() + 1)) {
+    const fecha = isoDe(dia);
     if (fecha > hasta) break;
-    const semana = dia.getDay();
-    if (semana !== 0 && semana !== 6 && !esFeriado(fecha) && !vacacionesEn(fecha) && !esFutura(fecha, hoy)) {
-      dias.push(fecha);
-    }
+    if (!motivoSinClases(fecha, hoy)) dias.push(fecha);
   }
   return dias;
 }
 
+// Día de clases más cercano antes de `fecha` (busca hasta 120 días, para cruzar el verano), o null
+function diaDeClasesAnterior(fecha, hoy = hoyLocal()) {
+  const dia = fechaDe(fecha);
+  for (let i = 0; i < 120; i += 1) {
+    dia.setDate(dia.getDate() - 1);
+    const anterior = isoDe(dia);
+    if (!motivoSinClases(anterior, hoy)) return anterior;
+  }
+  return null;
+}
+
 module.exports = {
   feriadosDelAnio, esFeriado, feriadosEntre, quitarRegistrosEnFeriados, esFutura, diaNoCuenta, quitarRegistrosFuturos,
-  diasDeClase,
+  diasDeClase, motivoSinClases, diaDeClasesAnterior,
 };

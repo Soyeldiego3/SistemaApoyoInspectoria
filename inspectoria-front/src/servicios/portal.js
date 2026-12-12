@@ -2,7 +2,7 @@
 import {
   getCredencialesPortal, getTareaSync, iniciarSync, iniciarTareaSync,
 } from './api.js';
-import { rangoRelleno } from './periodos.js';
+import { rangoRelleno } from '../utilidades/periodos.js';
 
 // La app de escritorio abre el front en localhost; el teléfono entra por la IP del PC.
 // Solo en el PC se pueden ingresar credenciales y abrir el navegador del portal.

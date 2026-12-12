@@ -5,10 +5,10 @@
 // (simulación) y solo aplica al confirmar. "Deshacer" revierte todo lo que hizo, también con revisión.
 // El back guarda una copia de seguridad antes de escribir.
 import { useState } from 'react';
-import { completarMesesDemo, deshacerMesesDemo } from '../../api.js';
-import { useAvisos } from '../../avisos.jsx';
-import { fechaCorta } from '../../fechas.js';
-import { plural } from '../../texto.js';
+import { completarMesesDemo, deshacerMesesDemo } from '../../servicios/api.js';
+import { useAvisos } from '../../contextos/avisos.jsx';
+import { fechaCorta } from '../../utilidades/fechas.js';
+import { plural } from '../../utilidades/texto.js';
 import Desplegable from '../ui/Desplegable.jsx';
 
 const nombreMes = (fecha) => fecha.toLocaleDateString('es-CL', { month: 'long' });

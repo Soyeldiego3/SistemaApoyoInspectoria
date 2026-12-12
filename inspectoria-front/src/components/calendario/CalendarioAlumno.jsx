@@ -1,6 +1,6 @@
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
-import { fechaLocal, tituloMes } from '../../fechas.js';
-import { useFeriados } from '../../feriados.js';
+import { fechaLocal, tituloMes } from '../../utilidades/fechas.js';
+import { useFeriados } from '../../hooks/feriados.js';
 import Calendario from './Calendario.jsx';
 import { cuadriculaMes } from './fechasCalendario.js';
 

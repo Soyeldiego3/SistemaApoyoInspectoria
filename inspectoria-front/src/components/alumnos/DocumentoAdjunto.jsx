@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Camera, ExternalLink, FileText, Paperclip, X,
 } from 'lucide-react';
-import { esPc } from '../../portal.js';
-import { ACEPTA_ARCHIVOS, buscarMedico } from '../../evidencia.js';
+import { esPc } from '../../servicios/portal.js';
+import { ACEPTA_ARCHIVOS, buscarMedico } from '../../logica/evidencia.js';
 
 // Sección "Documento" del panel de justificar (JustifySheet): elegir el archivo, ver la miniatura,
 // el estado de la lectura (OCR en el PC) y los avisos, y, si es licencia médica, el médico.

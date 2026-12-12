@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getTareaSync } from './api.js';
+import { getTareaSync } from '../servicios/api.js';
 
 // Mientras hay una sincronización en curso, consulta cada 3 s su avance en el PC
 export function useDetalleSync(activo) {

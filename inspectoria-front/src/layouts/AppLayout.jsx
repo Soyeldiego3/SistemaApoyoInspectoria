@@ -6,7 +6,7 @@ import LogoApp from '../components/ui/LogoApp.jsx';
 import BottomNav from './BottomNav.jsx';
 import BusquedaRapida from './BusquedaRapida.jsx';
 import MenuAcciones from '../components/ui/MenuAcciones.jsx';
-import { useAuth } from '../auth.jsx';
+import { useAuth } from '../contextos/auth.jsx';
 
 const ROLES = { admin: 'Administrador', inspector: 'Inspector' };
 

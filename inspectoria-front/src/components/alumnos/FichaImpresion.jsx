@@ -1,8 +1,8 @@
 import { createPortal } from 'react-dom';
 import { motivoCorto } from './JustifySheet.jsx';
-import { fechaDeIso } from '../../casos.js';
-import { diaSemana, fechaCorta } from '../../fechas.js';
-import { formatearRut } from '../../texto.js';
+import { fechaDeIso } from '../../logica/casos.js';
+import { diaSemana, fechaCorta } from '../../utilidades/fechas.js';
+import { formatearRut } from '../../utilidades/texto.js';
 
 // Hoja para imprimir la ficha completa del alumno (botón "Imprimir" de la ficha).
 // En pantalla está oculta; al imprimir se oculta el resto de la app (ver .ficha-impresion en index.css).

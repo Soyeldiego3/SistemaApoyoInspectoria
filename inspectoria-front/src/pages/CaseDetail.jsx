@@ -9,14 +9,14 @@ import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
 import MenuAcciones from '../components/ui/MenuAcciones.jsx';
 import { EmptyState } from '../components/ui/Skeleton.jsx';
 import VistaCarta from '../components/casos/CartaCitacion.jsx';
-import { actualizarCaso, getCaso } from '../api.js';
-import { useAvisos } from '../avisos.jsx';
+import { actualizarCaso, getCaso } from '../servicios/api.js';
+import { useAvisos } from '../contextos/avisos.jsx';
 import {
   AVISO_SIN_ALUMNO, ESTADOS_CASO, ESTADOS_CITACION, ETIQUETA_SIN_ALUMNO, etiquetaMotivo, fechaDeIso, fechaHora,
   textoReincide, useVistaCarta, useVistaDocumento,
-} from '../casos.js';
-import { fechaCorta } from '../fechas.js';
-import { formatearRut } from '../texto.js';
+} from '../logica/casos.js';
+import { fechaCorta } from '../utilidades/fechas.js';
+import { formatearRut } from '../utilidades/texto.js';
 
 // Detalle de un caso (Fase 4): resumen, aviso si reincide, cierre con comentario y la línea de
 // tiempo (caso abierto → citaciones con su carta y resultado → cierre).

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { crearCodigoQr } from '../../api.js';
+import { crearCodigoQr } from '../../servicios/api.js';
 
 const REINTENTO_MS = 5000;
 const visibleAhora = () => document.visibilityState === 'visible';

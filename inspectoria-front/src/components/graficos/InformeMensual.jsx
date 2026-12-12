@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
-import { etiquetaMotivo } from '../../casos.js';
-import { fechaCorta } from '../../fechas.js';
+import { etiquetaMotivo } from '../../logica/casos.js';
+import { fechaCorta } from '../../utilidades/fechas.js';
 
 // Informe mensual (Gráficos → "Informe mensual"): el mismo contenido del PDF que arma el back
 // (services/informe_mensual.js), en HTML sobre la hoja blanca de la vista previa (.ficha-papel)

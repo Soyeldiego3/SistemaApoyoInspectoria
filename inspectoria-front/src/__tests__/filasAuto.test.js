@@ -1,6 +1,6 @@
-// Filas de "Requiere atención" según el alto de la columna derecha de Inicio (src/filasAuto.js)
+// Filas de "Requiere atención" según el alto de la columna derecha de Inicio (src/utilidades/filasAuto.js)
 import { describe, expect, it } from 'vitest';
-import { filasQueCaben } from '../filasAuto.js';
+import { filasQueCaben } from '../utilidades/filasAuto.js';
 
 describe('filasQueCaben', () => {
   it('cuenta las filas que caben en el espacio que deja lo fijo', () => {

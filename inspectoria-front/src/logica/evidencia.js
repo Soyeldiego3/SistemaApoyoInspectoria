@@ -1,6 +1,6 @@
 // Documento adjunto al justificativo (evidencia): lógica pura del autocompletado con los datos que
 // leyó el OCR del PC (POST /api/evidencias/leer). Se prueba en __tests__/evidencia.test.js.
-import { fechaCorta } from './fechas.js';
+import { fechaCorta } from '../utilidades/fechas.js';
 
 // Buscador oficial de prestadores de salud (Superintendencia de Salud). No tiene API: se abre la
 // página y el inspector busca a mano (el RUT del médico queda copiado).

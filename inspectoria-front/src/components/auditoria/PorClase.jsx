@@ -3,16 +3,18 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ChevronDown, RefreshCw } from 'lucide-react';
 import Contador from '../ui/Contador.jsx';
 import { EmptyState } from '../ui/Skeleton.jsx';
+import SinClases from '../ui/SinClases.jsx';
 import {
   extraerAsistenciaClase, getAsistenciaClase, getAsistenciaClaseSemana, iniciarTareaClase,
-} from '../../api.js';
+} from '../../servicios/api.js';
 import {
   MENSAJES_PORTAL, esPc, esperarTarea, sincronizarPortal, tareaEnCurso,
-} from '../../portal.js';
-import { useDetalleSync } from '../../detalleSync.js';
-import { diaSemana, fechaCorta } from '../../fechas.js';
-import { memoriaAuditar } from '../../filtrosAuditar.js';
-import { coincide, plural } from '../../texto.js';
+} from '../../servicios/portal.js';
+import { useDetalleSync } from '../../hooks/detalleSync.js';
+import { diaSemana, fechaCorta } from '../../utilidades/fechas.js';
+import { useDiaEscolar } from '../../hooks/feriados.js';
+import { memoriaAuditar } from '../../logica/filtrosAuditar.js';
+import { coincide, plural } from '../../utilidades/texto.js';
 
 // Pestaña "Por clase" de Auditoría: asistencia por bloque horario ("Asistencia por clase" del portal).
 // Usa los filtros de Auditoría: curso, tipo (faltas/atrasos), búsqueda y un día o una semana.
@@ -127,6 +129,8 @@ export default function PorClase({
   const controllerRef = useRef(null);
   const consultaRef = useRef(0);
   const detalle = useDetalleSync(extrayendo && modo === 'semana');
+  // Un día sin clases (fin de semana, feriado, vacaciones) no se pide al portal
+  const diaEscolar = useDiaEscolar(modo === 'dia' ? fecha : '');
   const ficha = (rut) => ({
     to: `/alumnos/${encodeURIComponent(rut)}`,
     state: { returnTo: rutaRetorno, returnLabel: 'Auditoría' },
@@ -248,6 +252,13 @@ export default function PorClase({
           No hay días de clases en esta semana: son feriados o vacaciones (Ajustes → Año escolar).
         </p>
       </section>
+    );
+  } else if (sinDatos && modo === 'dia' && diaEscolar === undefined) {
+    contenido = <EmptyState texto="Cargando asistencia por clase…" />;
+  } else if (sinDatos && modo === 'dia' && diaEscolar?.sinClases) {
+    contenido = (
+      <SinClases fecha={fecha} sinClases={diaEscolar.sinClases} anterior={diaEscolar.anteriorDeClases}
+        onVer={(dia) => onElegirDia?.(dia)} />
     );
   } else if (sinDatos) {
     contenido = (

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Fase 2: completar el año escolar en segundo plano (src/portal.js → completarAnio).
+// Fase 2: completar el año escolar en segundo plano (src/servicios/portal.js → completarAnio).
 import {
   afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
@@ -10,12 +10,12 @@ const api = {
   iniciarSync: vi.fn(),
   iniciarTareaSync: vi.fn(),
 };
-vi.mock('../api.js', () => api);
+vi.mock('../servicios/api.js', () => api);
 
 // Módulo nuevo en cada prueba: completarAnio guarda estado de la sesión
 const cargarPortal = async () => {
   vi.resetModules();
-  return import('../portal.js');
+  return import('../servicios/portal.js');
 };
 
 describe('completarAnio', () => {

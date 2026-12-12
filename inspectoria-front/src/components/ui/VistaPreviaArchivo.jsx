@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download, FileText, X } from 'lucide-react';
 import HojasExcel from './HojasExcel.jsx';
-import { descargar } from '../../descargas.js';
+import { descargar } from '../../servicios/descargas.js';
 
 // Vista previa (solo lectura) antes de descargar o imprimir (Fase 4). Muestra una de tres cosas:
 //  - archivo: { blob, nombre } → un PDF dentro de la página (carta de citación, exportar en PDF),

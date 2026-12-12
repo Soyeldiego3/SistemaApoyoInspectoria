@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getInasistenciasDia } from '../../api.js';
+import { getInasistenciasDia } from '../../servicios/api.js';
 
 const DIAS_SEMANA = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 // "2026-11-03" -> "Lun 03-11" (fecha local, sin desfase de zona horaria)

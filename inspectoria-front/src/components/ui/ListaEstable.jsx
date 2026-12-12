@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { useAltoEstable } from '../../pantalla.js';
+import { useAltoEstable } from '../../hooks/pantalla.js';
 
 // Envuelve una lista paginada para que no se achique al pasar de página (ver useAltoEstable):
 // el pie con ‹ › queda en su lugar y se puede avanzar varias páginas seguidas.

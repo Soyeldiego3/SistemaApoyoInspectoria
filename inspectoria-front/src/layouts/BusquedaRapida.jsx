@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
-import { getAlumnos } from '../api.js';
-import { coincide, formatearRut, plural } from '../texto.js';
+import { getAlumnos } from '../servicios/api.js';
+import { coincide, formatearRut, plural } from '../utilidades/texto.js';
 
 // Búsqueda rápida de alumnos (Ctrl+K o ⌘K desde cualquier pantalla, o el botón de la barra superior).
 // Escribe un nombre (sin importar tildes), RUT o curso; ↑/↓ eligen, Enter abre la ficha, Escape cierra.

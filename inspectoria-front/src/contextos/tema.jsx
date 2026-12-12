@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import iconoOscuro from './assets/icon.png';
-import iconoClaro from './assets/icon_light.png';
+import iconoOscuro from '../assets/icon.png';
+import iconoClaro from '../assets/icon_light.png';
 
 // Apariencia de la app (Ajustes → Apariencia). Se guarda por dispositivo en el navegador.
 const TemaContext = createContext(null);

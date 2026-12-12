@@ -1,8 +1,8 @@
-// Búsqueda, RUT y plurales (src/texto.js)
+// Búsqueda, RUT y plurales (src/utilidades/texto.js)
 import { describe, expect, it } from 'vitest';
 import {
   coincide, formatearRut, limpiar, plural, textoJustificadas, textoRecuperar,
-} from '../texto.js';
+} from '../utilidades/texto.js';
 
 describe('texto', () => {
   it('limpiar quita tildes, mayúsculas y la puntuación del RUT', () => {

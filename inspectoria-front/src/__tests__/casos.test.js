@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-// Horario de citaciones (src/casos.js): 08:00 a 17:30 cada 30 min, de lunes a viernes,
+// Horario de citaciones (src/logica/casos.js): 08:00 a 17:30 cada 30 min, de lunes a viernes,
 // sin feriados ni horas que choquen con otra citación. casos.js importa api.js, que usa
 // window: por eso este archivo corre con jsdom.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   esFinDeSemana, horaPropuesta, horariosDisponibles, proximoDiaHabil,
-} from '../casos.js';
+} from '../logica/casos.js';
 
 const TODOS = [
   '08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30',

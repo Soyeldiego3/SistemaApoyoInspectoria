@@ -22,18 +22,18 @@ import { EmptyState } from '../components/ui/Skeleton.jsx';
 import {
   crearJustificativo, eliminarEntradaBitacora, eliminarEvidencia, getAlumno, getArchivoEvidencia, getBitacora, getCasos,
   getEvidencias, getFichaPdf, subirEvidencia,
-} from '../api.js';
-import { rangoDocumento } from '../evidencia.js';
-import { useAvisos } from '../avisos.jsx';
-import { descargar } from '../descargas.js';
+} from '../servicios/api.js';
+import { rangoDocumento } from '../logica/evidencia.js';
+import { useAvisos } from '../contextos/avisos.jsx';
+import { descargar } from '../servicios/descargas.js';
 import {
   ESTADOS_CASO, etiquetaMotivo, fechaDeIso, fechaHora, propuestaSegunFaltas,
-} from '../casos.js';
-import { agruparPorMes, fechaCorta, mesesAbiertosPorDefecto } from '../fechas.js';
-import { formatearRut, textoJustificadas, textoRecuperar } from '../texto.js';
+} from '../logica/casos.js';
+import { agruparPorMes, fechaCorta, mesesAbiertosPorDefecto } from '../utilidades/fechas.js';
+import { formatearRut, textoJustificadas, textoRecuperar } from '../utilidades/texto.js';
 
 const mayuscula = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
-import { memoriaAuditar } from '../filtrosAuditar.js';
+import { memoriaAuditar } from '../logica/filtrosAuditar.js';
 
 // "Ver patrones": Alertas se abre con todas las alertas del alumno, también las ya atendidas
 function prepararAuditoria() {

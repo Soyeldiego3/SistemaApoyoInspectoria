@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getRedInfo, setRedConfig } from '../../api.js';
+import { getRedInfo, setRedConfig } from '../../servicios/api.js';
 import Segmented from '../ui/Segmented.jsx';
 import Desplegable from '../ui/Desplegable.jsx';
 import GridLoader from '../ui/GridLoader.jsx';

@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
-// Sincronización desde el PC mientras hay otra en curso (src/portal.js → esperarSiOcupado).
+// Sincronización desde el PC mientras hay otra en curso (src/servicios/portal.js → esperarSiOcupado).
 import { describe, expect, it, vi } from 'vitest';
 
 const getTareaSync = vi.fn();
-vi.mock('../api.js', () => ({
+vi.mock('../servicios/api.js', () => ({
   getCredencialesPortal: vi.fn(),
   getTareaSync: (...args) => getTareaSync(...args),
   iniciarSync: vi.fn(),
   iniciarTareaSync: vi.fn(),
 }));
 
-const { esperarSiOcupado } = await import('../portal.js');
+const { esperarSiOcupado } = await import('../servicios/portal.js');
 
 const ocupado = (id) => Object.assign(new Error('Ya hay una sincronización en curso.'), {
   code: 'SINCRONIZACION_EN_CURSO',

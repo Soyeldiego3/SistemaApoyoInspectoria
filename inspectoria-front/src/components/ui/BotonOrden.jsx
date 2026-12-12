@@ -1,5 +1,5 @@
 import { ArrowDownUp } from 'lucide-react';
-import { siguienteOrden } from '../../filtrosAuditar.js';
+import { siguienteOrden } from '../../logica/filtrosAuditar.js';
 
 // Botón que cicla el orden de una lista (A quién citar, Alertas): cada clic pasa a la siguiente
 // opción. opciones: [{ id, corto, label }] (corto = texto del botón; label = descripción completa).

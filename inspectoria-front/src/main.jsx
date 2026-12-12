@@ -3,9 +3,9 @@ import { createRoot } from 'react-dom/client';
 //import { BrowserRouter } from 'react-router-dom';
 import { HashRouter } from 'react-router-dom';
 import App from './App.jsx';
-import { AuthProvider } from './auth.jsx';
-import { AvisosProvider } from './avisos.jsx';
-import { TemaProvider, aplicarTema, leerPreferencia } from './tema.jsx';
+import { AuthProvider } from './contextos/auth.jsx';
+import { AvisosProvider } from './contextos/avisos.jsx';
+import { TemaProvider, aplicarTema, leerPreferencia } from './contextos/tema.jsx';
 import './index.css';
 
 // Aplica el tema guardado antes de dibujar la app, para que no parpadee el modo oscuro al abrir.
@@ -44,7 +44,7 @@ createRoot(document.getElementById('root')).render(
     <TemaProvider>
       <AuthProvider>
         <ErrorBoundary>
-          {/* Avisos flotantes (src/avisos.jsx): disponibles en toda la app con useAvisos() */}
+          {/* Avisos flotantes (src/contextos/avisos.jsx): disponibles en toda la app con useAvisos() */}
           <AvisosProvider>
             <App />
           </AvisosProvider>

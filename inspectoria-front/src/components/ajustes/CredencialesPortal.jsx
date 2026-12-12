@@ -5,10 +5,10 @@ import {
   guardarCredencialesPortal,
   olvidarCredencialesPortal,
   probarCredencialesPortal,
-} from '../../api.js';
+} from '../../servicios/api.js';
 import CredencialesSheet from './CredencialesSheet.jsx';
 import GridLoader from '../ui/GridLoader.jsx';
-import { MENSAJES_PORTAL } from '../../portal.js';
+import { MENSAJES_PORTAL } from '../../servicios/portal.js';
 
 const TIMEOUT_MS = 45000;
 const VACIAS = { usuario: '', pass: '', urlPortal: '', recordar: false, enMemoria: false };

@@ -1,10 +1,10 @@
-// Documento adjunto al justificativo: autocompletado con lo leído por el OCR (src/evidencia.js) y
-// tamaño de las fotos reducidas (src/imagenes.js). Datos ficticios.
+// Documento adjunto al justificativo: autocompletado con lo leído por el OCR (src/logica/evidencia.js) y
+// tamaño de las fotos reducidas (src/utilidades/imagenes.js). Datos ficticios.
 import { describe, expect, it } from 'vitest';
 import {
   autocompletar, rangoDocumento, rutValido, tamanoLegible, TIPO_LICENCIA,
-} from '../evidencia.js';
-import { medidasReducidas } from '../imagenes.js';
+} from '../logica/evidencia.js';
+import { medidasReducidas } from '../utilidades/imagenes.js';
 
 const CORREO = 'EL APODERADO JUSTIFICA CON CORREO ELECTRÓNICO';
 const PERSONAL = 'EL APODERADO JUSTIFICA PERSONALMENTE';

@@ -8,15 +8,15 @@ import {
   iniciarSync,
   olvidarCredencialesPortal,
   probarCredencialesPortal,
-} from '../../api.js';
-import { useDetalleSync } from '../../detalleSync.js';
-import { fechaCorta } from '../../fechas.js';
+} from '../../servicios/api.js';
+import { useDetalleSync } from '../../hooks/detalleSync.js';
+import { fechaCorta } from '../../utilidades/fechas.js';
 import GridLoader from '../ui/GridLoader.jsx';
 import CredencialesSheet from './CredencialesSheet.jsx';
 import {
   MENSAJES_PORTAL, MENSAJES_TELEFONO, completarAnio, esPc, esperarSiOcupado, esperarTarea, marcarAnioCompleto,
   marcarSyncExitosa, pedirAlPc, tareaEnCurso, tareaSyncCompleta,
-} from '../../portal.js';
+} from '../../servicios/portal.js';
 
 // RF-01: obtener asistencia por extracción automática (Playwright). Tarjeta de Ajustes.
 // Otras pantallas llegan a Ajustes con state { abrirCredenciales, accionModal, mensaje }

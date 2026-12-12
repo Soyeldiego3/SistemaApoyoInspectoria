@@ -2,9 +2,9 @@ import {
   ExternalLink, Eye, FileText, Image as IconoImagen, Paperclip, Trash2,
 } from 'lucide-react';
 import { motivoCorto } from './JustifySheet.jsx';
-import { fechaCorta } from '../../fechas.js';
-import { buscarMedico, tamanoLegible } from '../../evidencia.js';
-import { formatearRut } from '../../texto.js';
+import { fechaCorta } from '../../utilidades/fechas.js';
+import { buscarMedico, tamanoLegible } from '../../logica/evidencia.js';
+import { formatearRut } from '../../utilidades/texto.js';
 
 const APLICA = { inasistencia: 'Inasistencias', atraso: 'Atrasos' };
 const textoRango = ({ desde, hasta }) => (desde === hasta ? fechaCorta(desde) : `${fechaCorta(desde)} al ${fechaCorta(hasta)}`);

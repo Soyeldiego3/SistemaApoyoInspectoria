@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { User, Lock, Eye, EyeOff, Check } from 'lucide-react';
 import LogoApp from '../components/ui/LogoApp.jsx';
-import { getToken, getSetupEstado, crearAdministrador } from '../api.js';
-import { useAuth } from '../auth.jsx';
-import { esPc } from '../portal.js';
+import { getToken, getSetupEstado, crearAdministrador } from '../servicios/api.js';
+import { useAuth } from '../contextos/auth.jsx';
+import { esPc } from '../servicios/portal.js';
 
 // Autenticación usuario/contraseña (informe 5.2): se valida en el servidor.
 export default function Login() {

@@ -10,8 +10,8 @@ import Cases from './pages/Cases.jsx';
 import CaseDetail from './pages/CaseDetail.jsx';
 import Settings from './pages/Settings.jsx';
 import Charts from './pages/Charts.jsx';
-import { getToken } from './api.js';
-import { useAuth } from './auth.jsx';
+import { getToken } from './servicios/api.js';
+import { useAuth } from './contextos/auth.jsx';
 
 // Guía de estilo del rediseño: solo en desarrollo (npm run dev). En el build, import.meta.env.DEV es
 // false y la página no se incluye en la app empaquetada.

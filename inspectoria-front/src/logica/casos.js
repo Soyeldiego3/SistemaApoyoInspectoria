@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   getAgendaCasos, getContenidoActa, getContenidoCarta, getContenidoFichaCaso,
-} from './api.js';
-import { diaSemana, fechaCorta, fechaLocal } from './fechas.js';
+} from '../servicios/api.js';
+import { diaSemana, fechaCorta, fechaLocal } from '../utilidades/fechas.js';
 
 export const MOTIVOS = [
   { valor: 'inasistencias', label: 'Inasistencias' },

@@ -12,16 +12,16 @@ import BarraSegmentada from '../components/graficos/BarraSegmentada.jsx';
 import TablaGestion from '../components/ui/TablaGestion.jsx';
 import {
   getAgendaCasos, getAuditoriaPrioridad, getCasos, getDashboard, getRiesgoAsistencia,
-} from '../api.js';
+} from '../servicios/api.js';
 import {
   AVISO_SIN_ALUMNO, ETIQUETA_SIN_ALUMNO, enDias, etiquetaDia, propuestaSegunFaltas, textoReincide,
-} from '../casos.js';
-import { diaSemana, fechaCorta } from '../fechas.js';
-import { filasQueCaben } from '../filasAuto.js';
-import { useEscritorio } from '../pantalla.js';
-import { memoriaAuditar } from '../filtrosAuditar.js';
-import { rangoPeriodo } from '../periodos.js';
-import { formatearRut, plural, textoRecuperar } from '../texto.js';
+} from '../logica/casos.js';
+import { diaSemana, fechaCorta } from '../utilidades/fechas.js';
+import { filasQueCaben } from '../utilidades/filasAuto.js';
+import { useEscritorio } from '../hooks/pantalla.js';
+import { memoriaAuditar } from '../logica/filtrosAuditar.js';
+import { rangoPeriodo } from '../utilidades/periodos.js';
+import { formatearRut, plural, textoRecuperar } from '../utilidades/texto.js';
 
 // Inicio como bandeja de trabajo: cómo va el día, a quién atender, qué falta justificar este mes
 // y los indicadores del proyecto (TSE, TADR con detectados y atendidos, RTO). La sincronización está en la sub-barra.
@@ -260,9 +260,15 @@ export default function Dashboard() {
 
   const hoy = datos?.hoy;
   const serie = datos?.serie || [];
-  const tituloHoy = !hoy ? 'Hoy'
-    : hoy.esHoy ? `Hoy · ${diaSemana(hoy.fecha)} ${fechaCorta(hoy.fecha).slice(0, 5)}`
-      : `Último día con datos · ${diaSemana(hoy.fecha)} ${fechaCorta(hoy.fecha).slice(0, 5)}`;
+  // Si hoy no hay clases se dice por qué: "Hoy es sábado · Último día con datos: Viernes 11-12"
+  const sinClases = datos?.sinClasesHoy;
+  const motivoHoy = !sinClases ? '' : sinClases.tipo === 'fin_de_semana' ? `Hoy es ${sinClases.nombre}`
+    : sinClases.tipo === 'feriado' ? `Hoy es feriado (${sinClases.nombre})` : `Hoy no hay clases (${sinClases.nombre})`;
+  const diaHoy = hoy && `${diaSemana(hoy.fecha)} ${fechaCorta(hoy.fecha).slice(0, 5)}`;
+  const tituloHoy = !hoy ? motivoHoy || 'Hoy'
+    : hoy.esHoy ? `Hoy · ${diaHoy}`
+      : motivoHoy ? `${motivoHoy} · Último día con datos: ${diaHoy}`
+        : `Último día con datos · ${diaHoy}`;
   const resumenSerie = (campo, sufijo = '') => {
     const lista = valores(serie, campo);
     return lista.length ? `Últimos ${lista.length} días con datos, de ${Math.min(...lista)}${sufijo} a ${Math.max(...lista)}${sufijo}` : '';

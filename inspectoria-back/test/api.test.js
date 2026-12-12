@@ -159,6 +159,22 @@ test('asistencia por clase de una semana: días, faltantes y bloques por alumno'
   assert.equal(largo.status, 400);
 });
 
+test('días sin clases: se informan con el día de clases anterior y no se piden al portal', async () => {
+  const sabado = await api(pc, '/feriados/dia?fecha=2026-11-14', { token: tokenPc });
+  assert.equal(sabado.status, 200);
+  assert.deepEqual(sabado.datos.sinClases, { tipo: 'fin_de_semana', nombre: 'sábado' });
+  assert.equal(sabado.datos.anteriorDeClases, '2026-11-13');
+  const viernes = await api(pc, '/feriados/dia?fecha=2026-11-13', { token: tokenPc });
+  assert.equal(viernes.datos.sinClases, null);
+  assert.equal(viernes.datos.anteriorDeClases, null);
+  assert.equal((await api(pc, '/feriados/dia?fecha=14-11-2026', { token: tokenPc })).status, 400);
+
+  // Sin credenciales del portal: si fuera al portal respondería con error
+  const traer = await api(pc, '/sync/asistencia-clase', { method: 'POST', token: tokenPc, body: { fecha: '2026-11-14' } });
+  assert.equal(traer.status, 200, JSON.stringify(traer.datos));
+  assert.deepEqual(traer.datos.fechas, []);
+});
+
 test('la ficha del alumno trae sus observaciones, de la más reciente a la más antigua', async () => {
   const { abrirDb } = require('../src/services/asistencia');
   const { guardarObservaciones } = require('../src/services/observaciones');

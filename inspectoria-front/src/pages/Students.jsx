@@ -10,18 +10,18 @@ import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
 import ExportarImportarSheet from '../components/alumnos/ExportarImportarSheet.jsx';
 import Paginacion from '../components/ui/Paginacion.jsx';
 import ListaEstable from '../components/ui/ListaEstable.jsx';
-import { volverAlInicioSiHaceFalta } from '../pantalla.js';
+import { volverAlInicioSiHaceFalta } from '../hooks/pantalla.js';
 import RangoSlider from '../components/ui/RangoSlider.jsx';
 import { EmptyState } from '../components/ui/Skeleton.jsx';
-import { getAlumnos } from '../api.js';
-import { fechaCorta } from '../fechas.js';
-import { paginar } from '../filtrosAuditar.js';
-import { PERIODOS, rangoPeriodo } from '../periodos.js';
+import { getAlumnos } from '../servicios/api.js';
+import { fechaCorta } from '../utilidades/fechas.js';
+import { paginar } from '../logica/filtrosAuditar.js';
+import { PERIODOS, rangoPeriodo } from '../utilidades/periodos.js';
 import {
   cantidadPara, conteosChips, esSentido, estaAlDia, opcionesOrden, ordenarAlumnos,
-} from '../ordenAlumnos.js';
-import { sincronizarPortal } from '../portal.js';
-import { coincide, formatearRut, plural } from '../texto.js';
+} from '../logica/ordenAlumnos.js';
+import { sincronizarPortal } from '../servicios/portal.js';
+import { coincide, formatearRut, plural } from '../utilidades/texto.js';
 
 // Forma esperada de cada alumno (la API la entregará):
 // { rut, nombres, apellidos, curso, atrasos, pendientes, atrasosTotal, pendientesTotal,

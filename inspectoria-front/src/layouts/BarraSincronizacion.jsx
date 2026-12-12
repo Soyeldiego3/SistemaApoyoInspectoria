@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
-import { getAuditoriaEstado, getCredencialesPortal } from '../api.js';
-import { useAvisos } from '../avisos.jsx';
-import { useDetalleSync } from '../detalleSync.js';
-import { haceCuanto } from '../fechas.js';
+import { getAuditoriaEstado, getCredencialesPortal } from '../servicios/api.js';
+import { useAvisos } from '../contextos/avisos.jsx';
+import { useDetalleSync } from '../hooks/detalleSync.js';
+import { haceCuanto } from '../utilidades/fechas.js';
 import {
   esPc, intentarSync, registrarSync, rellenoEnCurso, sincronizarPortal, tareaEnCurso, ultimaSync,
-} from '../portal.js';
+} from '../servicios/portal.js';
 
 // Sub-barra de toda la app: última sincronización con el portal y botón "Sincronizar".
 // - Al abrir la app (una vez por sesión) sincroniza sola en el PC; en el teléfono muestra la que

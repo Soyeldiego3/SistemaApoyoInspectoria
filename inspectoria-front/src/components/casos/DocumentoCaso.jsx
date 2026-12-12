@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FileDown, Printer } from 'lucide-react';
 import VistaPreviaArchivo from '../ui/VistaPreviaArchivo.jsx';
-import { getActaPdf, getFichaCasoPdf } from '../../api.js';
-import { useAvisos } from '../../avisos.jsx';
-import { descargar } from '../../descargas.js';
+import { getActaPdf, getFichaCasoPdf } from '../../servicios/api.js';
+import { useAvisos } from '../../contextos/avisos.jsx';
+import { descargar } from '../../servicios/descargas.js';
 
 // Ficha del caso y acta de la reunión como hoja (vista previa e impresión). El contenido lo arma el
 // back en bloques (services/documentos_caso.js, el mismo que dibuja el PDF), así lo que se ve es lo

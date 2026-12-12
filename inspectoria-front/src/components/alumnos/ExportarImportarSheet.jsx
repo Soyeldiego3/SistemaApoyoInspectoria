@@ -5,9 +5,9 @@ import Desplegable from '../ui/Desplegable.jsx';
 import VistaPreviaArchivo from '../ui/VistaPreviaArchivo.jsx';
 import {
   exportarDocumento, getCursos, getRangoDatos, getVistaExportar, importarRegistro,
-} from '../../api.js';
-import { descargar } from '../../descargas.js';
-import { fechaCorta, fechaLocal } from '../../fechas.js';
+} from '../../servicios/api.js';
+import { descargar } from '../../servicios/descargas.js';
+import { fechaCorta, fechaLocal } from '../../utilidades/fechas.js';
 
 const MODOS = [
   { id: 'exportar', label: 'Exportar' },

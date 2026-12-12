@@ -15,8 +15,9 @@ import Segmented from '../components/ui/Segmented.jsx';
 import Paginacion from '../components/ui/Paginacion.jsx';
 import BotonOrden from '../components/ui/BotonOrden.jsx';
 import RangoSlider from '../components/ui/RangoSlider.jsx';
-import { ORDENES_ALERTAS } from '../filtrosAuditar.js';
-import { MODOS, PALETAS, useTema } from '../tema.jsx';
+import SinClases from '../components/ui/SinClases.jsx';
+import { ORDENES_ALERTAS } from '../logica/filtrosAuditar.js';
+import { MODOS, PALETAS, useTema } from '../contextos/tema.jsx';
 
 // Guía de estilo (Fase 1 del rediseño): muestra los componentes del sistema de diseño con
 // DATOS DE EJEMPLO INVENTADOS (no hay datos de alumnos). Solo existe en desarrollo (ver App.jsx).
@@ -196,6 +197,10 @@ export default function GuiaEstilo() {
       )}
 
       {seccion === 'base' && (
+        <>
+        {/* SinClases: día sin clases en Auditoría y Por clase (fin de semana, feriado, vacaciones) */}
+        <SinClases fecha="2026-09-18" sinClases={{ tipo: 'feriado', nombre: 'Independencia Nacional' }}
+          anterior="2026-09-17" onVer={() => {}} />
         <section className="card" style={{ display: 'grid', gap: 14 }}>
           <div className="card-cab" style={{ marginBottom: 0 }}><h2>Clases base retocadas</h2></div>
           <div className="row" style={{ flexWrap: 'wrap', justifyContent: 'flex-start' }}>
@@ -224,6 +229,7 @@ export default function GuiaEstilo() {
           <p className="msg error">Mensaje de error</p>
           <div className="msg aviso">Mensaje de aviso</div>
         </section>
+        </>
       )}
     </>
   );

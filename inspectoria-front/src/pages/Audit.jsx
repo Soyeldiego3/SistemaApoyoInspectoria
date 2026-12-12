@@ -13,8 +13,10 @@ import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
 import MenuAcciones from '../components/ui/MenuAcciones.jsx';
 import Paginacion from '../components/ui/Paginacion.jsx';
 import ListaEstable from '../components/ui/ListaEstable.jsx';
-import { volverAlInicioSiHaceFalta } from '../pantalla.js';
+import { volverAlInicioSiHaceFalta } from '../hooks/pantalla.js';
 import PorClase from '../components/auditoria/PorClase.jsx';
+import SinClases from '../components/ui/SinClases.jsx';
+import { useDiaEscolar } from '../hooks/feriados.js';
 import Subsecciones from '../components/ui/Subsecciones.jsx';
 import { EmptyState } from '../components/ui/Skeleton.jsx';
 import {
@@ -25,18 +27,18 @@ import {
   getAuditoriaEstado,
   getAuditoriaPrioridad,
   getCursos,
-} from '../api.js';
-import { useAvisos } from '../avisos.jsx';
-import { descargar } from '../descargas.js';
-import { diaSemana, fechaCorta, fechaLocal, tituloMes } from '../fechas.js';
+} from '../servicios/api.js';
+import { useAvisos } from '../contextos/avisos.jsx';
+import { descargar } from '../servicios/descargas.js';
+import { diaSemana, fechaCorta, fechaLocal, tituloMes } from '../utilidades/fechas.js';
 import {
   ORDENES_ALERTAS, PERIODO_AVISO, fechasDelPeriodo, memoriaAuditar, opcionesOrdenPrioridad, ordenarAlertas, ordenarPrioridad, paginar,
-} from '../filtrosAuditar.js';
+} from '../logica/filtrosAuditar.js';
 import {
   PERIODOS, PREFIJO_MES, claveMes, esPeriodoMes, rangoPeriodo, rangoSemanaClase,
-} from '../periodos.js';
-import { sincronizarPortal } from '../portal.js';
-import { coincide, formatearRut, plural } from '../texto.js';
+} from '../utilidades/periodos.js';
+import { sincronizarPortal } from '../servicios/portal.js';
+import { coincide, formatearRut, plural } from '../utilidades/texto.js';
 
 const TABS = [
   { id: 'alertas', label: 'Alertas' },
@@ -113,35 +115,6 @@ function periodosDe(tab, mesesConDatos = []) {
 const periodoValido = (tab, id) => (
   PERIODOS.some((p) => p.id === id && periodosDe(tab).includes(p)) || (tab !== 'alertas' && esPeriodoMes(id))
 );
-
-// Si el rango es un solo día y cae en sábado o domingo, devuelve esa fecha (si no, null)
-function diaFinDeSemana(desde, hasta) {
-  if (!desde || desde !== hasta) return null;
-  const dia = new Date(`${desde}T00:00:00`).getDay();
-  return dia === 0 || dia === 6 ? desde : null;
-}
-
-function FinDeSemana({ fecha, onVerViernes }) {
-  const dia = new Date(`${fecha}T00:00:00`);
-  const viernes = new Date(dia);
-  viernes.setDate(dia.getDate() - (dia.getDay() === 0 ? 2 : 1));
-  const fechaViernes = fechaLocal(viernes);
-  const nombre = diaSemana(fecha).toLowerCase();
-  const esHoy = fecha === fechaLocal(new Date());
-  return (
-    <section className="card" role="status">
-      <h2>Fin de semana</h2>
-      <p className="muted" style={{ margin: '8px 0 14px' }}>
-        {esHoy
-          ? `Hoy es ${nombre} (${fechaCorta(fecha)}): no hay actividades programadas.`
-          : `El ${nombre} ${fechaCorta(fecha)} no hay actividades programadas.`}
-      </p>
-      <button className="btn" type="button" onClick={() => onVerViernes(fechaViernes)}>
-        Ver el viernes {fechaCorta(fechaViernes)}
-      </button>
-    </section>
-  );
-}
 
 // "del 01-12-2026 al 11-12-2026" (null si el período no tiene datos suficientes)
 function textoRango(datos) {
@@ -1042,7 +1015,11 @@ export default function Audit() {
     ...(estadoDatos?.mesesConDatos || []),
     ...(esPeriodoMes(periodo) ? [periodo.slice(PREFIJO_MES.length)] : []),
   ])].sort().reverse();
-  const finDeSemana = tab !== 'alertas' ? diaFinDeSemana(rangoActual.desde, rangoActual.hasta) : null;
+  // Un solo día (Hoy o el mismo desde y hasta) sin clases: fin de semana, feriado o vacaciones
+  const diaUnico = tab !== 'alertas' && tab !== 'clase' && rangoActual.desde && rangoActual.desde === rangoActual.hasta
+    ? rangoActual.desde : '';
+  const diaEscolar = useDiaEscolar(diaUnico);
+  const sinClases = diaUnico && diaEscolar?.sinClases ? diaEscolar.sinClases : null;
 
   return (
     <>
@@ -1113,7 +1090,7 @@ export default function Audit() {
       </section>
 
       {avisoRango && <p className="msg" role="status">{avisoRango}</p>}
-      {tab !== 'clase' && ultimoDia && periodo === 'hoy' && !finDeSemana && (
+      {tab !== 'clase' && ultimoDia && periodo === 'hoy' && diaEscolar !== undefined && !sinClases && (
         <div className="msg aviso" role="status">
           <p>Todavía no hay datos de hoy ({fechaCorta(fechaLocal(new Date()))}).</p>
           <button className="btn" type="button" onClick={() => verDia(ultimoDia)}>
@@ -1143,8 +1120,8 @@ export default function Audit() {
             {sincronizando ? 'Sincronizando…' : 'Sincronizar ahora'}
           </button>
         </section>
-      ) : finDeSemana ? (
-        <FinDeSemana fecha={finDeSemana} onVerViernes={verDia} />
+      ) : sinClases ? (
+        <SinClases fecha={diaUnico} sinClases={sinClases} anterior={diaEscolar.anteriorDeClases} onVer={verDia} />
       ) : cargando || (datos && datos.tab !== tab) ? (
         // También mientras llegan los datos de la pestaña recién elegida
         // Aparece con un retraso corto: si los datos llegan al tiro, no parpadea

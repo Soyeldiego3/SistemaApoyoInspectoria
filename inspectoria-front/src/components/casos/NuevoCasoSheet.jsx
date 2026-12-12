@@ -3,14 +3,14 @@ import { Link } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import Desplegable from '../ui/Desplegable.jsx';
 import SelectorHora, { NotaHorarios } from '../ui/SelectorHora.jsx';
-import { crearCaso, crearCitacion, getAlumnos, getCasos } from '../../api.js';
+import { crearCaso, crearCitacion, getAlumnos, getCasos } from '../../servicios/api.js';
 import {
   ESTADOS_CASO, LUGAR_POR_DEFECTO, MOTIVOS, etiquetaMotivo, horaPropuesta, horariosDisponibles,
   enDias, proximoDiaHabil, useHorasOcupadas,
-} from '../../casos.js';
-import { useFeriados } from '../../feriados.js';
-import { fechaLocal } from '../../fechas.js';
-import { coincide, formatearRut } from '../../texto.js';
+} from '../../logica/casos.js';
+import { useFeriados } from '../../hooks/feriados.js';
+import { fechaLocal } from '../../utilidades/fechas.js';
+import { coincide, formatearRut } from '../../utilidades/texto.js';
 
 // Panel "Nuevo caso": alumno (buscado aquí, o ya elegido si viene de su ficha o de una alerta),
 // motivo, descripción y, opcionalmente, la primera citación al apoderado.

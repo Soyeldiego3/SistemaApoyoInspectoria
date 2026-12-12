@@ -5,12 +5,12 @@ import {
 } from 'lucide-react';
 import MenuAcciones from '../ui/MenuAcciones.jsx';
 import VistaPreviaArchivo from '../ui/VistaPreviaArchivo.jsx';
-import { getCartaCitacion } from '../../api.js';
-import { useAvisos } from '../../avisos.jsx';
+import { getCartaCitacion } from '../../servicios/api.js';
+import { useAvisos } from '../../contextos/avisos.jsx';
 import {
   enlaceGmail, enlaceGmailAndroid, enlaceGmailIos, enlaceMailto, telefono, textoCarta,
-} from '../../casos.js';
-import { descargar } from '../../descargas.js';
+} from '../../logica/casos.js';
+import { descargar } from '../../servicios/descargas.js';
 
 // Párrafo hecho de tramos { texto, negrita }
 function Tramos({ tramos }) {

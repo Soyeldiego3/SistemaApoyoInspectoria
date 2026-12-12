@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   esFeriado, feriadosEntre, esFutura, diaNoCuenta, quitarRegistrosFuturos, diasDeClase,
+  motivoSinClases, diaDeClasesAnterior,
 } = require('../src/services/feriados');
 const { abrirDb, guardar } = require('../src/services/asistencia');
 
@@ -80,4 +81,25 @@ test('diasDeClase: lunes a viernes, sin feriados ni días futuros', () => {
   assert.deepEqual(diasDeClase('2026-11-23', '2026-11-27', '2026-11-25'),
     ['2026-11-23', '2026-11-24', '2026-11-25']);
   assert.deepEqual(diasDeClase('2026-11-28', '2026-11-29', '2026-12-31'), []);
+});
+
+test('motivoSinClases: fin de semana, feriado, vacaciones (invierno y verano) y futuro', () => {
+  const hoy = '2026-12-12';
+  assert.deepEqual(motivoSinClases('2026-11-14', hoy), { tipo: 'fin_de_semana', nombre: 'sábado' });
+  assert.deepEqual(motivoSinClases('2026-11-15', hoy), { tipo: 'fin_de_semana', nombre: 'domingo' });
+  assert.deepEqual(motivoSinClases('2026-09-18', hoy), { tipo: 'feriado', nombre: 'Independencia Nacional' });
+  assert.deepEqual(motivoSinClases('2026-06-24', hoy), { tipo: 'vacaciones', nombre: 'Vacaciones de invierno' });
+  assert.deepEqual(motivoSinClases('2026-12-21', '2026-12-31'), { tipo: 'vacaciones', nombre: 'Vacaciones de verano' });
+  assert.deepEqual(motivoSinClases('2027-02-10', '2027-02-28'), { tipo: 'vacaciones', nombre: 'Vacaciones de verano' });
+  assert.equal(motivoSinClases('2026-12-14', hoy).tipo, 'futuro');
+  assert.equal(motivoSinClases('2026-11-13', hoy), null);
+});
+
+test('diaDeClasesAnterior salta fines de semana, feriados y vacaciones', () => {
+  const hoy = '2026-12-31';
+  assert.equal(diaDeClasesAnterior('2026-11-14', hoy), '2026-11-13'); // sábado → viernes
+  assert.equal(diaDeClasesAnterior('2026-11-16', hoy), '2026-11-13'); // lunes → viernes
+  assert.equal(diaDeClasesAnterior('2026-09-21', hoy), '2026-09-17'); // después de Fiestas Patrias
+  assert.equal(diaDeClasesAnterior('2026-06-24', hoy), '2026-06-19'); // en vacaciones de invierno
+  assert.equal(diaDeClasesAnterior('2026-12-21', hoy), '2026-12-18'); // verano → último día de clases
 });

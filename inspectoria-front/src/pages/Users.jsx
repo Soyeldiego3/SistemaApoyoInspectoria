@@ -3,9 +3,9 @@ import { Pencil, Trash2 } from 'lucide-react';
 import Desplegable from '../components/ui/Desplegable.jsx';
 import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
 import TablaGestion from '../components/ui/TablaGestion.jsx';
-import { crearUsuario, editarUsuario, eliminarUsuario, getUsuarios } from '../api.js';
-import { useAuth } from '../auth.jsx';
-import { useAvisos } from '../avisos.jsx';
+import { crearUsuario, editarUsuario, eliminarUsuario, getUsuarios } from '../servicios/api.js';
+import { useAuth } from '../contextos/auth.jsx';
+import { useAvisos } from '../contextos/avisos.jsx';
 
 // embebido: se muestra dentro de Ajustes → Usuarios (sin su propio encabezado de página)
 export default function Users({ embebido = false }) {

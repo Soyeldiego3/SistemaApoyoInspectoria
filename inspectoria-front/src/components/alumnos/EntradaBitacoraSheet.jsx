@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import Desplegable from '../ui/Desplegable.jsx';
-import { crearEntradaBitacora, editarEntradaBitacora } from '../../api.js';
-import { fechaLocal } from '../../fechas.js';
+import { crearEntradaBitacora, editarEntradaBitacora } from '../../servicios/api.js';
+import { fechaLocal } from '../../utilidades/fechas.js';
 
 // Tipos de entrada de la bitácora (los mismos de services/bitacora.js del back)
 export const TIPOS_BITACORA = [

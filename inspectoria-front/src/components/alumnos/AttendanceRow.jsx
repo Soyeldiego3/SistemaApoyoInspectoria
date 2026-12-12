@@ -1,5 +1,5 @@
 import { Check, Paperclip } from 'lucide-react';
-import { diaSemana, fechaCorta, partesFecha } from '../../fechas.js';
+import { diaSemana, fechaCorta, partesFecha } from '../../utilidades/fechas.js';
 
 // Fila de la ficha del alumno: calendario (día + mes), día de la semana y fecha,
 // y a la derecha la hora (atrasos), el estado de justificación y el check de selección.

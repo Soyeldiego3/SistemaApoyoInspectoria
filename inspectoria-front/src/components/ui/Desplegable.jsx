@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { limpiar } from '../../texto.js';
+import { limpiar } from '../../utilidades/texto.js';
 
 // Lista desplegable propia. Reemplaza al <select> nativo: el navegador no deja estilizar la lista
 // abierta (la dibuja Windows), y esta sigue el modo y la paleta de la app.

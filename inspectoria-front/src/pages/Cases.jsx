@@ -8,14 +8,14 @@ import { EmptyState } from '../components/ui/Skeleton.jsx';
 import Subsecciones from '../components/ui/Subsecciones.jsx';
 import TablaGestion from '../components/ui/TablaGestion.jsx';
 import VistaCarta from '../components/casos/CartaCitacion.jsx';
-import { getAgendaCasos, getCasos } from '../api.js';
-import { useAvisos } from '../avisos.jsx';
+import { getAgendaCasos, getCasos } from '../servicios/api.js';
+import { useAvisos } from '../contextos/avisos.jsx';
 import {
   AVISO_SIN_ALUMNO, ESTADOS_CASO, ETIQUETA_SIN_ALUMNO, enDias, etiquetaMotivo, fechaDeIso, fechaHora, textoReincide,
   useVistaCarta,
-} from '../casos.js';
-import { diaSemana, fechaCorta } from '../fechas.js';
-import { formatearRut } from '../texto.js';
+} from '../logica/casos.js';
+import { diaSemana, fechaCorta } from '../utilidades/fechas.js';
+import { formatearRut } from '../utilidades/texto.js';
 
 // Casos y citaciones (Fase 4): Abiertos (tabla), Agenda (citaciones por día) y Cerrados.
 // La subsección va en la URL (?seccion=) para volver al mismo lugar desde un caso o una ficha.

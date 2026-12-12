@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import { getCalendarioEscolar, guardarCalendarioEscolar, restablecerCalendarioEscolar } from '../../api.js';
-import { useAuth } from '../../auth.jsx';
-import { useAvisos } from '../../avisos.jsx';
+import { getCalendarioEscolar, guardarCalendarioEscolar, restablecerCalendarioEscolar } from '../../servicios/api.js';
+import { olvidarDiasEscolares } from '../../hooks/feriados.js';
+import { useAuth } from '../../contextos/auth.jsx';
+import { useAvisos } from '../../contextos/avisos.jsx';
 
 // Ajustes → Año escolar: último día de clases y vacaciones del año (services/calendario_escolar.js).
 // Con ellos el back cuenta los días de clases: los que quedan del año (riesgo por asistencia) y los
@@ -47,6 +48,7 @@ export default function CalendarioEscolar() {
     setError('');
     try {
       const { calendario: c } = await fn();
+      olvidarDiasEscolares(); // Auditoría vuelve a preguntar qué días tienen clases
       mostrar(c);
       avisar({ tipo: 'ok', texto });
     } catch (e) {

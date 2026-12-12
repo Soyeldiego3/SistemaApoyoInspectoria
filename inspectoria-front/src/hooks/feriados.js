@@ -2,7 +2,7 @@
 // (inspectoria-back/src/services/feriados.js); aquí se piden por año completo y se guardan mientras
 // la app esté abierta, así cada año se consulta una sola vez.
 import { useEffect, useState } from 'react';
-import { getFeriados } from './api.js';
+import { getDiaEscolar, getFeriados } from '../servicios/api.js';
 
 const porAnio = new Map(); // año → Map('YYYY-MM-DD' → nombre)
 const pendientes = new Map(); // año → Promise (evita pedir el mismo año dos veces a la vez)
@@ -51,3 +51,33 @@ export function useFeriados(desde, hasta) {
   }, [clave]);
   return feriados;
 }
+
+// Días con o sin clases ('YYYY-MM-DD' → { sinClases, anteriorDeClases }), mientras la app esté abierta.
+// Se olvidan al cambiar el año escolar (Ajustes → Año escolar: vacaciones y último día de clases).
+const dias = new Map();
+export const olvidarDiasEscolares = () => dias.clear();
+
+// ¿Hay clases ese día? undefined mientras carga; null si no hay fecha o falla (se sigue como antes);
+// si no, { sinClases: null | { tipo: 'fin_de_semana'|'feriado'|'vacaciones'|'futuro', nombre }, anteriorDeClases }
+export function useDiaEscolar(fecha) {
+  const valida = FECHA.test(fecha || '');
+  const [estado, setEstado] = useState(() => ({ fecha, valor: valida ? dias.get(fecha) : null }));
+  useEffect(() => {
+    if (!valida) { setEstado({ fecha, valor: null }); return undefined; }
+    if (dias.has(fecha)) { setEstado({ fecha, valor: dias.get(fecha) }); return undefined; }
+    let activo = true;
+    setEstado({ fecha, valor: undefined });
+    getDiaEscolar(fecha)
+      .then(({ sinClases, anteriorDeClases }) => {
+        const valor = { sinClases: sinClases || null, anteriorDeClases: anteriorDeClases || null };
+        dias.set(fecha, valor);
+        if (activo) setEstado({ fecha, valor });
+      })
+      .catch(() => { if (activo) setEstado({ fecha, valor: null }); });
+    return () => { activo = false; };
+  }, [fecha]);
+  // Recién cambiada la fecha (antes de que corra el efecto) no se devuelve lo del día anterior
+  if (estado.fecha !== fecha) return valida ? dias.get(fecha) : null;
+  return estado.valor;
+}
+

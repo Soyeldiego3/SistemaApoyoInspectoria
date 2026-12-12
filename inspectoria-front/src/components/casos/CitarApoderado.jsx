@@ -1,8 +1,8 @@
 import { useNavigate } from 'react-router-dom';
 import NuevoCasoSheet from './NuevoCasoSheet.jsx';
 import VistaCarta from './CartaCitacion.jsx';
-import { useAvisos } from '../../avisos.jsx';
-import { useVistaCarta } from '../../casos.js';
+import { useAvisos } from '../../contextos/avisos.jsx';
+import { useVistaCarta } from '../../logica/casos.js';
 
 // "Citar apoderado" desde cualquier pantalla (Casos, ficha, alertas, Inicio): abre el panel
 // Nuevo caso y, al guardar, avisa con "Ver carta" (vista previa de la carta de citación) o

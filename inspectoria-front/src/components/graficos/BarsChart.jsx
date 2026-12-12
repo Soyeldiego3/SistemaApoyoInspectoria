@@ -1,6 +1,6 @@
 import { BarChart, Bar, Cell, XAxis, YAxis, Tooltip, LabelList, ResponsiveContainer } from 'recharts';
 import { Skeleton } from '../ui/Skeleton.jsx';
-import { useTema } from '../../tema.jsx';
+import { useTema } from '../../contextos/tema.jsx';
 
 // data: [{ dia, <dataKey> }]. Vacío => bloque gris.
 // color: nombre de un color del tema (accent, ok, warn, bad), así cambia con el modo y la paleta.

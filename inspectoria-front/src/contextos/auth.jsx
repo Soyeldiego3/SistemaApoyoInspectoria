@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import {
   cerrarSesion, getCuenta, getToken, login as apiLogin, loginConQr as apiLoginConQr,
-} from './api.js';
+} from '../servicios/api.js';
 
 const AuthContext = createContext(null);
 

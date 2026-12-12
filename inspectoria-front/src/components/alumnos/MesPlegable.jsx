@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react';
-import { tituloMes } from '../../fechas.js';
+import { tituloMes } from '../../utilidades/fechas.js';
 
 // Mes plegable de las listas de la ficha: "Diciembre 2026 · <detalle>" y sus filas debajo
 export default function MesPlegable({

@@ -13,12 +13,12 @@ import {
   recuperarCopiaGuardada,
   restaurarRespaldo,
   setConfigRespaldo,
-} from '../../api.js';
+} from '../../servicios/api.js';
 import Desplegable from '../ui/Desplegable.jsx';
-import { descargar } from '../../descargas.js';
-import { fechaCorta, fechaLocal } from '../../fechas.js';
-import { esPc } from '../../portal.js';
-import { plural } from '../../texto.js';
+import { descargar } from '../../servicios/descargas.js';
+import { fechaCorta, fechaLocal } from '../../utilidades/fechas.js';
+import { esPc } from '../../servicios/portal.js';
+import { plural } from '../../utilidades/texto.js';
 
 const ERRORES_CLAVE = ['CLAVE_REQUERIDA', 'CLAVE_INCORRECTA'];
 

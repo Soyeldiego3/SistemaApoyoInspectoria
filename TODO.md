@@ -17,8 +17,6 @@
 
 - Selector de fecha propio sobre `components/calendario/Calendario.jsx` (colores del tema) para reemplazar los 8 `<input type="date">`: JustifySheet, CitacionSheet, NuevoCasoSheet, EntradaBitacoraSheet, ExportarImportarSheet, Audit (×2) y Students.
 
-- Relleno de datos automatico falla al completar datos antiguos. revisar generacion de datos en portal y demostracion como admin en el sistema.
-
 - Auditoría/Alertas: agrupar las alertas por alumno (una tarjeta con todos sus motivos) para no repetir al mismo alumno y que el número se acerque a los alumnos reales.
 
 - Auditoría/Alertas: título más claro para "Faltando más": "faltó N de los últimos M días" en vez de solo el cambio de % (detectarCaida).
@@ -27,7 +25,46 @@
 
 - Limpiar Pruebas (tests) dejar solo lo mas necesario y essencial.
 
-- Saltos de tamaño al cambiar de pagina en Alumnos (al dia, todos, inasistencias, atrasos). al tener una cantidad mayor se paginan los datos y al pasar pagina de datos da un salto al cambiar de tamaño y pagina. posible arreglo: dejar tamaño fijo con cantidad limitada de alumnos por pagina.
+- Ayuda de IA para redactar. (PII Masking) "Redacta una citación formal y empática para el apoderado de [ALUMNO_1] del curso [CURSO_1] debido a 4 atrasos injustificados esta semana." y devuele algo similar. "Estimado/a [APODERADO_1], junto con saludar, le informamos que su pupilo/a [ALUMNO_1]..."
+
+- Ver asistencia diaria en ficha del alumno. por bloques de hora.
+
+- Agregar Asignaturas faltantes al portal institucional.
+    artes visuales
+    biologia
+    biologia celular y molecular
+    biologia de los ecosistemas
+    biologia intesivo IV (Cuartos medio aparentemente)
+    ciencias de la salud
+    ciencias naturales
+    ciencias para la ciudadania
+    comprension historica del presente
+    comprension lectora intensivo III (Terceros medios aparentemente)
+    educacion fisica y salud
+    filosofia
+    filosofia politica (Bloque 2)
+    Fisica
+    Historia, geografica y ciencias sociales
+    idioma extrangero: ingles
+    ingles (ni idea porque hay 2)
+    jefatura
+    lengua y literatura
+    lenguaje artistico
+    lenguaje y comunicacion
+    limites, derivadas e integrales (nopuedeser)
+    matematica
+    musica
+    orientacion
+    PARTICIPACIÓN Y ARGUMENTACIÓN EN DEMOCRACIA (BLOQUE 3)
+    profesor (a) jefe
+    quimica
+    religion
+    taller de literatura
+    teatro
+    tecnologia
+    UCE (unidad de convivencia escolar)
+
+- 
 
 ## En progreso
 
@@ -36,6 +73,14 @@
 
 
 ## Completado
+
+- Relleno de datos automatico falla al completar datos antiguos. revisar generacion de datos en portal y demostracion como admin en el sistema. los datos estan mas normalizados. generar en portal clon.
+
+- Saltos de tamaño al cambiar de pagina en Alumnos (al dia, todos, inasistencias, atrasos). al tener una cantidad mayor se paginan los datos y al pasar pagina de datos da un salto al cambiar de tamaño y pagina. posible arreglo: dejar tamaño fijo con cantidad limitada de alumnos por pagina.
+
+- Front ordenado: los módulos sueltos de `inspectoria-front/src/` pasaron a carpetas (`servicios/`, `contextos/`, `hooks/`, `logica/`, `utilidades/`); en `src/` solo quedan `main.jsx`, `App.jsx` e `index.css`.
+
+- Días sin clases (fin de semana, feriado, vacaciones de invierno o verano): Por clase ya no va al portal ni se queda "Actualizando…"; Auditoría (un solo día) y Por clase muestran por qué no hay clases con un botón al día de clases anterior; la sincronización completa no pide la asistencia por clase de hoy en feriados ni vacaciones; Inicio dice "Hoy es sábado · Último día con datos: …".
 
 - Implementar extractor de datos para las observaciones desde el portal insitucional y guardarlo en la base de datos local. extractor paginado, parser, tabla `observacion` y sincronización. Selectores tomados del código del portal de prueba.
 
