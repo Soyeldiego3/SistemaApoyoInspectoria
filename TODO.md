@@ -17,20 +17,25 @@
 
 - Selector de fecha propio sobre `components/calendario/Calendario.jsx` (colores del tema) para reemplazar los 8 `<input type="date">`: JustifySheet, CitacionSheet, NuevoCasoSheet, EntradaBitacoraSheet, ExportarImportarSheet, Audit (×2) y Students.
 
-- Mejorar distribucion de incio, dejarla mas constante y con menos cambios de tamaño. (proximas citaciones tiene limite??)
-
 - Relleno de datos automatico falla al completar datos antiguos. revisar generacion de datos en portal y demostracion como admin en el sistema.
-
-- Auditoría/Alertas: cuando un alumno ya no alcanza el 85 % este año, decir "Ya no alcanza el 85 % este año (quedan N días de clases)" en vez de "necesita 232 días seguidos…" (services/alertas.js detectarAsistenciaRiesgo + riesgo_asistencia.js; los días que quedan se pueden calcular con feriados.diasDeClase).
 
 - Auditoría/Alertas: agrupar las alertas por alumno (una tarjeta con todos sus motivos) para no repetir al mismo alumno y que el número se acerque a los alumnos reales.
 
 - Auditoría/Alertas: título más claro para "Faltando más": "faltó N de los últimos M días" en vez de solo el cambio de % (detectarCaida).
 
+- Limpiar comentarios innecesarios en el código (back y front): los que repiten lo que el código ya dice o hablan de compatibilidad con formatos antiguos que ya no se usan.
+
+- Limpiar Pruebas (tests) dejar solo lo mas necesario y essencial.
+
 ## En progreso
- 
+
+- Agrgar en ajustes una opcion para modificar y guardar las fechas de vacaciones y cierre del año escolar.
 
 ## Completado
+
+- Mejorar distribucion de incio, dejarla mas constante y con menos cambios de tamaño. (proximas citaciones tiene limite??)
+
+- Riesgo por asistencia: si a un alumno bajo el 85 % ya no le alcanzan los días de clases que quedan para recuperarlo, dice "ya no alcanza el 85 % este año (quedan N días de clases)" en vez de "necesita 232 días seguidos" (Auditoría, Inicio, ficha y documentos del caso). Fin del año escolar en config/auditoria.js FIN_ANIO_ESCOLAR: revisar cada año.
 
 - Dejar mas claro el KPI de +3 atrasos. 
 

@@ -14,7 +14,9 @@
 
 const { obtenerRegistrosAsistencia, resolverRango } = require('./incidentes');
 const { codigoDeTipo, CODIGOS } = require('./justificativos');
-const { riesgoAsistencia, textoPorcentaje } = require('./riesgo_asistencia');
+const {
+  riesgoAsistencia, porcentajeTruncado, textoPorcentaje, textoRecuperar,
+} = require('./riesgo_asistencia');
 const { ALERTAS, ASISTENCIA_MINIMA } = require('../config/auditoria');
 
 const TIPOS_ALERTA = ['mismo_dia', 'fin_de_semana', 'licencias', 'caida', 'falta_bloque', 'asistencia_riesgo'];
@@ -268,7 +270,9 @@ function asistenciaEnRiesgo(db, { hasta, curso }) {
   const alumnos = [];
   for (const { rut, curso: cursoAlumno, filas } of porAlumno.values()) {
     const faltas = filas.filter(esFalta);
-    const riesgo = riesgoAsistencia({ dias: filas.length, presentes: filas.length - faltas.length });
+    const riesgo = riesgoAsistencia({
+      dias: filas.length, presentes: filas.length - faltas.length, ultimaFecha: filas.at(-1).fecha,
+    });
     if (!riesgo) continue;
     // Última falta con la que el % del año pasó de ≥85 % a <85 % (solo si hoy sigue bajo; se cuenta
     // desde que hay días suficientes para que el % sea confiable)
@@ -313,8 +317,7 @@ function detectarAsistenciaRiesgo(db, { desde, hasta, curso }) {
     const { riesgo } = a;
     const porcentaje = textoPorcentaje(riesgo.porcentaje);
     const titulo = riesgo.nivel === 'bajo'
-      ? `Asistencia del año ${porcentaje} %, bajo el ${ASISTENCIA_MINIMA} %: necesita ${riesgo.diasParaRecuperar} `
-        + `${riesgo.diasParaRecuperar === 1 ? 'día' : 'días seguidos'} de asistencia para volver al ${ASISTENCIA_MINIMA} %`
+      ? `Asistencia del año ${porcentaje} %, bajo el ${ASISTENCIA_MINIMA} %: ${textoRecuperar(riesgo)}`
       : `Asistencia del año ${porcentaje} %: con ${riesgo.margen + 1} ${riesgo.margen + 1 === 1 ? 'falta' : 'faltas'} más `
         + `baja del ${ASISTENCIA_MINIMA} %`;
     return {
@@ -327,7 +330,13 @@ function detectarAsistenciaRiesgo(db, { desde, hasta, curso }) {
         + (a.justificadas ? ` (${a.justificadas} justificada${a.justificadas === 1 ? '' : 's'})` : '')
         + ` en ${a.dias} días con clases desde el ${fechaCorta(a.desde)}`
         + (faltanMeses ? ' (faltan meses por descargar)' : '')
-        + `. El ${ASISTENCIA_MINIMA} % es el mínimo de asistencia para la promoción.`,
+        + `. El ${ASISTENCIA_MINIMA} % es el mínimo de asistencia para la promoción`
+        // Las justificadas no suben el %, pero pesan si el director autoriza la promoción con menos
+        + (riesgo.nivel === 'bajo' && a.justificadas
+          ? `; contando las justificadas como asistencia tendría ${
+            textoPorcentaje(porcentajeTruncado(a.dias - a.faltas + a.justificadas, a.dias))
+          } %, y el director puede autorizarla con menos (Decreto 67).`
+          : '.'),
       // Las faltas del año (chips y conteos)
       evidencia: [...a.fechasFaltas],
       // Lo que devuelve a pendientes una alerta ya atendida: una falta nueva SIN justificar o haber

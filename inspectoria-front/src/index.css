@@ -1019,6 +1019,13 @@ button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 
 /* Inicio: "Requiere atención" ancho + "Pendientes del mes" angosto a la derecha (PC) */
 .inicio-grid { display: grid; gap: 12px; }
 @media (min-width: 900px) { .inicio-grid { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); align-items: start; } }
+/* "Requiere atención" llena el alto de la columna derecha (las filas las calcula useFilasQueCaben):
+   la tarjeta se estira y el pie de paginación queda abajo; el resto de menos de una fila, sobre el pie */
+@media (min-width: 900px) {
+  .inicio-atencion { align-self: stretch; display: flex; flex-direction: column; }
+  .inicio-atencion .tabla-gestion { flex: 1; display: flex; flex-direction: column; }
+  .inicio-atencion .tabla-pie { margin-top: auto; }
+}
 .inicio-pendientes { display: grid; gap: 14px; }
 .inicio-pendientes .card-cab { margin-bottom: 0; }
 .inicio-enlaces { display: grid; gap: 6px; justify-items: start; font-size: .88rem; }

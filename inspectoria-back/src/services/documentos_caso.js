@@ -12,7 +12,9 @@
 //   | { tipo: 'casillas', titulo, opciones: [texto], linea? }
 const PDFDocument = require('pdfkit');
 const { obtenerRegistrosAsistencia, resolverRango } = require('./incidentes');
-const { riesgoAsistencia, textoPorcentaje } = require('./riesgo_asistencia');
+const {
+  riesgoAsistencia, textoPorcentaje, textoRecuperar, textoJustificadas,
+} = require('./riesgo_asistencia');
 const { textoFaltas, fechaLarga } = require('./carta_citacion');
 const { titulo: tituloPdf, MARGEN, formatearRut } = require('./ficha_pdf');
 const { ErrorCaso } = require('./casos');
@@ -51,28 +53,35 @@ function asistenciaDelAnio(db, rut, hoy = fechaLocal()) {
   const anio = hoy.slice(0, 4);
   const filas = obtenerRegistrosAsistencia(db, { desde: `${anio}-01-01`, hasta: hoy }).filter((r) => r.rut === rut);
   if (!filas.length) return null;
-  const faltas = filas.filter((r) => r.estado === 'A' || r.estado === 'F').length;
+  const deFalta = filas.filter((r) => r.estado === 'A' || r.estado === 'F');
+  const faltas = deFalta.length;
   const presentes = filas.length - faltas;
   const { faltantes } = resolverRango(db, { desde: `${anio}-03-01`, hasta: hoy, tipo: 'inasistencias' });
   return {
     dias: filas.length,
     presentes,
+    faltas,
+    justificadas: deFalta.filter((r) => r.justificado).length,
     porcentaje: Math.floor((presentes * 1000) / filas.length) / 10, // truncado, como la alerta temprana
-    riesgo: riesgoAsistencia({ dias: filas.length, presentes }),
+    riesgo: riesgoAsistencia({ dias: filas.length, presentes, ultimaFecha: filas.at(-1).fecha }),
     faltanMeses: Boolean(faltantes.asistencia?.meses?.length),
   };
 }
 
 function textoAsistencia(asistencia) {
   if (!asistencia) return 'Sin datos de asistencia sincronizados.';
-  const { dias, presentes, porcentaje, riesgo, faltanMeses } = asistencia;
+  const {
+    dias, presentes, faltas, justificadas, porcentaje, riesgo, faltanMeses,
+  } = asistencia;
   let texto = `${textoPorcentaje(porcentaje)} % (${presentes} de ${dias} días registrados${faltanMeses ? ', solo meses descargados' : ''})`;
   if (riesgo?.nivel === 'bajo') {
-    texto += `. Bajo el 85 %, mínimo para la promoción: necesita ${riesgo.diasParaRecuperar} `
-      + `${riesgo.diasParaRecuperar === 1 ? 'día' : 'días seguidos'} de asistencia para volver al 85 %`;
-  } else if (riesgo?.nivel === 'riesgo') {
-    const faltas = riesgo.margen + 1;
-    texto += `. En riesgo: con ${faltas} ${faltas === 1 ? 'falta' : 'faltas'} más baja del 85 %, mínimo para la promoción`;
+    texto += `. Bajo el 85 %, mínimo para la promoción: ${textoRecuperar(riesgo)}.`;
+    const conJustificadas = textoJustificadas(faltas, justificadas, dias);
+    return conJustificadas ? `${texto} ${conJustificadas}` : texto;
+  }
+  if (riesgo?.nivel === 'riesgo') {
+    const masFaltas = riesgo.margen + 1;
+    texto += `. En riesgo: con ${masFaltas} ${masFaltas === 1 ? 'falta' : 'faltas'} más baja del 85 %, mínimo para la promoción`;
   }
   return `${texto}.`;
 }

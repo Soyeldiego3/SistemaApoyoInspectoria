@@ -300,10 +300,10 @@ export default function CopiasSeguridad() {
                     onChange={(e) => setNuevaContrasena(e.target.value)} minLength={minimo}
                     placeholder={`Contraseña propia (opcional, mín. ${minimo})`} aria-label="Contraseña propia" />
                   <button className="btn outline" type="submit" style={{ width: 'auto' }}
-                    disabled={bloqueado || nuevaContrasena.length < minimo}>Poner</button>
+                    disabled={bloqueado || nuevaContrasena.length < minimo}>Guardar</button>
                 </form>
                 <p className="muted" style={pequeno}>
-                  No hace falta: las copias ya van protegidas. Si pones una, anótala, porque sin ella no se recuperan en otro computador.
+                  No hace falta: las copias ya estan protegidas. En caso de poner una, guardela en un lugar seguro, porque sin ella no se pueden recuperar.
                 </p>
               </>
             )}

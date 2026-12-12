@@ -28,7 +28,9 @@ import {
   ESTADOS_CASO, etiquetaMotivo, fechaDeIso, fechaHora, propuestaSegunFaltas,
 } from '../casos.js';
 import { fechaCorta, mesesAbiertosPorDefecto, tituloMes } from '../fechas.js';
-import { formatearRut } from '../texto.js';
+import { formatearRut, textoJustificadas, textoRecuperar } from '../texto.js';
+
+const mayuscula = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
 import { memoriaAuditar } from '../filtrosAuditar.js';
 
 // "Ver patrones": Alertas se abre con todas las alertas del alumno, también las ya atendidas
@@ -115,15 +117,20 @@ function CasosAlumno({ casos, retorno }) {
 }
 
 // Alerta temprana de asistencia (resumen.riesgo, lo calcula el back): bajo el 85 % del año
-// (mínimo para la promoción) o en riesgo (85–90 %), con el margen que le queda
-function AvisoRiesgo({ riesgo }) {
+// (mínimo para la promoción) o en riesgo (85–90 %), con el margen que le queda. Bajo el 85 %, además
+// cuántas faltas están justificadas (no suben el %, pero pesan si el director autoriza la promoción).
+function AvisoRiesgo({ riesgo, resumen }) {
   if (!riesgo) return null;
   const pct = String(riesgo.porcentaje).replace('.', ',');
   if (riesgo.nivel === 'bajo') {
+    const justificadas = textoJustificadas(
+      resumen.inasistencias, resumen.inasistencias - resumen.inasistenciasSinJustificar, resumen.diasRegistrados,
+    );
     return (
       <p className="msg error" role="status">
-        <b>Asistencia del año {pct} %, bajo el 85 %</b> (mínimo para la promoción). Necesita {riesgo.diasParaRecuperar}{' '}
-        {riesgo.diasParaRecuperar === 1 ? 'día' : 'días seguidos'} de asistencia para volver al 85 %.
+        <b>Asistencia del año {pct} %, bajo el 85 %</b> (mínimo para la promoción).{' '}
+        {mayuscula(textoRecuperar(riesgo))}.
+        {justificadas && <><br />{justificadas}</>}
       </p>
     );
   }
@@ -547,7 +554,7 @@ export default function StudentDetail() {
         )} />
 
       <Resumen resumen={resumen} />
-      <AvisoRiesgo riesgo={resumen?.riesgo} />
+      <AvisoRiesgo riesgo={resumen?.riesgo} resumen={resumen} />
 
       <CasosAlumno casos={casos} retorno={`${location.pathname}${location.search}`} />
 

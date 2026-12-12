@@ -21,15 +21,19 @@ const POR_PAGINA = [10, 25, 50];
 // buscar?: true para mostrar la búsqueda (usa el valor de todas las columnas). placeholder?: texto.
 // accionesSeleccion?: (filasElegidas, limpiar) => nodo con botones (aparece al elegir filas).
 // accionesFila?: (fila, { ordenadas }) => opciones de MenuAcciones. vacio?: texto sin resultados.
+// filasAuto?: con esta prop, "Mostrar" agrega "Auto" (la inicial): filas por página = filasAuto
+//   (null mientras no se sabe → 10). Inicio la usa para llenar el alto de la columna derecha.
 export default function TablaGestion({
   columnas = [], filas = [], clave, pestanas, buscar = false, placeholder = 'Buscar',
-  accionesSeleccion, accionesFila, vacio = 'No hay registros.', etiqueta = 'Tabla',
+  accionesSeleccion, accionesFila, vacio = 'No hay registros.', etiqueta = 'Tabla', filasAuto,
 }) {
+  const conAuto = filasAuto !== undefined;
   const [pestana, setPestana] = useState(pestanas?.[0]?.id ?? null);
   const [q, setQ] = useState('');
   const [orden, setOrden] = useState(null); // { id, asc }
   const [pagina, setPagina] = useState(1);
-  const [porPagina, setPorPagina] = useState(POR_PAGINA[0]);
+  const [eleccionPorPagina, setPorPagina] = useState(conAuto ? 'auto' : POR_PAGINA[0]);
+  const porPagina = eleccionPorPagina === 'auto' ? (filasAuto || POR_PAGINA[0]) : eleccionPorPagina;
   const [seleccion, setSeleccion] = useState(() => new Set());
   const busqueda = useRef(null);
 
@@ -178,9 +182,12 @@ export default function TablaGestion({
       <div className="tabla-pie">
         <div className="muted tabla-por-pagina">
           Mostrar
-          <Desplegable valor={porPagina} etiqueta="Filas por página"
-            onChange={(n) => { setPorPagina(Number(n)); setPagina(1); }}
-            opciones={POR_PAGINA.map((n) => ({ valor: n, label: String(n) }))} />
+          <Desplegable valor={eleccionPorPagina} etiqueta="Filas por página"
+            onChange={(n) => { setPorPagina(n === 'auto' ? n : Number(n)); setPagina(1); }}
+            opciones={[
+              ...(conAuto ? [{ valor: 'auto', label: 'Auto' }] : []),
+              ...POR_PAGINA.map((n) => ({ valor: n, label: String(n) })),
+            ]} />
         </div>
         <Paginacion pagina={paginaActual} total={totalPaginas} onCambiar={setPagina} />
       </div>

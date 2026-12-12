@@ -28,6 +28,8 @@ const ESTADOS_CASO = ['abierto', 'citado', 'seguimiento', 'cerrado'];
 const ESTADOS_CITACION = ['agendada', 'realizada', 'no_asistio', 'cancelada'];
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 const VERSION_ARCHIVO = 2; // versión del archivo cifrado
+const TIPO_ARCHIVO = 'respaldo';
+const esArchivoCifrado = (archivo) => archivo?.app === 'inspectoria' && archivo.tipo === TIPO_ARCHIVO;
 const EXTENSION = '.inspbak';
 const ETIQUETA_RESPALDO = 'apoyo-inspectoria-respaldo';
 const ETIQUETA_CONTRASENA = 'apoyo-inspectoria-clave-respaldo';
@@ -466,7 +468,7 @@ function empaquetar(respaldo) {
   const comprimido = zlib.gzipSync(Buffer.from(JSON.stringify(respaldo), 'utf8'));
   return Buffer.from(JSON.stringify({
     app: 'inspectoria',
-    tipo: 'respaldo-cifrado',
+    tipo: TIPO_ARCHIVO,
     version: VERSION_ARCHIVO,
     clave: contrasena ? 'contrasena' : 'app',
     creado_en: respaldo.creado_en || new Date().toISOString(),
@@ -483,7 +485,7 @@ function desempaquetar(buffer, contrasena) {
   } catch {
     throw new ErrorRespaldo('El archivo no es una copia de seguridad válida.');
   }
-  if (archivo?.app !== 'inspectoria' || archivo.tipo !== 'respaldo-cifrado') return archivo; // v1 o ajeno
+  if (!esArchivoCifrado(archivo)) return archivo; // v1 o ajeno
   if (archivo.version !== VERSION_ARCHIVO) {
     throw new ErrorRespaldo('Esta copia es de otra versión de la app y no se puede recuperar.');
   }
@@ -517,7 +519,7 @@ function desempaquetar(buffer, contrasena) {
 function claveDeArchivo(buffer) {
   try {
     const archivo = JSON.parse(buffer.toString('utf8'));
-    return archivo.tipo === 'respaldo-cifrado' ? archivo.clave : 'plano';
+    return esArchivoCifrado(archivo) ? archivo.clave : 'plano';
   } catch {
     return 'plano';
   }

@@ -123,7 +123,9 @@ function datosFicha(rutUrl) {
       ? (diasRegistrados - inasistencias.length) / diasRegistrados
       : null,
     // Alerta temprana: bajo el 85 % o en riesgo (85–90 %), con su margen (services/riesgo_asistencia.js)
-    riesgo: riesgoAsistencia({ dias: diasRegistrados, presentes: diasRegistrados - inasistencias.length }),
+    riesgo: riesgoAsistencia({
+      dias: diasRegistrados, presentes: diasRegistrados - inasistencias.length, ultimaFecha: fechasRegistradas.at(-1),
+    }),
   };
 
   delete alumno.id_matricula;

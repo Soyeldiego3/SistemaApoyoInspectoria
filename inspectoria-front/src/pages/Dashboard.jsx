@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight, CalendarPlus, ClipboardCheck, FileCheck2, User,
@@ -17,9 +17,10 @@ import {
   AVISO_SIN_ALUMNO, ETIQUETA_SIN_ALUMNO, enDias, etiquetaDia, propuestaSegunFaltas, textoReincide,
 } from '../casos.js';
 import { diaSemana, fechaCorta } from '../fechas.js';
+import { filasQueCaben } from '../filasAuto.js';
 import { memoriaAuditar } from '../filtrosAuditar.js';
 import { rangoPeriodo } from '../periodos.js';
-import { formatearRut, plural } from '../texto.js';
+import { formatearRut, plural, textoRecuperar } from '../texto.js';
 
 // Inicio como bandeja de trabajo: cómo va el día, a quién atender, qué falta justificar este mes
 // y los indicadores del proyecto (TSE, TADR con detectados y atendidos, RTO). La sincronización está en la sub-barra.
@@ -65,7 +66,7 @@ function AyudaTadr({ conteo }) {
 // riesgo: respuesta de getRiesgoAsistencia, o null mientras carga.
 const textoPct = (porcentaje) => String(porcentaje).replace('.', ',');
 const margenCorto = (a) => (a.nivel === 'bajo'
-  ? `necesita ${plural(a.diasParaRecuperar, 'día seguido', 'días seguidos')}`
+  ? textoRecuperar(a, { corto: true })
   : `baja con ${plural(a.margen + 1, 'falta más', 'faltas más')}`);
 
 function RiesgoAsistencia({ riesgo, onVerTodos }) {
@@ -156,6 +157,44 @@ function ProximasCitaciones({ citas }) {
   );
 }
 
+// Escritorio: cuántas filas de "Requiere atención" caben hasta el alto de la columna derecha (mínimo
+// 10). null en el teléfono (una columna) o mientras no hay filas que medir (la tabla usa 10).
+// Solo se observa la columna derecha: la tarjeta cambia de alto con las filas y entraría en un ciclo.
+// La tarjeta se estira al alto de la fila y el pie queda abajo (margin-top: auto): el hueco entre la
+// tabla y el pie no es parte de lo fijo.
+function useFilasQueCaben(refLateral, refTarjeta, hayFilas) {
+  const [filas, setFilas] = useState(null);
+  useEffect(() => {
+    const lateral = refLateral.current;
+    const tarjeta = refTarjeta.current;
+    if (!lateral || !tarjeta || !hayFilas || typeof ResizeObserver === 'undefined') return undefined;
+    const escritorio = window.matchMedia('(min-width: 900px)');
+    const medir = () => {
+      if (!escritorio.matches) { setFilas(null); return; }
+      const cuerpo = tarjeta.querySelector('tbody');
+      const pie = tarjeta.querySelector('.tabla-pie');
+      const previo = pie?.previousElementSibling;
+      if (!cuerpo?.rows.length || !previo) return; // sin filas visibles (búsqueda vacía): se mantiene
+      const separacion = parseFloat(getComputedStyle(pie.parentElement).rowGap) || 0;
+      const hueco = Math.max(0, pie.getBoundingClientRect().top - previo.getBoundingClientRect().bottom - separacion);
+      const altoCuerpo = cuerpo.getBoundingClientRect().height;
+      setFilas(filasQueCaben({
+        altoDisponible: lateral.getBoundingClientRect().height,
+        altoFijo: tarjeta.getBoundingClientRect().height - hueco - altoCuerpo,
+        altoFila: altoCuerpo / cuerpo.rows.length,
+      }));
+    };
+    const observador = new ResizeObserver(medir);
+    observador.observe(lateral);
+    escritorio.addEventListener('change', medir);
+    return () => {
+      observador.disconnect();
+      escritorio.removeEventListener('change', medir);
+    };
+  }, [refLateral, refTarjeta, hayFilas]);
+  return filas;
+}
+
 export default function Dashboard() {
   const navigate = useNavigate();
   const [datos, setDatos] = useState(null);
@@ -226,6 +265,9 @@ export default function Dashboard() {
 
   // Alumnos que requieren atención: los de prioridad alta o media, o con algo sin justificar
   const filas = (prioridad?.alumnos || []).filter((a) => a.nivel !== 'baja' || sinJustificar(a) > 0);
+  const refLateral = useRef(null);
+  const refAtencion = useRef(null);
+  const filasAuto = useFilasQueCaben(refLateral, refAtencion, filas.length > 0);
   const pendientes = datos?.pendientesMes;
   const kpis = datos?.kpis;
   const graficos = datos?.graficos;
@@ -257,7 +299,7 @@ export default function Dashboard() {
 
       <div className="inicio-grid">
         {/* ── A quién atender (mismo cálculo que Auditoría → A quién citar) ── */}
-        <section className="card">
+        <section className="card inicio-atencion" ref={refAtencion}>
           <div className="card-cab">
             <div><h2>Requiere atención</h2><p className="muted">Este mes · ordenados por prioridad</p></div>
             <Link to="/auditar?tab=prioridad" className="linkbtn">Ver en Auditoría <ArrowRight size={14} /></Link>
@@ -265,6 +307,7 @@ export default function Dashboard() {
           <TablaGestion
             etiqueta="Alumnos que requieren atención"
             filas={filas}
+            filasAuto={filasAuto}
             clave={(a) => a.rut}
             buscar
             placeholder="Buscar alumno o curso"
@@ -335,7 +378,7 @@ export default function Dashboard() {
         </section>
 
         {/* Columna derecha: pendientes del mes, riesgo por asistencia y próximas citaciones */}
-        <div className="inicio-lateral">
+        <div className="inicio-lateral" ref={refLateral}>
           {/* ── Qué falta justificar este mes ── */}
           <section className="card inicio-pendientes">
             <div className="card-cab"><div><h2>Pendientes del mes</h2><p className="muted">Inasistencias y atrasos</p></div></div>
