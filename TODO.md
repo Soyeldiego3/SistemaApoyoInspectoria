@@ -64,7 +64,7 @@
     tecnologia
     UCE (unidad de convivencia escolar)
 
-- 
+- Centrar calendario en Alumnos. esta muy a la isquierda
 
 ## En progreso
 
