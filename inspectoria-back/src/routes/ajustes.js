@@ -6,6 +6,7 @@ const { requerirRol } = require('../middleware/roles');
 const { abrirDb } = require('../services/asistencia');
 const demo = require('../services/demo_meses');
 const { respaldarAhora } = require('../services/respaldo_programado');
+const calendarioEscolar = require('../services/calendario_escolar');
 
 const router = express.Router();
 
@@ -52,6 +53,51 @@ router.put('/inicio-windows', async (req, res) => {
   } catch (error) {
     console.error('Error al cambiar el inicio con Windows:', error.message);
     res.status(500).json({ error: 'No se pudo cambiar el inicio con Windows.' });
+  }
+});
+
+// ---- Año escolar: último día de clases y vacaciones (services/calendario_escolar.js) ----
+// GET /calendario?anio=AAAA (el año actual si no viene). PUT { anio, fin, vacaciones } y
+// DELETE ?anio= (volver a los valores por defecto) solo admin.
+const anioPedido = (valor) => (valor === undefined || valor === '' ? new Date().getFullYear() : Number(valor));
+
+const responderCalendario = (res, accion, error) => {
+  if (error instanceof calendarioEscolar.ErrorCalendario) return res.status(400).json({ error: error.message });
+  console.error(`Error al ${accion} el calendario escolar:`, error.message);
+  return res.status(500).json({ error: `No se pudo ${accion} el calendario escolar.` });
+};
+
+router.get('/calendario', (req, res) => {
+  const anio = anioPedido(req.query.anio);
+  if (!Number.isInteger(anio) || anio < 2000 || anio > 2100) return res.status(400).json({ error: 'El año no es válido.' });
+  try {
+    res.json({ calendario: calendarioEscolar.calendarioDelAnio(anio) });
+  } catch (error) {
+    responderCalendario(res, 'consultar', error);
+  }
+});
+
+router.put('/calendario', requerirRol('admin'), (req, res) => {
+  const { anio, fin, vacaciones } = req.body ?? {};
+  try {
+    const calendario = calendarioEscolar.guardarCalendario(anio, { fin, vacaciones });
+    auditoria.registrar('ajustes.calendario_modificado', req.usuario.nombre, {
+      anio, fin: calendario.fin, vacaciones: calendario.vacaciones.length,
+    });
+    res.json({ calendario });
+  } catch (error) {
+    responderCalendario(res, 'guardar', error);
+  }
+});
+
+router.delete('/calendario', requerirRol('admin'), (req, res) => {
+  const anio = anioPedido(req.query.anio);
+  try {
+    const calendario = calendarioEscolar.restablecer(anio);
+    auditoria.registrar('ajustes.calendario_restablecido', req.usuario.nombre, { anio });
+    res.json({ calendario });
+  } catch (error) {
+    responderCalendario(res, 'restablecer', error);
   }
 });
 

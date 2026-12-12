@@ -99,6 +99,41 @@ test('datos de demostración: solo admin, valida los meses y la revisión no gua
   assert.equal((await api(pc, '/usuarios/inspector.demo', { method: 'DELETE', token: tokenPc })).status, 200);
 });
 
+test('año escolar: se consulta, solo admin lo cambia, valida y se restablece', async () => {
+  const ruta = '/ajustes/calendario';
+  const consulta = await api(pc, `${ruta}?anio=2026`, { token: tokenPc });
+  assert.equal(consulta.status, 200);
+  assert.equal(consulta.datos.calendario.fin, '2026-12-18');
+  assert.equal(consulta.datos.calendario.porDefecto, true);
+
+  const cambio = {
+    anio: 2026, fin: '2026-12-11',
+    vacaciones: [{ nombre: 'Vacaciones de invierno', desde: '2026-06-22', hasta: '2026-07-03' }],
+  };
+  const guardado = await api(pc, ruta, { method: 'PUT', token: tokenPc, body: cambio });
+  assert.equal(guardado.status, 200, JSON.stringify(guardado.datos));
+  assert.equal(guardado.datos.calendario.porDefecto, false);
+  assert.equal((await api(pc, `${ruta}?anio=2026`, { token: tokenPc })).datos.calendario.fin, '2026-12-11');
+
+  const invalido = await api(pc, ruta, { method: 'PUT', token: tokenPc, body: { ...cambio, fin: '2026-05-01' } });
+  assert.equal(invalido.status, 400);
+  assert.match(invalido.datos.error, /entre octubre y diciembre/);
+
+  // Un inspector lo ve, pero no lo cambia
+  const inspector = { nombre: 'inspector.calendario', password: 'ClavePrueba123' };
+  assert.equal((await api(pc, '/usuarios', { method: 'POST', token: tokenPc, body: inspector })).status, 201);
+  const { datos } = await api(pc, '/auth/login', { method: 'POST', body: { usuario: inspector.nombre, password: inspector.password } });
+  assert.equal((await api(pc, ruta, { token: datos.token })).status, 200);
+  assert.equal((await api(pc, ruta, { method: 'PUT', token: datos.token, body: cambio })).status, 403);
+  assert.equal((await api(pc, `${ruta}?anio=2026`, { method: 'DELETE', token: datos.token })).status, 403);
+  assert.equal((await api(pc, '/usuarios/inspector.calendario', { method: 'DELETE', token: tokenPc })).status, 200);
+
+  const restablecido = await api(pc, `${ruta}?anio=2026`, { method: 'DELETE', token: tokenPc });
+  assert.equal(restablecido.status, 200);
+  assert.equal(restablecido.datos.calendario.fin, '2026-12-18');
+  assert.equal(restablecido.datos.calendario.porDefecto, true);
+});
+
 test('asistencia por clase de una semana: días, faltantes y bloques por alumno', async () => {
   const { abrirDb, guardar } = require('../src/services/asistencia');
   const db = abrirDb();

@@ -10,9 +10,6 @@ module.exports = {
   // 85% es la asistencia mínima para la promoción.
   ASISTENCIA_MINIMA: 85,
   ASISTENCIA_ALERTA: 90,
-  // Último día de clases del año escolar (MM-DD). Revisar cada año con el calendario escolar del
-  // MINEDUC. Con él se calcula si un alumno bajo el 85 % todavía puede recuperarlo este año.
-  FIN_ANIO_ESCOLAR: '12-18',
   RACHA_ALTA: 3, // ausencias seguidas sin justificar
   RECIENTES_MEDIA: 3, // incidencias sin justificar en los últimos DIAS_TENDENCIA_RECIENTE días
   ATRASOS_MEDIA: 3, // atrasos sin justificar en el rango

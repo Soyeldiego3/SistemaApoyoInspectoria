@@ -24,6 +24,8 @@ const FIJOS = [
 // Día de junio de cada año (verificado: 2025, 2026 y 2027). Sin dato, se usa el 21: REVISAR.
 const SOLSTICIO_JUNIO = { 2025: 20, 2026: 21, 2027: 21 };
 
+const { vacacionesEn } = require('./calendario_escolar');
+
 // Feriados extra decretados para un año (elecciones, interferiados): { 'YYYY-MM-DD': 'Nombre' }.
 // 2026 y 2027 no tienen (según los calendarios publicados).
 const EXTRAS = {};
@@ -168,8 +170,9 @@ function quitarRegistrosFuturos(db, hoy = hoyLocal()) {
     .reduce((total, tabla) => total + db.prepare(`DELETE FROM ${tabla} WHERE fecha > ?`).run(hoy).changes, 0);
 }
 
-// Días de clases de un rango (YYYY-MM-DD, ambos incluidos): lunes a viernes que no son feriado
-// ni futuros. Lo usa la vista semanal de "Por clase" para saber qué días faltan descargar.
+// Días de clases de un rango (YYYY-MM-DD, ambos incluidos): lunes a viernes que no son feriado,
+// ni vacaciones (Ajustes → Año escolar, services/calendario_escolar.js), ni futuros. Lo usan la vista
+// semanal de "Por clase" (qué días faltan descargar) y el riesgo por asistencia (días que quedan).
 function diasDeClase(desde, hasta, hoy = hoyLocal()) {
   const dias = [];
   const [a, m, d] = desde.split('-').map(Number);
@@ -177,7 +180,9 @@ function diasDeClase(desde, hasta, hoy = hoyLocal()) {
     const fecha = `${dia.getFullYear()}-${pad(dia.getMonth() + 1)}-${pad(dia.getDate())}`;
     if (fecha > hasta) break;
     const semana = dia.getDay();
-    if (semana !== 0 && semana !== 6 && !esFeriado(fecha) && !esFutura(fecha, hoy)) dias.push(fecha);
+    if (semana !== 0 && semana !== 6 && !esFeriado(fecha) && !vacacionesEn(fecha) && !esFutura(fecha, hoy)) {
+      dias.push(fecha);
+    }
   }
   return dias;
 }

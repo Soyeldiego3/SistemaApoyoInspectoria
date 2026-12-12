@@ -239,6 +239,16 @@ export default function PorClase({
     contenido = <EmptyState texto="Cargando asistencia por clase…" />;
   } else if (!vigentes) {
     contenido = null;
+  } else if (sinDatos && modo === 'semana' && !vigentes.dias?.length) {
+    // Toda la semana es feriado o vacaciones (el back no cuenta esos días como días de clases)
+    contenido = (
+      <section className="card" role="status">
+        <h2>Semana sin clases</h2>
+        <p className="muted" style={{ margin: '8px 0 0' }}>
+          No hay días de clases en esta semana: son feriados o vacaciones (Ajustes → Año escolar).
+        </p>
+      </section>
+    );
   } else if (sinDatos) {
     contenido = (
       <section className="card" role="status">

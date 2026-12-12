@@ -564,6 +564,23 @@ export function setNavegadorHeadless(headless) {
   });
 }
 
+// Año escolar (solo PC): último día de clases y vacaciones. → { calendario: { anio, fin,
+// vacaciones: [{ nombre, desde, hasta }], porDefecto } }. Guardar y restablecer: solo admin.
+export function getCalendarioEscolar(anio) {
+  return request(`/ajustes/calendario?anio=${encodeURIComponent(anio)}`);
+}
+
+export function guardarCalendarioEscolar({ anio, fin, vacaciones }) {
+  return request('/ajustes/calendario', {
+    method: 'PUT',
+    body: JSON.stringify({ anio, fin, vacaciones }),
+  });
+}
+
+export function restablecerCalendarioEscolar(anio) {
+  return request(`/ajustes/calendario?anio=${encodeURIComponent(anio)}`, { method: 'DELETE' });
+}
+
 // Datos de demostración (admin, solo PC). "Completar meses anteriores": deja pendiente solo lo de
 // los últimos `meses` meses. { meses, alertas, casos, simular } → { corte, inasistencias:{justificativos, dias},
 // atrasos:{justificativos, dias}, alertas:{revisadas, siguenPendientes}|null, citaciones|null, casos|null, respaldo }

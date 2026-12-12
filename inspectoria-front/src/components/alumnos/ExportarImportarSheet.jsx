@@ -368,7 +368,7 @@ export default function ExportarImportarSheet({ abierto, onCerrar, onImportado }
                   ? `Datos cargados: ${fechaCorta(rango.desde)} a ${fechaCorta(rango.hasta)} (${rango.dias} días).`
                   : 'Aún no hay asistencia cargada.'}
                 {esMaster && faltanMeses && (
-                  <> Faltan meses del año escolar: <Link to="/ajustes" onClick={onCerrar}>sincronízalo en Ajustes</Link>.</>
+                  <> Faltan meses del año escolar: <Link to="/ajustes?seccion=sincronizacion" onClick={onCerrar}>sincronízalo en Ajustes</Link>.</>
                 )}
               </p>
             </>

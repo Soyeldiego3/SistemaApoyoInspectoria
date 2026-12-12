@@ -15,6 +15,9 @@ test('días de clases restantes: lunes a viernes sin feriados hasta el fin del a
   assert.equal(diasDeClaseRestantes('2026-12-04'), 9);
   assert.equal(diasDeClaseRestantes('2026-12-18'), 0);
   assert.equal(diasDeClaseRestantes('2026-12-22'), 0);
+  // Las vacaciones de invierno (22-06 → 03-07, por defecto) no cuentan: desde el 19-06 son dos
+  // semanas menos que desde el 03-07
+  assert.equal(diasDeClaseRestantes('2026-06-19'), diasDeClaseRestantes('2026-07-03'));
 });
 
 test('bajo el 85 % sin días suficientes: ya no alcanza este año', () => {

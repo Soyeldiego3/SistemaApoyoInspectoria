@@ -41,7 +41,7 @@ export default function App() {
         <Route path="alumnos/:rut" element={<StudentDetail />} />
         <Route path="graficos" element={<Charts />} />
         {/* La antigua página Datos: la sincronización está en Ajustes y exportar/importar en Inicio y Alumnos */}
-        <Route path="datos" element={<Navigate to="/ajustes" replace />} />
+        <Route path="datos" element={<Navigate to="/ajustes?seccion=sincronizacion" replace />} />
         {/* Usuarios ahora es una subsección de Ajustes (solo administrador) */}
         <Route path="usuarios" element={<AdminGuard><Navigate to="/ajustes?seccion=usuarios" replace /></AdminGuard>} />
         <Route path="ajustes" element={<Settings />} />

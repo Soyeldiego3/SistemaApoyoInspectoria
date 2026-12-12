@@ -16,6 +16,7 @@ import ExtraccionAutomatica from '../components/ajustes/ExtraccionAutomatica.jsx
 import CopiasSeguridad from '../components/ajustes/CopiasSeguridad.jsx';
 import AccesoTelefono from '../components/ajustes/AccesoTelefono.jsx';
 import DatosDemostracion from '../components/ajustes/DatosDemostracion.jsx';
+import CalendarioEscolar from '../components/ajustes/CalendarioEscolar.jsx';
 import Users from './Users.jsx';
 
 // Opciones del selector de paleta, con una muestra de color antes del nombre
@@ -24,15 +25,19 @@ const OPCIONES_PALETA = PALETAS.map((p) => ({
   label: <><span className="paleta-muestra" style={{ background: p.muestra }} />{p.label}</>,
 }));
 
-// Subsecciones de Ajustes. "Red y equipo" solo existe en el PC (acceso desde el teléfono e inicio con Windows).
+// Subsecciones de Ajustes, de la más usada a la menos. Al entrar sin ?seccion= se abre la primera
+// visible: "Red y equipo" en el PC; en el teléfono (donde no existe) "Sincronización".
+// "Red y equipo" solo existe en el PC (acceso desde el teléfono e inicio con Windows).
 // Las credenciales del portal van en "Sincronización" junto a la extracción automática, porque es
 // ExtraccionAutomatica la que abre el panel de credenciales cuando otra pantalla lo pide.
 // "Usuarios" (antes una pestaña del menú) solo la ve el administrador. "Demostración" (completar meses
 // anteriores para presentar la app) es del administrador en el PC: /api/ajustes exige loopback.
+// "Año escolar" (fin de clases y vacaciones) también es del PC; solo el administrador lo cambia.
 const SECCIONES = [
-  { id: 'sincronizacion', label: 'Sincronización' },
   { id: 'red', label: 'Red y equipo', soloPc: true },
+  { id: 'sincronizacion', label: 'Sincronización' },
   { id: 'apariencia', label: 'Apariencia' },
+  { id: 'anio', label: 'Año escolar', soloPc: true },
   { id: 'respaldo', label: 'Respaldo' },
   { id: 'usuarios', label: 'Usuarios', soloAdmin: true },
   { id: 'demo', label: 'Demostración', soloAdmin: true, soloPc: true },
@@ -49,12 +54,12 @@ export default function Settings() {
   // Apariencia funciona en cualquier dispositivo; red y sincronización solo desde el PC
   const [error, setError] = useState('');
 
-  // Subsección en la URL (?seccion=). Si otra pantalla pide abrir las credenciales del portal
-  // (state abrirCredenciales / mensaje), se muestra Sincronización.
+  // Subsección en la URL (?seccion=); sin ella, la primera visible. Si otra pantalla pide abrir las
+  // credenciales del portal (state abrirCredenciales / mensaje), se muestra Sincronización.
   const opcionesSeccion = SECCIONES.filter((s) => (!s.soloPc || esPc) && (!s.soloAdmin || esAdmin));
   const pedida = searchParams.get('seccion');
   const seccion = location.state?.abrirCredenciales || location.state?.mensaje ? 'sincronizacion'
-    : opcionesSeccion.some((s) => s.id === pedida) ? pedida : 'sincronizacion';
+    : opcionesSeccion.some((s) => s.id === pedida) ? pedida : opcionesSeccion[0].id;
   const cambiarSeccion = (id) => setSearchParams({ seccion: id }, { replace: true });
   // Sube tras sincronizar o cambiar credenciales, para refrescar la tarjeta de credenciales
   const [versionPortal, setVersionPortal] = useState(0);
@@ -147,6 +152,9 @@ export default function Settings() {
           )}
         </>
       )}
+
+      {/* ── Año escolar: último día de clases y vacaciones (components/ajustes/CalendarioEscolar.jsx, solo PC) ── */}
+      {seccion === 'anio' && esPc && <CalendarioEscolar />}
 
       {/* ── Conectar desde el teléfono: Cloudflare o red local (components/ajustes/AccesoTelefono.jsx, solo PC) ── */}
       {seccion === 'red' && esPc && <AccesoTelefono />}

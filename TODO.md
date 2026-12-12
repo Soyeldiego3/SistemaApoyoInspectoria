@@ -29,9 +29,9 @@
 
 ## En progreso
 
-- Agrgar en ajustes una opcion para modificar y guardar las fechas de vacaciones y cierre del año escolar.
-
 ## Completado
+
+- Ajustes → Año escolar: último día de clases y vacaciones/recesos editables (solo admin, por año; por defecto el calendario MINEDUC RM: 2026 invierno 22-06 → 03-07 y fin 18-12; 2027 invierno 05-07 → 16-07). Se usan en los días de clases que quedan (riesgo por asistencia) y en Por clase. Revisar cada año CALENDARIOS_CONOCIDOS en services/calendario_escolar.js.
 
 - Mejorar distribucion de incio, dejarla mas constante y con menos cambios de tamaño. (proximas citaciones tiene limite??)
 

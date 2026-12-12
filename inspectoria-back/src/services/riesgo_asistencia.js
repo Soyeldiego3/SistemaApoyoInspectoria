@@ -3,18 +3,25 @@
 // de Auditoría, la tarjeta de Inicio y la ficha del alumno.
 // Misma cuenta que la ficha y "A quién citar": todo día registrado que no es falta cuenta como
 // asistido; las faltas justificadas cuentan como faltas (el 85 % es sobre días asistidos).
-const { ASISTENCIA_MINIMA, ASISTENCIA_ALERTA, ALERTAS, FIN_ANIO_ESCOLAR } = require('../config/auditoria');
+const { ASISTENCIA_MINIMA, ASISTENCIA_ALERTA, ALERTAS } = require('../config/auditoria');
 const { diasDeClase } = require('./feriados');
+const calendarioEscolar = require('./calendario_escolar');
 
 // Porcentaje con un decimal, truncado (no redondeado): 84,96 % se muestra 84,9 y no 85,0,
 // para que nunca parezca que llega al mínimo sin llegar
 const porcentajeTruncado = (presentes, dias) => Math.floor((presentes * 1000) / dias) / 10;
 
-// Días de clases (lunes a viernes sin feriados) después de `fecha` y hasta el fin del año escolar
-const restantesCache = new Map();
+// Días de clases (lunes a viernes sin feriados ni vacaciones) después de `fecha` y hasta el último
+// día de clases (Ajustes → Año escolar). La caché se rehace si cambia el calendario.
+let restantesCache = new Map();
+let versionCache = null;
 function diasDeClaseRestantes(fecha) {
+  if (versionCache !== calendarioEscolar.version()) {
+    restantesCache = new Map();
+    versionCache = calendarioEscolar.version();
+  }
   if (!restantesCache.has(fecha)) {
-    const fin = `${fecha.slice(0, 4)}-${FIN_ANIO_ESCOLAR}`;
+    const { fin } = calendarioEscolar.calendarioDelAnio(fecha.slice(0, 4));
     // hoy = fin: aquí sí cuentan los días futuros
     restantesCache.set(fecha, fecha >= fin ? 0 : diasDeClase(fecha, fin, fin).filter((d) => d > fecha).length);
   }

@@ -1396,4 +1396,27 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 .demo-datos-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .demo-datos-acciones .btn { width: auto; }
 .demo-datos-revision .btn.ghost { background: var(--card); }
+
+/* ── Año escolar (Ajustes, components/ajustes/CalendarioEscolar.jsx) ── */
+.calendario-escolar .card-cab .tag { flex: none; }
+.calendario-escolar-form { display: grid; gap: 16px; }
+.calendario-escolar-fin { max-width: 240px; }
+.calendario-escolar-fin span { font-size: .85rem; color: var(--muted); }
+.calendario-escolar-vacaciones { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
+.calendario-escolar-vacaciones legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+.calendario-escolar-vacaciones > p { margin: 0; }
+/* Nombre · desde · hasta · quitar. En pantallas angostas: nombre arriba y las fechas debajo */
+.calendario-escolar-fila { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; }
+.calendario-escolar-fila > input[type="text"] { grid-column: 1 / -1; }
+.calendario-escolar-cab { display: none; font-size: .78rem; }
+.calendario-escolar-quitar { width: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.calendario-escolar-agregar { justify-self: start; padding: 4px 0; }
+.calendario-escolar-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.calendario-escolar-acciones .btn { width: auto; }
+@media (min-width: 600px) {
+  .calendario-escolar-fila, .calendario-escolar-cab {
+    display: grid; gap: 8px; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 40px; align-items: center;
+  }
+  .calendario-escolar-fila > input[type="text"] { grid-column: auto; }
+}
 @keyframes audit-aparece { from { opacity: 0; } to { opacity: 1; } }
