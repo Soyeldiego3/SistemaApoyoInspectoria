@@ -193,8 +193,10 @@ const ponderado = (lista, rng) => {
 };
 
 /* ---------- Modelo ---------- */
-const CARGA_DEFECTO = 'normal';
+const CARGA_DEFECTO = 'baja';
 const CARGAS = {
+  // Fondo limpio: pocas faltas y, por defecto, tope anual de 10 por alumno (los casos graves se crean a mano).
+  baja:     { aus: 0.4, atr: 1.0 },   // ≈ 97 % de asistencia, mismos atrasos que normal
   normal:   { aus: 1.0, atr: 1.0 },   // ≈ 93 % de asistencia, ~5 atrasos por alumno al año
   alta:     { aus: 1.6, atr: 1.5 },   // ≈ 89 %
   muy_alta: { aus: 2.2, atr: 2.0 }    // ≈ 87 %
@@ -215,6 +217,7 @@ const CONTINUA = [0.45, 0.44, 0.40, 0.375];                          // P(seguir
 const TOPE_RACHA = 5;
 const AJUSTE = 1.1;                                                  // compensa los días de enfriamiento
 const TOPE_FACTOR = 2;                                               // puente × brote × día difícil no suman más que esto
+const TOPE_FALTAS_DEFECTO = { baja: 10 };                            // faltas por alumno al año si no se indica otro tope
 
 const invierno = f => { const m = Number(f.slice(5, 7)); return m >= 6 && m <= 8; };
 const diaDificil = f => azarDe(`dificil|${f}`) < (invierno(f) ? 0.12 : 0.04);
@@ -261,8 +264,9 @@ function rasgos(rut, carga) {
 }
 
 /* Simula los días de un alumno. `existentes` (fecha → estado) marca días que no se tocan,
- * pero que cuentan para las rachas. `previo` es la racha de ausencias justo antes del rango. */
-function simularAlumno({ al, dias, cal, rng, existentes, previo }) {
+ * pero que cuentan para las rachas. `previo` es la racha de ausencias justo antes del rango.
+ * `maxAus` (opcional): faltas que todavía puede tener; sin él, la secuencia es la de siempre. */
+function simularAlumno({ al, dias, cal, rng, existentes, previo, maxAus = null }) {
   const t = al.rasgos;
   const out = new Array(dias.length).fill(null);
   let streak = previo || 0, racha = 0, cooldown = 0;
@@ -305,6 +309,25 @@ function simularAlumno({ al, dias, cal, rng, existentes, previo }) {
   const maxA = Math.floor(generados.length * 0.30);
   if (generados.length >= 10 && ausentes.length > maxA) {
     ausentes.sort(() => rng() - 0.5).slice(0, ausentes.length - maxA).forEach(i => { out[i] = 'P'; });
+  }
+
+  // Tope de faltas: quita episodios completos, primero los más largos, hasta quedar dentro del tope.
+  if (maxAus !== null) {
+    let sobran = out.filter(e => e === 'A').length - maxAus;
+    if (sobran > 0) {
+      const eps = [];
+      out.forEach((e, i) => {
+        if (e !== 'A') return;
+        const ult = eps[eps.length - 1];
+        if (ult && ult.fin === i - 1) ult.fin = i; else eps.push({ ini: i, fin: i, u: rng() });
+      });
+      eps.sort((a, b) => (b.fin - b.ini) - (a.fin - a.ini) || a.u - b.u);
+      for (const ep of eps) {
+        if (sobran <= 0) break;
+        for (let i = ep.ini; i <= ep.fin; i += 1) out[i] = 'P';
+        sobran -= ep.fin - ep.ini + 1;
+      }
+    }
   }
 
   // Paso 2: detalle de los días presentes.
@@ -394,13 +417,17 @@ function createGenerador(db) {
   // listo: los atrasos anteriores al corte (deja `mesesPendientes` meses sin tocar, contando el de `hasta`)
   // quedan justificados, también los que ya existían. bloques: genera faltas a bloques sueltos.
   // observaciones: genera unas pocas observaciones (anotaciones, citaciones…) en días presentes recién generados.
-  function generar({ desde, hasta, cursoId = null, carga = CARGA_DEFECTO, modo = 'rellenar', seed, listo = false, mesesPendientes = 2, bloques = true, observaciones = true }) {
+  // topeFaltas: máximo de faltas por alumno en el año de `desde` (cuenta las que ya hay). Sin indicar: 10 con carga
+  // baja y sin tope con las demás; null: sin tope. Cada alumno recibe el tope, tope − 1 o tope − 2.
+  function generar({ desde, hasta, cursoId = null, carga = CARGA_DEFECTO, modo = 'rellenar', seed, listo = false, mesesPendientes = 2, bloques = true, observaciones = true, topeFaltas }) {
     checkRange(desde, hasta);
     const cal = calendario(db);
     const dias = cal.diasLectivos(desde, hasta);
     if (!dias.length) throw bad('El rango no contiene días lectivos (lunes a viernes sin feriados ni vacaciones).');
     if (dias.length > 400) throw bad('El rango es demasiado largo (máximo 400 días lectivos).');
     if (!CARGAS[carga]) carga = CARGA_DEFECTO;
+    const tope = topeFaltas === undefined ? (TOPE_FALTAS_DEFECTO[carga] ?? null) : topeFaltas === null || topeFaltas === '' ? null : Number(topeFaltas);
+    if (tope !== null && !(Number.isInteger(tope) && tope >= 0 && tope <= 60)) throw bad('Máximo de faltas por alumno no válido (0 a 60, o vacío para no poner tope).');
     const curso = Number(cursoId) || null;
     const semilla = semillaNum(seed);
     const rng = mulberry32(semilla);
@@ -411,6 +438,7 @@ function createGenerador(db) {
     const alumnos = db.prepare(`SELECT id, rut, nombres, curso_id FROM alumnos ${curso ? 'WHERE curso_id = ?' : ''} ORDER BY id`).all(...(curso ? [curso] : []));
     const rep = { dias: dias.length, alumnos: alumnos.length, borrados: 0, asistencia: 0, P: 0, A: 0, T: 0, atrasos: 0, retiros: 0, reingresos: 0, bloques: 0, observaciones: 0, omitidosExistentes: 0, perfiles: {} };
     if (corte) { rep.corte = corte; rep.atrasosJustificados = 0; }
+    rep.topeFaltas = tope;
     if (!alumnos.length) return rep;
 
     const cond = `fecha BETWEEN ? AND ?${curso ? ' AND alumno_id IN (SELECT id FROM alumnos WHERE curso_id = ?)' : ''}`;
@@ -425,6 +453,8 @@ function createGenerador(db) {
       .forEach(r => { if (!existentes.get(r.alumno_id)?.has(r.fecha)) marcar(r.alumno_id, r.fecha, 'P'); }));
 
     const ultimos = db.prepare('SELECT estado FROM asistencia WHERE alumno_id = ? AND fecha < ? ORDER BY fecha DESC LIMIT 6');
+    const anio = desde.slice(0, 4);
+    const faltasAnio = db.prepare(`SELECT COUNT(*) AS n FROM asistencia WHERE alumno_id = ? AND estado = 'A' AND fecha BETWEEN '${anio}-01-01' AND '${anio}-12-31'`);
     const insS = db.prepare('INSERT INTO asistencia (alumno_id, fecha, estado) VALUES (?, ?, ?)');
     const insT = db.prepare('INSERT INTO atrasos (alumno_id, fecha, hora_llegada, justificado) VALUES (?, ?, ?, ?)');
     const insR = db.prepare('INSERT INTO retiros (alumno_id, fecha, hora_retiro, retira, motivo) VALUES (?, ?, ?, ?, ?)');
@@ -442,9 +472,11 @@ function createGenerador(db) {
       while (previo < previos.length && previos[previo].estado === 'A') previo += 1;
       const ex = existentes.get(al.id);
       if (ex) rep.omitidosExistentes += [...ex.keys()].filter(f => cal.lectivo(f)).length;
+      // Faltas que le quedan en el año (las ya guardadas cuentan; en modo reemplazar el rango ya se borró).
+      const maxAus = tope === null ? null : Math.max(0, Math.max(0, tope - Math.floor(azarDe(`topeFaltas|${al.rut}`) * 3)) - faltasAnio.get(al.id).n);
       const pesoO = observaciones ? pesoObs(al.rut, al.rasgos.perfil) : 0;
       let nObs = 0;
-      for (const fila of simularAlumno({ al, dias, cal, rng, existentes: ex, previo })) {
+      for (const fila of simularAlumno({ al, dias, cal, rng, existentes: ex, previo, maxAus })) {
         insS.run(al.id, fila.fecha, fila.estado); rep.asistencia += 1; rep[fila.estado] += 1;
         if (fila.atraso) {
           const justificado = corte && fila.fecha < corte ? 1 : fila.atraso.justificado;
@@ -470,12 +502,13 @@ function createGenerador(db) {
       rep.atrasosJustificados += Number(db.prepare(`UPDATE atrasos SET justificado = 1 WHERE justificado = 0 AND fecha < ?${curso ? ' AND alumno_id IN (SELECT id FROM alumnos WHERE curso_id = ?)' : ''}`)
         .run(...(curso ? [corte, curso] : [corte])).changes);
     }
-    rep.estadisticas = estadisticas({ desde, hasta, cursoId: curso });
+    rep.estadisticas = estadisticas({ desde, hasta, cursoId: curso, tope });
     return rep;
   }
 
   // Indicadores para comprobar que los datos son creíbles.
-  function estadisticas({ desde, hasta, cursoId = null }) {
+  // tope (opcional): para contar alumnos sobre el máximo de faltas pedido.
+  function estadisticas({ desde, hasta, cursoId = null, tope = null }) {
     const cal = calendario(db);
     const dias = new Set(cal.diasLectivos(desde, hasta));
     const curso = Number(cursoId) || null;
@@ -511,6 +544,8 @@ function createGenerador(db) {
     const atrasos = db.prepare(`SELECT COUNT(*) AS n FROM atrasos t JOIN alumnos a ON a.id = t.alumno_id
       WHERE t.fecha BETWEEN ? AND ? ${curso ? 'AND a.curso_id = ?' : ''}`).get(...(curso ? [desde, hasta, curso] : [desde, hasta])).n;
     const conDatos = alumnos.length - sinDatos;
+    const faltas = [...por.values()].filter(s => s.n).map(s => s.a).sort((a, b) => a - b);
+    const percentil = q => (faltas.length ? faltas[Math.floor(q * (faltas.length - 1))] : null);
     const obs = db.prepare(`SELECT c.nombre AS curso, o.alumno_id, COUNT(*) AS n FROM observaciones o JOIN alumnos a ON a.id = o.alumno_id
       JOIN cursos c ON c.id = a.curso_id WHERE o.fecha BETWEEN ? AND ? ${curso ? 'AND a.curso_id = ?' : ''} GROUP BY o.alumno_id ORDER BY c.id`).all(...(curso ? [desde, hasta, curso] : [desde, hasta]));
     const obsCurso = {};
@@ -523,6 +558,8 @@ function createGenerador(db) {
       inasistenciaMes: Object.fromEntries([...meses].sort().map(([m, x]) => [m, uno(100 * x.a / x.n)])),
       rachas3: { total: rachas3, porAlumno: conDatos ? Math.round(100 * rachas3 / conDatos) / 100 : null, maximo: rachas3Max },
       pocasFaltas,                                          // alumnos con 0 a 4 faltas en el rango
+      faltasPorAlumno: { mediana: percentil(0.5), p90: percentil(0.9), max: faltas.length ? faltas[faltas.length - 1] : null,
+        sobreTope: tope === null ? null : faltas.filter(a => a > tope).length },
       atrasosPorAlumno: conDatos ? uno(atrasos / conDatos) : null,
       // Deben ser raras: ≈ 1 a 8 por curso en un año, la gran mayoría de los alumnos sin ninguna.
       observaciones: { total: obs.reduce((s, r) => s + r.n, 0), porCurso: obsCurso, alumnosConObs: obs.length, maxPorAlumno: obs.reduce((m, r) => Math.max(m, r.n), 0) }
@@ -580,7 +617,7 @@ function createGenerador(db) {
 
   // Borra alumnos y actividad, crea un curso completo nuevo y genera el año. Hace respaldo antes.
   // vacaciones: { desde, hasta }; sin indicar → dos semanas de invierno por defecto; null → sin vacaciones.
-  function regenerarTodo({ desde, hasta, alumnosPorCurso, carga, vacaciones, seed, listo, mesesPendientes, bloques, observaciones }) {
+  function regenerarTodo({ desde, hasta, alumnosPorCurso, carga, vacaciones, seed, listo, mesesPendientes, bloques, observaciones, topeFaltas }) {
     checkRange(desde, hasta);
     if (vacaciones === undefined) vacaciones = vacacionesInvierno(Number(desde.slice(0, 4)));
     if (vacaciones) checkRange(vacaciones.desde, vacaciones.hasta);
@@ -599,7 +636,7 @@ function createGenerador(db) {
         }
       }
       const alumnosNuevos = crearAlumnos(porCurso, mulberry32(semilla ^ 0x9E3779B9));
-      return { ...generar({ desde, hasta, carga, modo: 'reemplazar', seed: semilla, listo, mesesPendientes, bloques, observaciones }), borradosAntes: borrados, alumnosNuevos, diasVacaciones };
+      return { ...generar({ desde, hasta, carga, modo: 'reemplazar', seed: semilla, listo, mesesPendientes, bloques, observaciones, topeFaltas }), borradosAntes: borrados, alumnosNuevos, diasVacaciones };
     });
     return { ...rep, respaldo, semilla };
   }

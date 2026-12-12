@@ -571,6 +571,7 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
       e.promedio != null ? `Asistencia promedio ${String(e.promedio).replace('.', ',')} % · mínimo por alumno ${String(e.minimo).replace('.', ',')} % · racha máxima de ausencias: ${e.rachaMax} día(s)` : '',
       e.tramos ? `Alumnos por tramo: ${Object.entries(e.tramos).map(([k, v]) => `${k}: ${v}`).join(' · ')}` : '',
       e.pocasFaltas != null ? `Alumnos con 0 a 4 faltas: ${e.pocasFaltas} de ${e.alumnos - e.sinDatos}` : '',
+      e.faltasPorAlumno && e.faltasPorAlumno.max != null ? `Faltas por alumno en el rango: mediana ${e.faltasPorAlumno.mediana} · p90 ${e.faltasPorAlumno.p90} · máximo ${e.faltasPorAlumno.max}${r.topeFaltas != null ? ` (tope ${r.topeFaltas} al año${e.faltasPorAlumno.sobreTope ? ` · ATENCIÓN: ${e.faltasPorAlumno.sobreTope} alumno(s) sobre el tope, ya tenían más faltas guardadas` : ''})` : ' (sin tope)'}` : '',
       e.rachas3 ? `Rachas de 3 o más faltas seguidas: ${e.rachas3.total} (${String(e.rachas3.porAlumno).replace('.', ',')} por alumno · máximo ${e.rachas3.maximo} en un alumno)` : '',
       e.atrasosPorAlumno != null ? `Atrasos por alumno: ${String(e.atrasosPorAlumno).replace('.', ',')}` : '',
       e.inasistenciaMes ? `Inasistencia por mes: ${Object.entries(e.inasistenciaMes).map(([m, p]) => `${m.slice(5)}/${m.slice(2, 4)} ${String(p).replace('.', ',')} %`).join(' · ')}` : '',
@@ -603,9 +604,11 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
           <div class="modal-field"><label>Meses que quedan pendientes</label><input name="${p}_meses" type="number" min="1" max="6" value="2"><p class="hint">Cuenta el mes de «hasta». Con 2 y hasta diciembre: noviembre y diciembre.</p></div>
           <div class="modal-field full"><label><input name="${p}_bloques" type="checkbox" checked> Variaciones por bloque (alumnos presentes que faltan a una clase)</label>
             <p class="hint">Además, en «Asistencia por clase» los retiros, reingresos y atrasos largos se reflejan en los bloques que corresponden.</p></div>
+          <div class="modal-field"><label>Máximo de faltas por alumno al año</label><input name="${p}_tope" type="number" min="0" max="60" value="10" placeholder="Sin tope">
+            <p class="hint">Vacío: sin tope. 10 ≈ 94,6 % de asistencia · 18 ≈ 90 % · 28 ≈ 85 %. Cuenta las faltas que ya hay en el año; las que pongas a mano no tienen tope.</p></div>
           <div class="modal-field full"><label><input name="${p}_obs" type="checkbox" checked> Generar observaciones (anotaciones, citaciones, entrevistas)</label>
             <p class="hint">Son pocas: en un año, cerca de 1 a 8 por curso, y la gran mayoría de los alumnos no tiene ninguna.</p></div>`;
-    const cargas = options([['normal', 'Normal (≈ 93 % de asistencia, recomendado)'], ['alta', 'Alta (≈ 89 %)'], ['muy_alta', 'Muy alta (≈ 87 %, muchos casos críticos)']], 'normal');
+    const cargas = options([['baja', 'Baja (≈ 97 % de asistencia, pocas faltas; recomendado)'], ['normal', 'Normal (≈ 93 %, como un colegio real)'], ['alta', 'Alta (≈ 89 %)'], ['muy_alta', 'Muy alta (≈ 87 %, muchos casos críticos)']], 'baja');
     const b = modal(`<form class="modal" id="genForm" novalidate><h3>Generar datos realistas</h3>
       <div class="tabs"><button type="button" data-tab="continuar" class="on">Completar o continuar</button><button type="button" data-tab="regenerar">Regenerar todo desde cero</button></div>
       <div data-pane="continuar">
@@ -651,7 +654,8 @@ td.cell sup{position:absolute;top:1px;right:2px;font-size:.6rem;color:var(--acce
     f.r_vac.addEventListener('change', sincVac);
     const sincListo = p => { f[`${p}_meses`].disabled = !f[`${p}_listo`].checked; };
     ['c', 'r'].forEach(p => f[`${p}_listo`].addEventListener('change', () => sincListo(p)));
-    const opcionesExtra = p => ({ listo: f[`${p}_listo`].checked, mesesPendientes: f[`${p}_meses`].value, bloques: f[`${p}_bloques`].checked, observaciones: f[`${p}_obs`].checked });
+    const opcionesExtra = p => ({ listo: f[`${p}_listo`].checked, mesesPendientes: f[`${p}_meses`].value, bloques: f[`${p}_bloques`].checked, observaciones: f[`${p}_obs`].checked,
+      topeFaltas: f[`${p}_tope`].value.trim() === '' ? null : Number(f[`${p}_tope`].value) });
     f.addEventListener('submit', async event => {
       event.preventDefault();
       const btn = b.querySelector('#genBtn'), texto = btn.textContent;
