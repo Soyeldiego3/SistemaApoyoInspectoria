@@ -29,6 +29,15 @@ function excelMensual(curso, mesNombre) {
 
 // Lo que pidió la sincronización al portal simulado
 const pedidos = { asistencia: [], atrasos: 0, clase: [], sesiones: 0 };
+// Lo que devuelve la ventana Observaciones simulada; un Error hace fallar la extracción
+let respuestaObservaciones;
+const OBSERVACIONES = {
+  headers: ['Alumno', 'Curso', 'Fecha observación', 'Fecha ingreso', 'Ingresada por', 'Asignatura',
+    'Tipo observación', 'Observación', 'Etapa', 'Revisado', 'Acción'],
+  filas: [['Prueba 7A, Ana 10.111.111-1', '7°A', '01-12-2026', '01-12-2026 10:00:00', 'DOCENTE FICTICIO',
+    'Matemática', 'OBSERVACIÓN GENERAL', 'Texto de prueba', 'Ingreso', 'no', '']],
+  totalDeclarado: 1,
+};
 
 function simular(ruta, exportaciones) {
   const archivo = require.resolve(path.join('..', 'src', 'extractores', ruta));
@@ -65,6 +74,14 @@ simular('extraer_asistencia_clase', {
   },
 });
 
+simular('extraer_observaciones', {
+  extraerObservaciones: async (page, { alAvanzar }) => {
+    alAvanzar(1);
+    if (respuestaObservaciones instanceof Error) throw respuestaObservaciones;
+    return respuestaObservaciones;
+  },
+});
+
 const tareas = require('../src/services/tareas_sync');
 const { sincronizarCompleta, traerAsistenciaClase, fechasClaseFaltantes } = require('../src/routes/sync');
 const { abrirDb, guardar } = require('../src/services/asistencia');
@@ -76,7 +93,15 @@ function reiniciar() {
   pedidos.atrasos = 0;
   pedidos.clase = [];
   pedidos.sesiones = 0;
+  respuestaObservaciones = OBSERVACIONES;
 }
+
+const observacionesGuardadas = () => {
+  const db = abrirDb();
+  const filas = db.prepare('SELECT tipo, texto, ingresada_por FROM observacion').all();
+  db.close();
+  return filas;
+};
 
 test('año completo: descarga cada curso y mes, informa el avance y guarda todos los cursos', async () => {
   reiniciar();
@@ -93,8 +118,11 @@ test('año completo: descarga cada curso y mes, informa el avance y guarda todos
     assert.equal(pedidos.atrasos, CURSOS.length);
     // El avance llega hasta el total: cursos × meses + atrasos de cada curso
     const total = CURSOS.length * (meses + 1);
-    assert.equal(detalles.length, total);
-    assert.equal(detalles.at(-1), `Descargando del portal: ${total} de ${total}…`);
+    const descargas = detalles.filter((d) => d.startsWith('Descargando'));
+    assert.equal(descargas.length, total);
+    assert.equal(descargas.at(-1), `Descargando del portal: ${total} de ${total}…`);
+    assert.equal(detalles.at(-1), 'Leyendo observaciones: página 1…');
+    assert.equal(datos.filasObservaciones, 1);
   } finally {
     tareas.actualizarDetalle = original;
   }
@@ -103,6 +131,19 @@ test('año completo: descarga cada curso y mes, informa el avance y guarda todos
   const cursos = db.prepare('SELECT nombre FROM curso ORDER BY nombre').all().map((fila) => fila.nombre);
   db.close();
   assert.deepEqual(cursos, [...CURSOS].sort());
+  assert.deepEqual(observacionesGuardadas(), [
+    { tipo: 'Observación general', texto: 'Texto de prueba', ingresada_por: 'Docente Ficticio' },
+  ]);
+});
+
+test('si fallan las observaciones: avisa, sigue y conserva las guardadas', async () => {
+  reiniciar();
+  respuestaObservaciones = new Error('selector no encontrado');
+  const { estado, datos } = await sincronizarCompleta(CREDENCIALES);
+  assert.equal(estado, 200, JSON.stringify(datos));
+  assert.ok(datos.advertencias.includes('No se pudieron traer las observaciones.'));
+  assert.equal(datos.filasObservaciones, 0);
+  assert.equal(observacionesGuardadas().length, 1);
 });
 
 test('fase 2 (rango + soloFaltantes): solo baja los meses que faltan y no relee atrasos', async (t) => {

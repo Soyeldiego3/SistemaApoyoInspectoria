@@ -11,6 +11,7 @@ function borrarDatosSincronizados(db) {
     DELETE FROM atraso;
     DELETE FROM asistencia_clase;
     DELETE FROM asistencia;
+    DELETE FROM observacion;
     DELETE FROM matricula;
     DELETE FROM curso;
     DELETE FROM justificativo

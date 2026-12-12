@@ -1,4 +1,5 @@
 const { irAMenu } = require('./sesion_portal.js');
+const { leerTabla } = require('./tabla_portal.js');
 
 /** Lee la tabla de la ventana "Atrasos" para un curso específico. Devuelve lo que espera parsearAtrasos(). */
 async function extraerTablaAtrasos(page, curso) {
@@ -18,12 +19,8 @@ async function extraerTablaAtrasos(page, curso) {
   // 3. Obtenemos el total de registros *después* de aplicar el filtro del curso
   const totalDeclarado = +(await etiqueta.innerText()).match(/\d+/)[0];
 
-  const tabla = page.locator('table').first();
-  await tabla.waitFor();
-  const headers = await tabla.locator('thead th').allInnerTexts();
-  const filas = await tabla.locator('tbody tr').evaluateAll(trs =>
-    trs.map(tr => [...tr.cells].map(td => td.innerText.trim())));
-
+  await page.locator('table').first().waitFor();
+  const { headers, filas } = await leerTabla(page, 'table');
   return { headers, filas, totalDeclarado };
 }
 

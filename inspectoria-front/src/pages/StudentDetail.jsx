@@ -5,6 +5,8 @@ import {
 } from 'lucide-react';
 import AttendanceRow from '../components/alumnos/AttendanceRow.jsx';
 import BitacoraAlumno from '../components/alumnos/BitacoraAlumno.jsx';
+import MesPlegable from '../components/alumnos/MesPlegable.jsx';
+import ObservacionesAlumno from '../components/alumnos/ObservacionesAlumno.jsx';
 import EntradaBitacoraSheet from '../components/alumnos/EntradaBitacoraSheet.jsx';
 import CitarApoderado from '../components/casos/CitarApoderado.jsx';
 import DocumentosAlumno from '../components/alumnos/DocumentosAlumno.jsx';
@@ -27,7 +29,7 @@ import { descargar } from '../descargas.js';
 import {
   ESTADOS_CASO, etiquetaMotivo, fechaDeIso, fechaHora, propuestaSegunFaltas,
 } from '../casos.js';
-import { fechaCorta, mesesAbiertosPorDefecto, tituloMes } from '../fechas.js';
+import { agruparPorMes, fechaCorta, mesesAbiertosPorDefecto } from '../fechas.js';
 import { formatearRut, textoJustificadas, textoRecuperar } from '../texto.js';
 
 const mayuscula = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
@@ -54,8 +56,10 @@ function tramosDe(elegidas, todas) {
   return tramos;
 }
 
+// 'observaciones': libro de clases del portal (ObservacionesAlumno.jsx)
 // 'bitacora': entradas escritas y línea de tiempo del alumno (components/alumnos/BitacoraAlumno.jsx)
-const VISTAS = ['inasistencias', 'atrasos', 'bitacora'];
+const VISTAS = ['inasistencias', 'atrasos', 'observaciones', 'bitacora'];
+const VISTAS_REGISTROS = ['inasistencias', 'atrasos'];
 const FILTROS_VER = ['pendientes', 'todas'];
 const APLICA_A = { inasistencias: 'inasistencia', atrasos: 'atraso' };
 const SIN_SELECCION = { inasistencias: [], atrasos: [] };
@@ -197,6 +201,7 @@ export default function StudentDetail() {
   const [inasistencias, setInasistencias] = useState([]);
   const [atrasos, setAtrasos] = useState([]);
   const [fechasRegistradas, setFechasRegistradas] = useState([]);
+  const [observaciones, setObservaciones] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
   const [mensaje, setMensaje] = useState('');
@@ -309,6 +314,7 @@ export default function StudentDetail() {
         setInasistencias(data.inasistencias);
         setAtrasos(data.atrasos);
         setFechasRegistradas(data.fechasRegistradas || []);
+        setObservaciones(data.observaciones || []);
       })
       .catch((e) => setError(e instanceof TypeError ? 'No hay conexión con el servidor local.' : e.message))
       .finally(() => setCargando(false));
@@ -370,12 +376,7 @@ export default function StudentDetail() {
   const visibles = ver === 'pendientes' ? registros.filter((r) => !r.justificado) : registros;
 
   // Agrupados por mes, en el orden del backend (más reciente primero)
-  const meses = [];
-  for (const r of visibles) {
-    const clave = r.fecha.slice(0, 7);
-    if (meses.at(-1)?.clave !== clave) meses.push({ clave, filas: [] });
-    meses.at(-1).filas.push(r);
-  }
+  const meses = agruparPorMes(visibles);
   // Totales por mes (de todos los registros de la pestaña, no solo los visibles)
   const totalesMes = {};
   for (const r of registros) {
@@ -463,7 +464,8 @@ export default function StudentDetail() {
   const opciones = [
     { id: 'inasistencias', label: 'Inasistencias', cantidad: pendientesDe(resumen?.inasistenciasSinJustificar) },
     { id: 'atrasos', label: 'Atrasos', cantidad: pendientesDe(resumen?.atrasosSinJustificar) },
-    // En la bitácora, el número es de entradas escritas (no de pendientes)
+    // En observaciones y bitácora el número es el total, no de pendientes
+    { id: 'observaciones', label: 'Observaciones', cantidad: pendientesDe(observaciones.length) },
     { id: 'bitacora', label: 'Bitácora', cantidad: pendientesDe(bitacora?.filter((h) => h.origen === 'escrita').length) },
   ];
 
@@ -565,7 +567,7 @@ export default function StudentDetail() {
 
       <Subsecciones opciones={opciones} valor={vista} onChange={cambiarVista} etiqueta="Registros del alumno" />
 
-      {vista !== 'bitacora' && (registros.length > 0 || fechasRegistradas.length > 0) && (
+      {VISTAS_REGISTROS.includes(vista) && (registros.length > 0 || fechasRegistradas.length > 0) && (
         <div className="vista-controles">
           {modo === 'lista' && registros.length > 0
             ? <Chips opciones={filtrosVer} valor={ver} onChange={cambiarVer} />
@@ -576,7 +578,9 @@ export default function StudentDetail() {
 
       {error && <p className="msg" role="alert" style={{ color: 'var(--bad)' }}>{error}</p>}
       {mensaje && <p className="msg" role="status">{mensaje}</p>}
-      {vista === 'bitacora' ? (
+      {vista === 'observaciones' ? (
+        <ObservacionesAlumno key={rut} observaciones={observaciones} cargando={cargando} />
+      ) : vista === 'bitacora' ? (
         <BitacoraAlumno linea={bitacora} error={errorBitacora} retorno={`${location.pathname}${location.search}`}
           onNueva={() => setPanelBitacora({ entrada: null })} onEditar={(h) => setPanelBitacora({ entrada: h })}
           onBorrar={borrarEntrada} />
@@ -594,22 +598,17 @@ export default function StudentDetail() {
               : (total === 1 ? 'inasistencia' : 'inasistencias');
             const todoOk = vista === 'atrasos' ? 'todos justificados' : 'todas justificadas';
             return (
-              <section key={clave} className="mes">
-                <h3>
-                  <button type="button" className="mes-titulo" aria-expanded={abiertoMes}
-                    aria-controls={`mes-${clave}`} onClick={() => alternarMes(clave)}>
-                    <ChevronRight size={16} className="mes-chevron" aria-hidden />
-                    {tituloMes(clave)}
-                    <span className="muted">
-                      {' · '}{total} {nombre}{' · '}
-                      {pendientes > 0
-                        ? <span style={{ color: 'var(--bad)' }}>{pendientes} sin justificar</span>
-                        : todoOk}
-                    </span>
-                  </button>
-                </h3>
-                {abiertoMes && <div className="list" id={`mes-${clave}`}>{filas.map(fila)}</div>}
-              </section>
+              <MesPlegable key={clave} clave={clave} abierto={abiertoMes} onAlternar={() => alternarMes(clave)}
+                detalle={(
+                  <>
+                    {total} {nombre}{' · '}
+                    {pendientes > 0
+                      ? <span style={{ color: 'var(--bad)' }}>{pendientes} sin justificar</span>
+                      : todoOk}
+                  </>
+                )}>
+                {filas.map(fila)}
+              </MesPlegable>
             );
           })}
         </div>

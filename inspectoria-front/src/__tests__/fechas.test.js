@@ -1,11 +1,20 @@
 // Fechas 'YYYY-MM-DD' sin desfase de zona horaria (src/fechas.js)
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  diaSemana, fechaCorta, fechaLocal, haceCuanto, mesesAbiertosPorDefecto, partesFecha, tituloMes,
+  agruparPorMes, diaSemana, fechaCorta, fechaLocal, haceCuanto, mesesAbiertosPorDefecto, partesFecha, tituloMes,
 } from '../fechas.js';
 
 describe('fechas', () => {
   afterEach(() => vi.useRealTimers());
+
+  it('agruparPorMes junta las filas seguidas del mismo mes, en el orden recibido', () => {
+    const lista = [{ fecha: '2026-12-03' }, { fecha: '2026-12-01' }, { fecha: '2026-11-20' }];
+    expect(agruparPorMes(lista)).toEqual([
+      { clave: '2026-12', filas: [lista[0], lista[1]] },
+      { clave: '2026-11', filas: [lista[2]] },
+    ]);
+    expect(agruparPorMes([])).toEqual([]);
+  });
 
   it('fechaCorta invierte al formato chileno', () => {
     expect(fechaCorta('2026-11-25')).toBe('25-11-2026');

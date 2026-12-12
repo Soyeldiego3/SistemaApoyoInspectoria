@@ -27,6 +27,8 @@ describe('ordenarAlumnos', () => {
     expect(ruts(ordenarAlumnos(ALUMNOS, 'desc', 'inasist'))).toEqual(['b', 'd', 'a', 'c']);
     expect(ruts(ordenarAlumnos(ALUMNOS, 'asc', 'atrasos'))).toEqual(['b', 'c', 'a', 'd']);
     expect(cantidadPara({ pendientes: 2 }, 'atrasos')).toBe(0);
+    expect(cantidadPara({ pendientes: 2, observaciones: 3 }, 'obs')).toBe(3);
+    expect(cantidadPara({ pendientes: 2, observaciones: 3 }, 'todos')).toBe(2);
   });
 
   it('no cambia la lista recibida', () => {
@@ -52,14 +54,15 @@ describe('botón de orden', () => {
     expect(opcionesOrden('inasist')[1].label).toBe('Más inasistencias primero');
     expect(opcionesOrden('atrasos')[2].label).toBe('Menos atrasos primero');
     expect(opcionesOrden('todos')[1].label).toBe('Más pendientes primero');
+    expect(opcionesOrden('obs')[1].label).toBe('Más observaciones primero');
   });
 });
 
 describe('conteosChips', () => {
   it('cuenta los alumnos de cada chip (un alumno puede estar en varios)', () => {
-    const lista = [...ALUMNOS, { rut: 'e', pendientes: 0, atrasos: 0 }, { rut: 'f', pendientes: 0, atrasos: 2 }];
-    expect(conteosChips(lista)).toEqual({ todos: 5, inasist: 4, atrasos: 4, ok: 1 });
-    expect(conteosChips([])).toEqual({ todos: 0, inasist: 0, atrasos: 0, ok: 0 });
+    const lista = [...ALUMNOS, { rut: 'e', pendientes: 0, atrasos: 0, observaciones: 2 }, { rut: 'f', pendientes: 0, atrasos: 2 }];
+    expect(conteosChips(lista)).toEqual({ todos: 5, inasist: 4, atrasos: 4, obs: 1, ok: 1 });
+    expect(conteosChips([])).toEqual({ todos: 0, inasist: 0, atrasos: 0, obs: 0, ok: 0 });
   });
 });
 

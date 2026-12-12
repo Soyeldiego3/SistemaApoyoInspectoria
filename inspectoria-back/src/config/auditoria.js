@@ -32,5 +32,7 @@ module.exports = {
     // Alerta temprana de asistencia del año (bajo ASISTENCIA_MINIMA o bajo ASISTENCIA_ALERTA).
     // minDias: días con clases registrados en el año para considerarla (con menos no es confiable)
     asistencia: { minDias: 15 },
+    // Anotaciones negativas del libro de clases en el rango (observaciones del portal)
+    anotaciones: { minNegativas: 3, alta: 5 },
   },
 };

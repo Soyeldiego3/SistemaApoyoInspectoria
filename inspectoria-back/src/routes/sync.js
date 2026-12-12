@@ -5,9 +5,11 @@ const { descargarAsistencia } = require('../extractores/extraer_asistencia');
 const { extraerTablaAtrasos } = require('../extractores/extraer_atrasos');
 const { extraerCursos } = require('../extractores/extraer_cursos');
 const { extraerAsistenciaClaseDia } = require('../extractores/extraer_asistencia_clase');
+const { extraerObservaciones } = require('../extractores/extraer_observaciones');
 const { parsearAsistencia, abrirDb, guardar, transaccion } = require('../services/asistencia');
 const { parsearAtrasos, guardarAtrasos } = require('../services/atrasos');
 const { parsearAsistenciaClase, guardarAsistenciaClase } = require('../services/asistencia_clase');
+const { parsearObservaciones, guardarObservaciones } = require('../services/observaciones');
 const credencialesPortal = require('../services/credenciales_portal');
 const configuracion = require('../services/configuracion');
 const tareas = require('../services/tareas_sync');
@@ -354,10 +356,24 @@ async function sincronizarCompleta(body) {
       advertencias.push(...clase.advertencias);
     }
 
+    // Observaciones del libro de clases, también un extra. null = no se tocan las ya guardadas.
+    let observaciones = null;
+    if (!aPedido) {
+      try {
+        observaciones = parsearObservaciones(await extraerObservaciones(sesion.page, {
+          alAvanzar: (pagina) => tareas.actualizarDetalle(`Leyendo observaciones: página ${pagina}…`),
+        }));
+      } catch (error) {
+        console.error('Observaciones:', error.cause?.message || error.message);
+        advertencias.push('No se pudieron traer las observaciones.');
+      }
+    }
+
     let totalAlumnos = 0;
     let filasAsistencia = 0;
     let filasAtrasos = 0;
     let filasClase = 0;
+    let filasObservaciones = 0;
     // No se borra lo anterior: guardar() reemplaza curso+mes y guardarAtrasos() su ventana,
     // así los meses ya descargados (p. ej. a pedido desde Auditar) se conservan.
     // El borrado total sigue ocurriendo al cerrar la app (limpiarAlCerrar).
@@ -371,6 +387,7 @@ async function sincronizarCompleta(body) {
         }
       }
       for (const data of clase.datos) filasClase += guardarAsistenciaClase(db, data, { transaccionar: false });
+      if (observaciones) filasObservaciones = guardarObservaciones(db, observaciones, { transaccionar: false });
     });
 
     configuracion.guardar({ ultimaSincronizacionExitosa: new Date().toISOString() });
@@ -389,6 +406,7 @@ async function sincronizarCompleta(body) {
       filasAsistencia,
       filasAtrasos,
       filasClase,
+      filasObservaciones,
       errores: [],
     }, true);
   } catch (error) {

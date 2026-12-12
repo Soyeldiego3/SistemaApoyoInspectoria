@@ -138,7 +138,8 @@ export default function GuiaEstilo() {
               <Interruptor activo={comparar} onCambiar={setComparar} etiqueta="Vs. período anterior" />
               <Segmented opciones={[{ id: 'semana', label: 'Semana' }, { id: 'mes', label: 'Mes' }, { id: 'anio', label: 'Año' }]}
                 valor={seg} onChange={setSeg} />
-              {/* Paginacion: la usan TablaGestion y los grupos de Auditoría → Alertas */}
+              {/* Paginacion: la usan TablaGestion y los grupos de Auditoría → Alertas. Cada lista paginada va
+                  dentro de ListaEstable (no se achica al pasar de página; la usa la tabla de abajo) */}
               <Paginacion pagina={pagina} total={7} onCambiar={setPagina} etiqueta="Páginas de ejemplo" />
               {/* BotonOrden: cicla el orden (Auditoría → A quién citar y Alertas); ancho fijo = texto más largo */}
               <div><BotonOrden opciones={ORDENES_ALERTAS} valor={orden} onChange={setOrden} /></div>

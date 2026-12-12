@@ -6,6 +6,7 @@
 // - licencias: muchas licencias médicas aprobadas (o varias de un solo día)
 // - caida: su asistencia de las últimas semanas cayó respecto al resto del rango
 // - falta_bloque: faltó a clases y volvió el mismo día (asistencia por clase)
+// - anotaciones: muchas anotaciones negativas en el libro de clases (observaciones del portal)
 // - asistencia_riesgo: alerta temprana, asistencia del año bajo el 90 % o bajo el 85 % (mínimo
 //   para la promoción), con el margen que le queda (services/riesgo_asistencia.js)
 //
@@ -17,9 +18,10 @@ const { codigoDeTipo, CODIGOS } = require('./justificativos');
 const {
   riesgoAsistencia, porcentajeTruncado, textoPorcentaje, textoRecuperar,
 } = require('./riesgo_asistencia');
+const { TIPO_NEGATIVA } = require('./observaciones');
 const { ALERTAS, ASISTENCIA_MINIMA } = require('../config/auditoria');
 
-const TIPOS_ALERTA = ['mismo_dia', 'fin_de_semana', 'licencias', 'caida', 'falta_bloque', 'asistencia_riesgo'];
+const TIPOS_ALERTA = ['mismo_dia', 'fin_de_semana', 'licencias', 'caida', 'falta_bloque', 'asistencia_riesgo', 'anotaciones'];
 const ESTADOS_GESTION = ['revisada', 'citado', 'descartada'];
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const DIAS_PLURAL = ['domingos', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados'];
@@ -254,6 +256,48 @@ function detectarFaltasBloque(db, { desde, hasta, curso }) {
 // ---- Alerta temprana de asistencia ----
 const fechaCorta = (iso) => iso.split('-').reverse().join('-');
 
+// Anotaciones negativas del libro de clases en el rango, por alumno
+function detectarAnotaciones(db, { desde, hasta, curso }) {
+  const umbral = ALERTAS.anotaciones;
+  const filas = db.prepare(`
+    SELECT al.rut, al.nombres, al.apellidos, c.nombre AS curso, o.fecha, o.asignatura
+    FROM observacion o
+    JOIN matricula m ON m.id_matricula = o.id_matricula
+    JOIN alumno al   ON al.rut = m.rut_alumno
+    JOIN curso c     ON c.id_curso = m.id_curso
+    WHERE o.tipo = @negativa AND o.fecha BETWEEN @desde AND @hasta AND (@curso IS NULL OR c.nombre = @curso)
+    ORDER BY al.rut, o.fecha
+  `).all({ desde, hasta, curso: curso || null, negativa: TIPO_NEGATIVA });
+
+  const porAlumno = new Map();
+  for (const fila of filas) {
+    if (!porAlumno.has(fila.rut)) porAlumno.set(fila.rut, []);
+    porAlumno.get(fila.rut).push(fila);
+  }
+
+  const alertas = [];
+  for (const [rut, anotaciones] of porAlumno) {
+    if (anotaciones.length < umbral.minNegativas) continue;
+    const porAsignatura = new Map();
+    for (const { asignatura } of anotaciones) {
+      const nombre = asignatura || 'Sin asignatura';
+      porAsignatura.set(nombre, (porAsignatura.get(nombre) || 0) + 1);
+    }
+    const asignaturas = [...porAsignatura].sort((a, b) => b[1] - a[1]).map(([n, veces]) => `${n} (${veces})`);
+    const { nombres, apellidos, curso: cursoAlumno } = anotaciones[0];
+    alertas.push({
+      clave: clave(rut, 'anotaciones'),
+      tipo: 'anotaciones',
+      prioridad: anotaciones.length >= umbral.alta ? 'alta' : 'media',
+      rut, nombres, apellidos, curso: cursoAlumno,
+      titulo: `${anotaciones.length} anotaciones negativas`,
+      detalle: `Asignaturas: ${asignaturas.join(', ')}. La última, el ${fechaCorta(anotaciones.at(-1).fecha)}.`,
+      evidencia: anotaciones.map((a) => a.fecha),
+    });
+  }
+  return alertas;
+}
+
 // Asistencia del año (1 de enero → hasta) de los alumnos en riesgo o bajo el mínimo:
 // { alumnos: [{ rut, nombres, apellidos, curso, dias, faltas, justificadas, desde, fechasFaltas,
 //   riesgo }], faltanMeses } ordenados del % más bajo al más alto. faltanMeses: true si falta
@@ -378,11 +422,12 @@ function detectarAlertas(db, { desde, hasta, curso }) {
       }
     }
   }
-  // Las licencias, la asistencia por clase y la asistencia del año no dependen del calendario
+  // Las licencias, la asistencia por clase, la asistencia del año y las anotaciones no dependen del calendario
   // de asistencia diaria del período (la del año sí se limita a quienes faltaron en él)
   alertas.push(...detectarLicencias(db, { desde, hasta, curso }));
   alertas.push(...detectarFaltasBloque(db, { desde, hasta, curso }));
   alertas.push(...detectarAsistenciaRiesgo(db, { desde, hasta, curso }));
+  alertas.push(...detectarAnotaciones(db, { desde, hasta, curso }));
 
   for (const alerta of alertas) {
     alerta.evidencia.sort();

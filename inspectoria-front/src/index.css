@@ -60,7 +60,7 @@ a { color: inherit; text-decoration: none; }
 
 /* Contenedor tipo móvil: ocupa todo en teléfono, se centra en escritorio */
 .app { max-width: 480px; margin: 0 auto; min-height: 100%; background: var(--bg); display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
-.content { flex: 1; padding: 8px 16px 96px; display: grid; gap: 12px; align-content: start; }
+.content { flex: 1; padding: 8px 16px 96px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
 /* Barra superior: marca a la izquierda, cuenta a la derecha. El menú (.nav) va dentro, pero en el
    teléfono queda fijo abajo; en el PC son pestañas en el centro de la barra (ver "Escritorio"). */
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px 6px; }
@@ -506,7 +506,7 @@ a { color: inherit; text-decoration: none; }
 /* Auditar → Alertas */
 /* Lista compacta: una tarjeta por alerta (alumno, título y prioridad); al tocarla se despliega */
 .alertas-lista, .audit-paginada { scroll-margin-top: 140px; }
-.alertas-lista > ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.alertas-lista > ul, .alertas-lista > .lista-estable > ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .alerta-fila { background: var(--card); border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; }
 .alerta-fila-cab { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 18px;
   background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -968,8 +968,9 @@ button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 
 .tabla-paginas { display: inline-flex; align-items: center; gap: 6px; font-size: .88rem; font-variant-numeric: tabular-nums; }
 .tabla-paginas .iconbtn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; background: none; }
 @media (hover: hover) { .tabla-gestion tbody tr:hover td { background: var(--hover); } }
-/* Teléfono: cada fila apilada como tarjeta, con el nombre de la columna antes de cada valor */
-@media (max-width: 599px) {
+/* Bajo 900 px (teléfono y tablet): cada fila apilada como tarjeta, con el nombre de la columna
+   antes de cada valor; en tablet, dos tarjetas por fila */
+@media (max-width: 899px) {
   .tabla-gestion thead { display: none; }
   .tabla-gestion table, .tabla-gestion tbody, .tabla-gestion tr, .tabla-gestion td { display: block; }
   .tabla-gestion tr { position: relative; border: 1px solid var(--borde); border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; }
@@ -981,8 +982,12 @@ button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 
   .tabla-gestion td.tabla-acciones { position: absolute; top: 2px; right: 4px; width: auto; padding: 0; }
   .tabla-gestion tr:has(.tabla-acciones) > td:first-child:not(.tabla-check),
   .tabla-gestion tr:has(.tabla-acciones) > .tabla-check + td { padding-right: 34px; }
-  .tabla-busqueda { flex: 1 1 100%; }
 }
+@media (min-width: 600px) and (max-width: 899px) {
+  .tabla-gestion tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tabla-gestion tr { margin-bottom: 0; }
+}
+@media (max-width: 599px) { .tabla-busqueda { flex: 1 1 100%; } }
 
 /* Auditoría (Fase 1): una barra de herramientas por subsección */
 .audit-herramientas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
@@ -1198,7 +1203,7 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 /* Inicio → "Requiere atención": etiqueta de prioridad con el motivo corto debajo */
 .prioridad-celda { display: inline-grid; justify-items: start; gap: 3px; }
 .prioridad-motivo { font-size: .75rem; color: var(--muted); white-space: nowrap; }
-@media (max-width: 599px) { .prioridad-celda { justify-items: end; } }
+@media (max-width: 899px) { .prioridad-celda { justify-items: end; } }
 
 /* Inicio: "Riesgo por asistencia" (alerta temprana del 85 %) */
 .inicio-riesgo { display: grid; gap: 10px; }
@@ -1243,12 +1248,29 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 .linea-tiempo-acciones { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 2px; font-size: .88rem; }
 
 /* Bitácora del alumno (BitacoraAlumno.jsx, EntradaBitacoraSheet.jsx): la misma línea de tiempo del caso */
-.bitacora-linea { max-width: 860px; }
+/* Usa todo el ancho de la ficha: los 6 filtros y "Nueva entrada" no caben en 860 px */
+.bitacora-linea, .vista-controles.bitacora-controles { max-width: none; }
+/* Filtro: selector bajo 900 px (al lado de "Nueva entrada"), chips desde 900 px */
+.bitacora-controles { scroll-margin-top: 76px; }
+.bitacora-controles .chips { display: none; }
+.bitacora-controles .filtro-select { flex: 1; min-width: 0; max-width: 320px; }
+@media (min-width: 900px) {
+  .bitacora-controles .chips { display: flex; }
+  .bitacora-controles .filtro-select { display: none; }
+}
+.bitacora-linea .alertas-pie { margin-top: 14px; border-top: 1px solid var(--line); }
 .bitacora-icono { flex: none; color: var(--muted); }
 .bitacora-linea .linea-tiempo-cab .menu-acciones { margin-left: auto; margin-block: -6px; }
 .bitacora-editada { font-size: .8rem; font-style: italic; }
 .bitacora-nueva { flex: none; width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; font-size: .88rem; }
 .bitacora-contador { justify-self: end; font-size: .78rem; }
+/* Observaciones del libro de clases (ObservacionesAlumno.jsx) */
+.item.observacion { display: grid; justify-content: stretch; align-items: start; gap: 10px; }
+.cal.bad { background: var(--bad-soft); color: var(--bad); }
+.cal.ok { background: var(--ok-soft); color: var(--ok); }
+.cal.bad span, .cal.ok span { color: inherit; }
+.observacion-texto { line-height: 1.45; white-space: pre-line; }
+.observacion-pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; font-size: .85rem; }
 /* "Incluir bitácora" en el pie de la vista previa de impresión, a la izquierda de los botones */
 .vista-previa-check { order: -1; margin-right: auto; }
 /* Selector de curso del informe mensual (Charts.jsx), en el mismo lugar del pie */

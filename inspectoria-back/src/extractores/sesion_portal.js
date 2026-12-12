@@ -8,10 +8,20 @@ const TIMEOUT_LOGIN = 12000;
 const TIMEOUT_LAUNCH = 10000;
 const TIMEOUT_SIDE = 12000;
 
-// Prefijo del grupo "Asistencia" en el menú
-const MENU_ASISTENCIA = '#nav > ul > li:nth-child(2) > div > ul > li:nth-child(1)';
-// Posición de cada opción dentro del grupo.
-const POSICION = { clase: 1, atrasos: 2, mensual: 5 };
+// Menú lateral del portal. `boton` abre la ventana y `grupo` despliega su sección si el botón
+// está oculto. Acepta CSS o XPath ('//…'): si el portal cambia, pegar aquí los selectores nuevos.
+const LIBRO_DE_CLASES = '#nav > ul > li:nth-child(2)';
+const ASISTENCIA = `${LIBRO_DE_CLASES} > div > ul > li:nth-child(1)`;
+const opcionAsistencia = (n) => ({ grupo: `${ASISTENCIA} > button`, boton: `${ASISTENCIA} > div > ul > li:nth-child(${n}) > button` });
+const MENUS = {
+  clase: opcionAsistencia(1),
+  atrasos: opcionAsistencia(2),
+  mensual: opcionAsistencia(5),
+  observaciones: {
+    grupo: `${LIBRO_DE_CLASES} > button`,
+    boton: `${LIBRO_DE_CLASES} > div > ul > li:nth-child(3) > button`,
+  },
+};
 
 function errorPortal(codigo, mensaje, causa) {
   const error = new Error(mensaje);
@@ -187,17 +197,15 @@ async function probarConexion(credenciales) {
   }
 }
 
-/** Navega a una opción del menú Asistencia, desplegándolo si hace falta. */
+/** Abre una ventana del menú lateral (MENUS), desplegando su grupo si hace falta. */
 async function irAMenu(page, clave) {
   try {
-    const boton = page.locator(`${MENU_ASISTENCIA} > div > ul > li:nth-child(${POSICION[clave]}) > button`);
-    if (!(await boton.isVisible())) {
-      await page.locator(`${MENU_ASISTENCIA} > button`).click();
-    }
-    await boton.click();
+    const { grupo, boton } = MENUS[clave];
+    const opcion = page.locator(boton);
+    if (!(await opcion.isVisible())) await page.locator(grupo).click();
+    await opcion.click();
   } catch (error) {
-    throw errorPortal('ESTRUCTURA_CAMBIADA',
-      'El portal cambió y no se encontró el menú de asistencia.', error);
+    throw errorPortal('ESTRUCTURA_CAMBIADA', 'El portal cambió y no se encontró la opción en el menú lateral.', error);
   }
 }
 

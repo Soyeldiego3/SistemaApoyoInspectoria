@@ -159,6 +159,31 @@ test('asistencia por clase de una semana: días, faltantes y bloques por alumno'
   assert.equal(largo.status, 400);
 });
 
+test('la ficha del alumno trae sus observaciones, de la más reciente a la más antigua', async () => {
+  const { abrirDb } = require('../src/services/asistencia');
+  const { guardarObservaciones } = require('../src/services/observaciones');
+  const db = abrirDb();
+  const base = {
+    rut: '22222222-2', nombres: 'Luis', apellidos: 'Prueba', curso: '7°A', fecha_ingreso: null,
+    ingresada_por: 'Docente', asignatura: 'Historia', tipo: 'Anotación negativa', etapa: 'Ingreso', revisado: 0,
+  };
+  guardarObservaciones(db, [
+    { ...base, fecha: '2026-08-10', texto: 'Antigua' },
+    { ...base, fecha: '2026-08-20', texto: 'Reciente' },
+  ]);
+  db.close();
+
+  const { status, datos } = await api(pc, '/asistencia/alumnos/22222222-2', { token: tokenPc });
+  assert.equal(status, 200, JSON.stringify(datos));
+  assert.deepEqual(datos.observaciones.map((o) => o.texto), ['Reciente', 'Antigua']);
+
+  // La lista de Alumnos cuenta las del período (chip "Con observaciones")
+  const lista = await api(pc, '/asistencia/alumnos?desde=2026-08-15&hasta=2026-08-31', { token: tokenPc });
+  const luis = lista.datos.alumnos.find((a) => a.rut === '22222222-2');
+  assert.equal(luis.observaciones, 1);
+  assert.equal(luis.observacionesNegativas, 1);
+});
+
 test('contraseña incorrecta → 401', async () => {
   const r = await api(pc, '/auth/login', { method: 'POST', body: { ...ADMIN, password: 'mala' } });
   assert.equal(r.status, 401);

@@ -18,6 +18,7 @@ import {
 } from '../casos.js';
 import { diaSemana, fechaCorta } from '../fechas.js';
 import { filasQueCaben } from '../filasAuto.js';
+import { useEscritorio } from '../pantalla.js';
 import { memoriaAuditar } from '../filtrosAuditar.js';
 import { rangoPeriodo } from '../periodos.js';
 import { formatearRut, plural, textoRecuperar } from '../texto.js';
@@ -157,6 +158,9 @@ function ProximasCitaciones({ citas }) {
   );
 }
 
+// "Requiere atención" bajo 900 px: filas (tarjetas) por página con "Auto"
+const FILAS_AUTO_TELEFONO = 5;
+
 // Escritorio: cuántas filas de "Requiere atención" caben hasta el alto de la columna derecha (mínimo
 // 10). null en el teléfono (una columna) o mientras no hay filas que medir (la tabla usa 10).
 // Solo se observa la columna derecha: la tarjeta cambia de alto con las filas y entraría en un ciclo.
@@ -173,10 +177,11 @@ function useFilasQueCaben(refLateral, refTarjeta, hayFilas) {
       if (!escritorio.matches) { setFilas(null); return; }
       const cuerpo = tarjeta.querySelector('tbody');
       const pie = tarjeta.querySelector('.tabla-pie');
-      const previo = pie?.previousElementSibling;
-      if (!cuerpo?.rows.length || !previo) return; // sin filas visibles (búsqueda vacía): se mantiene
+      const tabla = cuerpo?.closest('table');
+      if (!cuerpo?.rows.length || !pie || !tabla) return; // sin filas visibles (búsqueda vacía): se mantiene
+      // Desde el fin de la tabla hasta el pie: incluye el alto que ListaEstable deja libre
       const separacion = parseFloat(getComputedStyle(pie.parentElement).rowGap) || 0;
-      const hueco = Math.max(0, pie.getBoundingClientRect().top - previo.getBoundingClientRect().bottom - separacion);
+      const hueco = Math.max(0, pie.getBoundingClientRect().top - tabla.getBoundingClientRect().bottom - separacion);
       const altoCuerpo = cuerpo.getBoundingClientRect().height;
       setFilas(filasQueCaben({
         altoDisponible: lateral.getBoundingClientRect().height,
@@ -267,7 +272,9 @@ export default function Dashboard() {
   const filas = (prioridad?.alumnos || []).filter((a) => a.nivel !== 'baja' || sinJustificar(a) > 0);
   const refLateral = useRef(null);
   const refAtencion = useRef(null);
-  const filasAuto = useFilasQueCaben(refLateral, refAtencion, filas.length > 0);
+  const filasQueCabenEscritorio = useFilasQueCaben(refLateral, refAtencion, filas.length > 0);
+  // Bajo 900 px (una columna, filas como tarjetas) "Auto" muestra 5
+  const filasAuto = useEscritorio() ? filasQueCabenEscritorio : FILAS_AUTO_TELEFONO;
   const pendientes = datos?.pendientesMes;
   const kpis = datos?.kpis;
   const graficos = datos?.graficos;

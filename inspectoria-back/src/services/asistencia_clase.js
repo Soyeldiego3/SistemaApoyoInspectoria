@@ -1,9 +1,7 @@
-const { normalizarRut, normalizarCurso, separarNombre, transaccion, preparadorMatricula } = require('./asistencia');
+const {
+  normalizarRut, normalizarCurso, separarNombre, transaccion, preparadorMatricula, normalizarTexto: norm, columnasPorNombre,
+} = require('./asistencia');
 const { diaNoCuenta } = require('./feriados');
-
-// "Presente" / "ALUMNO" -> "presente" / "alumno" (sin tildes ni mayúsculas)
-const norm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '')
-  .toLowerCase().replace(/\s+/g, ' ').trim();
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -44,11 +42,7 @@ function parsearResumen(resumen) {
  */
 function parsearAsistenciaClase({ curso, fecha, bloque, headers, filas, resumen = null }) {
   if (!FECHA_ISO.test(fecha || '')) throw new Error(`Fecha inválida: "${fecha}"`);
-  const idx = {};
-  headers.forEach((h, i) => { idx[norm(h)] = i; });
-  const requeridas = ['alumno', 'rut', 'estado'];
-  const faltan = requeridas.filter((k) => !(k in idx));
-  if (faltan.length) throw new Error('Columnas no encontradas en Asistencia por clase: ' + faltan.join(', '));
+  const idx = columnasPorNombre(headers, ['alumno', 'rut', 'estado'], 'Asistencia por clase');
 
   // Una fila de una sola celda es el mensaje "sin alumnos" de la tabla, no un alumno
   const datos = filas.filter((f) => f.length > 1);

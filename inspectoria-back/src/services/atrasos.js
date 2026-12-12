@@ -1,9 +1,7 @@
-const { normalizarRut, normalizarCurso, separarNombre, transaccion, preparadorMatricula } = require('./asistencia');
+const {
+  normalizarRut, normalizarCurso, separarNombre, transaccion, preparadorMatricula, normalizarTexto: norm, columnasPorNombre,
+} = require('./asistencia');
 const { diaNoCuenta } = require('./feriados');
-
-// "HORA DE LLEGADA" / "Sí" -> "hora de llegada" / "si" (sin tildes ni mayúsculas)
-const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  .toLowerCase().replace(/\s+/g, ' ').trim();
 
 /**
  * Convierte la tabla HTML ya extraída por Playwright en objetos.
@@ -11,11 +9,7 @@ const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
  * Las columnas se buscan por NOMBRE, no por posición.
  */
 function parsearAtrasos({ headers, filas, totalDeclarado = null }) {
-  const idx = {};
-  headers.forEach((h, i) => { idx[norm(h)] = i; });
-  const requeridas = ['fecha', 'alumno', 'rut', 'curso', 'hora de llegada', 'justificado'];
-  const faltan = requeridas.filter(k => !(k in idx));
-  if (faltan.length) throw new Error('Columnas no encontradas en Atrasos: ' + faltan.join(', '));
+  const idx = columnasPorNombre(headers, ['fecha', 'alumno', 'rut', 'curso', 'hora de llegada', 'justificado'], 'Atrasos');
 
   // Control de integridad: lo extraído debe coincidir con "N registros" que muestra la página
   if (totalDeclarado !== null && filas.length !== totalDeclarado)

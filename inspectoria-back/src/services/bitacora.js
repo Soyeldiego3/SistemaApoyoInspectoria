@@ -31,6 +31,7 @@ const ALERTAS = {
   caida: 'Está faltando más que antes',
   falta_bloque: 'Falta a clases estando en el colegio',
   asistencia_riesgo: 'Asistencia bajo o cerca del 85 %',
+  anotaciones: 'Muchas anotaciones negativas',
 };
 const ESTADOS_ALERTA = { revisada: 'Revisada', citado: 'Apoderado citado', descartada: 'Descartada' };
 

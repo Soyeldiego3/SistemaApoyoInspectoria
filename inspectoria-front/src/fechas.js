@@ -59,3 +59,14 @@ export function haceCuanto(fechaIso) {
   if (horas < 24) return `hace ${plural(horas, 'hora')}`;
   return `hace ${plural(Math.floor(horas / 24), 'día')}`;
 }
+
+// Lista ordenada por fecha → [{ clave: 'YYYY-MM', filas }], en el mismo orden
+export function agruparPorMes(lista) {
+  const meses = [];
+  for (const fila of lista) {
+    const clave = fila.fecha.slice(0, 7);
+    if (meses.at(-1)?.clave !== clave) meses.push({ clave, filas: [] });
+    meses.at(-1).filas.push(fila);
+  }
+  return meses;
+}

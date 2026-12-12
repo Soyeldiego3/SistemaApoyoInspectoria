@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  ArrowDownUp, CalendarX, Clock, RefreshCw, Search, X,
+  ArrowDownUp, CalendarX, Clock, MessageSquareText, RefreshCw, Search, X,
 } from 'lucide-react';
 import BotonOrden from '../components/ui/BotonOrden.jsx';
 import Chips from '../components/ui/Chips.jsx';
@@ -9,6 +9,8 @@ import Desplegable from '../components/ui/Desplegable.jsx';
 import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
 import ExportarImportarSheet from '../components/alumnos/ExportarImportarSheet.jsx';
 import Paginacion from '../components/ui/Paginacion.jsx';
+import ListaEstable from '../components/ui/ListaEstable.jsx';
+import { volverAlInicioSiHaceFalta } from '../pantalla.js';
 import RangoSlider from '../components/ui/RangoSlider.jsx';
 import { EmptyState } from '../components/ui/Skeleton.jsx';
 import { getAlumnos } from '../api.js';
@@ -22,26 +24,29 @@ import { sincronizarPortal } from '../portal.js';
 import { coincide, formatearRut, plural } from '../texto.js';
 
 // Forma esperada de cada alumno (la API la entregará):
-// { rut, nombres, apellidos, curso, atrasos, pendientes, atrasosTotal, pendientesTotal }
+// { rut, nombres, apellidos, curso, atrasos, pendientes, atrasosTotal, pendientesTotal,
+//   observaciones, observacionesNegativas }
 //   atrasos    = atrasos sin justificar del período elegido
 //   pendientes = inasistencias sin justificar del período elegido
 //   atrasosTotal / pendientesTotal = lo mismo, pero de todo el año descargado (los usa la búsqueda rápida)
+//   observaciones / observacionesNegativas = libro de clases del período (chip "Observaciones")
 // "Al día" = nada sin justificar en el período elegido (estaAlDia, ordenAlumnos.js); con
 // "Año escolar", nada pendiente en todo el año.
 // Período: por defecto "Este mes" (igual que "Reincidencias" en Inicio); así los números no
-// suman todo el año. "Con pendientes" (id 'todos', por compatibilidad con URLs y lo guardado)
+// suman todo el año. "Todos" (id 'todos', por compatibilidad con URLs y lo guardado)
 // muestra a quienes tienen algo pendiente en el período.
 // En la URL: ?periodo=mes o ?periodo=personalizado&desde=&hasta=
 // Filtro = estado (chips, con cuántos alumnos hay en cada uno). La barra sobre la lista tiene un
 // rango de cantidad (slider) según el chip: pendientes (inasistencias + atrasos), inasistencias o
 // atrasos (cantidadPara); en "Al día" se ve deshabilitado. En la URL: ?filtro=atrasos&min=3&max=20
 const CHIPS = [
-  { id: 'todos', label: 'Con pendientes' },
-  { id: 'inasist', label: 'Inasistencias pendientes' },
-  { id: 'atrasos', label: 'Atrasos pendientes' },
+  { id: 'todos', label: 'Todos' },
+  { id: 'inasist', label: 'Inasistencias' },
+  { id: 'atrasos', label: 'Atrasos' },
+  { id: 'obs', label: 'Observaciones' },
   { id: 'ok', label: 'Al día' },
 ];
-const UNIDAD_RANGO = { todos: ['pendiente', 'pendientes'], inasist: ['inasistencia', 'inasistencias'], atrasos: ['atraso', 'atrasos'] };
+const UNIDAD_RANGO = { todos: ['pendiente', 'pendientes'], inasist: ['inasistencia', 'inasistencias'], atrasos: ['atraso', 'atrasos'], obs: ['observación', 'observaciones'] };
 const RANGO_INICIAL = { desde: 1, hasta: null }; // hasta null = hasta el máximo registrado
 
 // Filtros antiguos: 'reinc' (reincidentes) y el sufijo '3' de "Solo 3 o más" (ej. 'atrasos3')
@@ -53,7 +58,7 @@ function leerFiltro(f) {
 }
 const entero = (v) => (/^\d+$/.test(v || '') ? Number(v) : null);
 // Con un filtro de inasistencias o atrasos, la ficha se abre directo en esa pestaña
-const VISTA_POR_FILTRO = { inasist: 'inasistencias', atrasos: 'atrasos' };
+const VISTA_POR_FILTRO = { inasist: 'inasistencias', atrasos: 'atrasos', obs: 'observaciones' };
 
 const CURSO_STORAGE_KEY = 'inspectoria.alumnos.curso';
 const FILTRO_STORAGE_KEY = 'inspectoria.alumnos.filtro';
@@ -97,6 +102,7 @@ const SIN_RESULTADOS = {
   ok: ['Nadie está al día', 'Todos los alumnos tienen al menos una inasistencia o un atraso sin justificar en este período.'],
   inasist: ['Nadie tiene inasistencias pendientes', 'No hay inasistencias sin justificar en este período.'],
   atrasos: ['Nadie tiene atrasos pendientes', 'No hay atrasos sin justificar en este período.'],
+  obs: ['Nadie tiene observaciones', 'No hay observaciones del libro de clases en este período.'],
 };
 function SinResultados({ base, buscando, onLimpiar }) {
   const [titulo, detalle] = (!buscando && SIN_RESULTADOS[base])
@@ -304,11 +310,9 @@ export default function Students() {
     try { sessionStorage.setItem(PAGINA_STORAGE_KEY, JSON.stringify(guardada)); } catch { /* sin almacenamiento */ }
     setPaginaGuardada(guardada);
     setReordenes((n) => n + 1);
-    // Si la barra sobre la lista quedó arriba de la pantalla, vuelve a ella (scroll-margin-top
-    // deja el espacio de la barra superior fija)
-    if (barraRef.current && barraRef.current.getBoundingClientRect().top < 60) {
-      barraRef.current.scrollIntoView({ block: 'start' });
-    }
+    // Bajo 900 px, si la barra sobre la lista quedó arriba de la pantalla, vuelve a ella
+    // (scroll-margin-top deja el espacio de la barra superior fija)
+    volverAlInicioSiHaceFalta(barraRef.current, 60);
   };
 
   // Con un filtro activo, cada tarjeta muestra solo el dato de ese filtro
@@ -367,7 +371,7 @@ export default function Students() {
           <span className="muted">
             {plural(lista.length, 'alumno')}
             {fechas.desde && fechas.hasta
-              && ` · ${base === 'ok' ? 'sin nada pendiente' : 'pendientes'} del ${fechaCorta(fechas.desde)} al ${fechaCorta(fechas.hasta)}`}
+              && ` · ${{ ok: 'sin nada pendiente', obs: 'observaciones' }[base] || 'pendientes'} del ${fechaCorta(fechas.desde)} al ${fechaCorta(fechas.hasta)}`}
           </span>
           {hayFiltros && <button className="linkbtn" type="button" onClick={limpiarTodo}><X size={14} /> Limpiar filtros</button>}
         </div>
@@ -409,6 +413,7 @@ export default function Students() {
               ? <EmptyState texto={error} filas={3} />
               : <SinResultados base={base} buscando={Boolean(q || curso || rangoCambiado)} onLimpiar={limpiarTodo} />
         : <>
+          <ListaEstable clave={`${clavePagina}|${lista.length}`} activa={totalPaginas > 1}>
           <div key={reordenes}
             className={`list cols alumnos-lista${reordenes ? ' reordenada' : ''}`}>{visibles.map((a) => (
             <Link key={a.rut}
@@ -430,9 +435,16 @@ export default function Students() {
                     <Clock size={13} aria-hidden />{plural(a.atrasos, 'atraso')}
                   </span>
                 )}
-                {estaAlDia(a) && <span className="tag ok">Al día</span>}
+                {base === 'obs' && a.observaciones > 0 && (
+                  <span className={`tag ${a.observacionesNegativas >= 3 ? 'bad' : 'warn'}`}
+                    title={`${plural(a.observacionesNegativas || 0, 'anotación negativa', 'anotaciones negativas')} en el período`}>
+                    <MessageSquareText size={13} aria-hidden />{plural(a.observaciones, 'observación', 'observaciones')}
+                  </span>
+                )}
+                {base !== 'obs' && estaAlDia(a) && <span className="tag ok">Al día</span>}
               </div>
             </Link>))}</div>
+          </ListaEstable>
           {totalPaginas > 1 && (
             <div className="alertas-pie">
               <span className="muted">{primero}–{primero + visibles.length - 1} de {lista.length}</span>

@@ -9,6 +9,7 @@ const { generarFichaPdf, nombreFichaPdf } = require('../services/ficha_pdf');
 const { riesgoAsistencia } = require('../services/riesgo_asistencia');
 const { lineaDeTiempo } = require('../services/bitacora');
 const { diasDeClase } = require('../services/feriados');
+const { TIPO_NEGATIVA } = require('../services/observaciones');
 
 const router = express.Router();
 let dbWritable;
@@ -24,7 +25,8 @@ const APLICA_A = ['inasistencia', 'atraso'];
 // Pendientes por alumno. Con ?desde=YYYY-MM-DD&hasta=YYYY-MM-DD (opcionales) `atrasos` y
 // `pendientes` cuentan solo ese rango; sin ellos, todo lo descargado.
 // `atrasosTotal` y `pendientesTotal` siempre cuentan todo lo descargado del año (los muestra la
-// búsqueda rápida, Ctrl K). "Al día" en Alumnos usa los del período.
+// búsqueda rápida, Ctrl K). "Al día" en Alumnos usa los del período. `observaciones` y
+// `observacionesNegativas`: libro de clases del período (chip "Con observaciones").
 const sqlAtrasosSinJustificar = (conRango) => `(SELECT COUNT(*) FROM atraso t
   WHERE t.id_matricula = m.id_matricula
     AND t.justificado_portal = 0
@@ -36,6 +38,11 @@ const sqlInasistenciasSinJustificar = (conRango) => `(SELECT COUNT(*) FROM asist
     ${conRango ? 'AND (@desde IS NULL OR s.fecha >= @desde) AND (@hasta IS NULL OR s.fecha <= @hasta)' : ''}
     AND NOT ${sqlJustificado('a.rut', 's.fecha', 'inasistencia')})`;
 
+const sqlObservaciones = (soloNegativas) => `(SELECT COUNT(*) FROM observacion o
+  WHERE o.id_matricula = m.id_matricula
+    AND (@desde IS NULL OR o.fecha >= @desde) AND (@hasta IS NULL OR o.fecha <= @hasta)
+    ${soloNegativas ? 'AND o.tipo = @negativa' : ''})`;
+
 router.get('/alumnos', (req, res) => {
   const fecha = (valor) => (typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(valor) ? valor : null);
   const rango = { desde: fecha(req.query.desde), hasta: fecha(req.query.hasta) };
@@ -45,13 +52,15 @@ router.get('/alumnos', (req, res) => {
         ${sqlAtrasosSinJustificar(true)} AS atrasos,
         ${sqlInasistenciasSinJustificar(true)} AS pendientes,
         ${sqlAtrasosSinJustificar(false)} AS atrasosTotal,
-        ${sqlInasistenciasSinJustificar(false)} AS pendientesTotal
+        ${sqlInasistenciasSinJustificar(false)} AS pendientesTotal,
+        ${sqlObservaciones(false)} AS observaciones,
+        ${sqlObservaciones(true)} AS observacionesNegativas
       FROM alumno a
       JOIN matricula m ON m.rut_alumno = a.rut
       JOIN curso c ON c.id_curso = m.id_curso
       WHERE m.anio = (SELECT MAX(anio) FROM matricula)
       ORDER BY c.nombre, a.apellidos, a.nombres
-    `).all(rango);
+    `).all({ ...rango, negativa: TIPO_NEGATIVA });
 
     res.json({ alumnos });
   } catch (error) {
@@ -128,8 +137,19 @@ function datosFicha(rutUrl) {
     }),
   };
 
+  const observaciones = db.prepare(`
+    SELECT o.id_observacion AS id, o.fecha, o.fecha_ingreso, o.ingresada_por, o.asignatura,
+      o.tipo, o.texto, o.etapa, o.revisado
+    FROM observacion o
+    JOIN matricula m ON m.id_matricula = o.id_matricula
+    WHERE m.rut_alumno = @rut
+    ORDER BY o.fecha DESC, o.fecha_ingreso DESC
+  `).all(parametros);
+
   delete alumno.id_matricula;
-  return { alumno, resumen, inasistencias, atrasos, fechasRegistradas };
+  return {
+    alumno, resumen, inasistencias, atrasos, fechasRegistradas, observaciones,
+  };
 }
 
 router.get('/alumnos/:rut', (req, res) => {

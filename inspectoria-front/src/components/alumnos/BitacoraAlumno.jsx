@@ -1,13 +1,18 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BellRing, ChevronRight, FileCheck, FolderOpen, NotebookPen, Paperclip, Pencil, Plus, Trash2,
 } from 'lucide-react';
 import Chips from '../ui/Chips.jsx';
+import Desplegable from '../ui/Desplegable.jsx';
+import ListaEstable from '../ui/ListaEstable.jsx';
 import MenuAcciones from '../ui/MenuAcciones.jsx';
+import Paginacion from '../ui/Paginacion.jsx';
 import { EmptyState } from '../ui/Skeleton.jsx';
 import { fechaDeIso } from '../../casos.js';
 import { fechaCorta } from '../../fechas.js';
+import { paginar } from '../../filtrosAuditar.js';
+import { useEscritorio, volverAlInicioSiHaceFalta } from '../../pantalla.js';
 
 // Filtros de la línea de tiempo (el id es el origen del hito; 'todo' los muestra todos)
 const FILTROS = [
@@ -36,11 +41,25 @@ const claseDe = (h) => {
 export default function BitacoraAlumno({
   linea, error = '', onNueva, onEditar, onBorrar, retorno,
 }) {
-  const [filtro, setFiltro] = useState('todo');
+  const [filtro, setFiltroElegido] = useState('todo');
+  const [paginaPedida, setPaginaPedida] = useState(1);
+  const controles = useRef(null);
+  // 10 hitos por página en escritorio y 5 en el teléfono (menos scroll para llegar al pie)
+  const porPagina = useEscritorio() ? 10 : 5;
 
   const cantidad = (id) => (id === 'todo' ? linea?.length : linea?.filter((h) => h.origen === id).length) ?? 0;
   const opciones = FILTROS.map((f) => ({ ...f, label: `${f.label} (${cantidad(f.id)})` }));
-  const visibles = (linea || []).filter((h) => filtro === 'todo' || h.origen === filtro);
+  const filtrados = (linea || []).filter((h) => filtro === 'todo' || h.origen === filtro);
+  const { items: visibles, pagina, total: totalPaginas } = paginar(filtrados, paginaPedida, porPagina);
+  const primero = (pagina - 1) * porPagina + 1;
+
+  const setFiltro = (id) => { setFiltroElegido(id); setPaginaPedida(1); };
+  const cambiarPagina = (nueva) => {
+    setPaginaPedida(nueva);
+    // Bajo 900 px, si la barra de filtros quedó arriba de la pantalla, vuelve a ella
+    // (scroll-margin-top deja el espacio de la barra superior fija)
+    volverAlInicioSiHaceFalta(controles.current, 60);
+  };
 
   let contenido;
   if (error) contenido = <p className="msg error" role="alert">{error}</p>;
@@ -55,6 +74,7 @@ export default function BitacoraAlumno({
   } else {
     contenido = (
       <section className="card bitacora-linea">
+        <ListaEstable clave={`${filtro}|${porPagina}|${filtrados.length}`} activa={totalPaginas > 1}>
         <ol className="linea-tiempo">
           {visibles.map((h) => {
             const Icono = ICONOS[h.origen] || NotebookPen;
@@ -92,14 +112,27 @@ export default function BitacoraAlumno({
             );
           })}
         </ol>
+        </ListaEstable>
+        {totalPaginas > 1 && (
+          <div className="alertas-pie">
+            <span className="muted">{primero}–{primero + visibles.length - 1} de {filtrados.length}</span>
+            <Paginacion pagina={pagina} total={totalPaginas} onCambiar={cambiarPagina} etiqueta="Páginas de la bitácora" />
+          </div>
+        )}
       </section>
     );
   }
 
   return (
     <>
-      <div className="vista-controles">
-        {linea?.length ? <Chips opciones={opciones} valor={filtro} onChange={setFiltro} /> : <span />}
+      <div className="vista-controles bitacora-controles" ref={controles}>
+        {linea?.length ? (
+          <>
+            <Chips opciones={opciones} valor={filtro} onChange={setFiltro} />
+            <Desplegable className="filtro-select" valor={filtro} onChange={setFiltro} etiqueta="Filtrar la bitácora"
+              opciones={opciones.map((o) => ({ valor: o.id, label: o.label }))} />
+          </>
+        ) : <span />}
         <button type="button" className="btn bitacora-nueva" onClick={onNueva}>
           <Plus size={16} aria-hidden="true" /> Nueva entrada
         </button>

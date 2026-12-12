@@ -14,6 +14,19 @@ function separarNombre(n) {                                              // "Ara
   return { apellidos: apellidos.trim(), nombres: resto.join(',').trim() };
 }
 
+// "Sí" / "Presente" -> "si" / "presente" (sin tildes ni mayúsculas)
+const normalizarTexto = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** Índice de cada columna requerida de una tabla del portal, buscada por el nombre del encabezado. */
+function columnasPorNombre(headers, requeridas, origen) {
+  const idx = {};
+  headers.forEach((h, i) => { idx[normalizarTexto(h).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()] = i; });
+  const faltan = requeridas.filter((k) => !(k in idx));
+  if (faltan.length) throw new Error(`Columnas no encontradas en ${origen}: ${faltan.join(', ')}`);
+  return idx;
+}
+
 const ESTADOS = { '●': 'P', '✕': 'A', '✗': 'A', '×': 'A', 'X': 'A', 'x': 'A', 'F': 'F' };
 
 /** Convierte el Buffer del xlsx en un objeto estructurado. */
@@ -186,6 +199,21 @@ function abrirDb(ruta = DB_PATH) {
       UNIQUE (id_matricula, fecha, hora_inicio)
     );
     CREATE INDEX IF NOT EXISTS idx_asistencia_clase_fecha ON asistencia_clase(fecha);
+
+    -- Observaciones del libro de clases del portal (Libro de clases → Observaciones)
+    CREATE TABLE IF NOT EXISTS observacion (
+      id_observacion INTEGER PRIMARY KEY,
+      id_matricula   INTEGER NOT NULL REFERENCES matricula(id_matricula),
+      fecha          TEXT    NOT NULL,            -- YYYY-MM-DD
+      fecha_ingreso  TEXT,                        -- YYYY-MM-DD HH:MM:SS
+      ingresada_por  TEXT,
+      asignatura     TEXT,
+      tipo           TEXT    NOT NULL,
+      texto          TEXT    NOT NULL,
+      etapa          TEXT,
+      revisado       INTEGER NOT NULL DEFAULT 0 CHECK (revisado IN (0,1))
+    );
+    CREATE INDEX IF NOT EXISTS idx_observacion_matricula ON observacion(id_matricula);
 
     CREATE TABLE IF NOT EXISTS sync_ejecucion (
       id_ejecucion INTEGER PRIMARY KEY,
@@ -367,4 +395,5 @@ function guardar(db, data, { transaccionar = true } = {}) {
 
 module.exports = {
   parsearAsistencia, abrirDb, guardar, transaccion, preparadorMatricula, normalizarRut, normalizarCurso, separarNombre,
+  normalizarTexto, columnasPorNombre,
 };

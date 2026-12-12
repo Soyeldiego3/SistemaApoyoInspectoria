@@ -27,15 +27,27 @@
 
 - Limpiar Pruebas (tests) dejar solo lo mas necesario y essencial.
 
-- Implementar seccion de "observaciones" para cada alumno en su ficha. (fecha de observacion, ingresada por, asignatura, tipo de observacion)
-
-- Observaciones influye en Auditoria. muchas observaciones pueden llegar a citacion del apoderado. 
+- Saltos de tamaño al cambiar de pagina en Alumnos (al dia, todos, inasistencias, atrasos). al tener una cantidad mayor se paginan los datos y al pasar pagina de datos da un salto al cambiar de tamaño y pagina. posible arreglo: dejar tamaño fijo con cantidad limitada de alumnos por pagina.
 
 ## En progreso
 
 
 
+
+
 ## Completado
+
+- Implementar extractor de datos para las observaciones desde el portal insitucional y guardarlo en la base de datos local. extractor paginado, parser, tabla `observacion` y sincronización. Selectores tomados del código del portal de prueba.
+
+- Tablas de Inicio, Casos y Usuarios en pantallas chicas y medianas: bajo 900 px cada fila es una tarjeta (dos por fila en tablet, una en el teléfono) en vez de una tabla con las columnas apretadas; en Inicio, "Auto" muestra 5 bajo 900 px.
+
+- Listas paginadas sin saltos (Alumnos, Auditoría → Alertas y A quién citar, Casos, Usuarios, Inicio y Bitácora): la lista no se achica al pasar de página, así el pie ‹ › queda en su lugar y se pueden avanzar varias páginas seguidas. En escritorio ya no sube la página al cambiar de página; bajo 900 px sí, si el inicio de la lista quedó arriba.
+
+- Bitácora del alumno en pantallas chicas y medianas: bajo 900 px el filtro es un selector al lado de "Nueva entrada" (chips desde 900 px), paginación de 5 hitos (10 en escritorio) con pie "1–5 de N" y, al cambiar de página, sube a los filtros solo si quedaron fuera de la pantalla. Se arregló además que la ficha se saliera por la derecha en pantallas angostas (`.content` con `minmax(0, 1fr)`).
+
+- Observaciones en Alumnos y Auditoría: chip "Observaciones (N)" en Alumnos (los chips quedaron con textos cortos: Todos / Inasistencias / Atrasos / Observaciones / Al día) (cuenta las del período, con slider y orden; la tarjeta marca en rojo 3 o más anotaciones negativas y abre la ficha en Observaciones) y alerta "Muchas anotaciones negativas" (3 o más en el período = media, 5 o más = alta; una nueva reabre la alerta atendida; el caso se abre con motivo "Otro").
+
+- Ficha del alumno → pestaña "Observaciones" (antes de Bitácora): observaciones del libro de clases traídas del portal, por mes, con filtro por tipo, asignatura, quién la ingresó y etapa. Se borran al cerrar como el resto de lo sincronizado y no van en los respaldos.
 
 - Ajustes → Año escolar: último día de clases y vacaciones/recesos editables (solo admin, por año; por defecto el calendario MINEDUC RM: 2026 invierno 22-06 → 03-07 y fin 18-12; 2027 invierno 05-07 → 16-07). Se usan en los días de clases que quedan (riesgo por asistencia) y en Por clase. Revisar cada año CALENDARIOS_CONOCIDOS en services/calendario_escolar.js.
 

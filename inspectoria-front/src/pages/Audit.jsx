@@ -12,6 +12,8 @@ import Desplegable from '../components/ui/Desplegable.jsx';
 import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
 import MenuAcciones from '../components/ui/MenuAcciones.jsx';
 import Paginacion from '../components/ui/Paginacion.jsx';
+import ListaEstable from '../components/ui/ListaEstable.jsx';
+import { volverAlInicioSiHaceFalta } from '../pantalla.js';
 import PorClase from '../components/auditoria/PorClase.jsx';
 import Subsecciones from '../components/ui/Subsecciones.jsx';
 import { EmptyState } from '../components/ui/Skeleton.jsx';
@@ -245,9 +247,7 @@ function Prioridad({
     const nueva = { clave: clavePagina, pagina };
     memoriaAuditar.paginaPrioridad = nueva;
     setGuardada(nueva);
-    if (lista.current && lista.current.getBoundingClientRect().top < 0) {
-      lista.current.scrollIntoView({ block: 'start' });
-    }
+    volverAlInicioSiHaceFalta(lista.current);
   };
   if (!datos?.alumnos?.length) return <EmptyState texto="No hay datos para este período." filas={3} />;
   // Con un tipo elegido, la ficha se abre en esa pestaña (los ids coinciden con sus vistas)
@@ -319,6 +319,7 @@ function Prioridad({
         </p>
       )}
       <div className="audit-paginada" ref={lista}>
+        <ListaEstable clave={`${clavePagina}|${visibles.length}`} activa={total > 1}>
         <div className="list audit-entrada" key={`${pagina}|${orden}|${nivel}`}>
         {items.map((alumno) => {
           const info = NIVELES[alumno.nivel] || NIVELES.baja;
@@ -351,6 +352,7 @@ function Prioridad({
           );
         })}
       </div>
+        </ListaEstable>
       {total > 1 && (
         <div className="alertas-pie">
           <span className="muted">{desde}–{desde + items.length - 1} de {visibles.length}</span>
@@ -418,6 +420,7 @@ const TIPOS_ALERTA = [
   { id: 'licencias', label: 'Muchas licencias médicas', corto: 'Licencias' },
   { id: 'caida', label: 'Está faltando más que antes', corto: 'Faltando más' },
   { id: 'falta_bloque', label: 'Falta a clases estando en el colegio', corto: 'Falta a clases' },
+  { id: 'anotaciones', label: 'Muchas anotaciones negativas', corto: 'Anotaciones' },
 ];
 const CORTO_ALERTA = Object.fromEntries(TIPOS_ALERTA.map((t) => [t.id, t.corto]));
 
@@ -445,9 +448,10 @@ function FilaAlerta({ alerta, mostrarTipo, rutaRetorno, onCambio, onVerPorClase,
   // Chips: solo las fechas del período elegido (la de asistencia trae las faltas de todo el año)
   const { enPeriodo: fechas, antes } = fechasDelPeriodo(alerta.evidencia, rango);
   const idCuerpo = `alerta-${alerta.clave}`;
-  // Ficha en Inasistencias con todas las faltas: la evidencia puede incluir justificadas (licencias)
+  // Ficha en Inasistencias con todas las faltas (la evidencia puede incluir justificadas, como las
+  // licencias); la de anotaciones abre las observaciones
   const ficha = {
-    to: `/alumnos/${encodeURIComponent(alerta.rut)}?vista=inasistencias&ver=todas`,
+    to: `/alumnos/${encodeURIComponent(alerta.rut)}?${alerta.tipo === 'anotaciones' ? 'vista=observaciones' : 'vista=inasistencias&ver=todas'}`,
     state: { returnTo: rutaRetorno, returnLabel: 'Auditoría', cola },
   };
 
@@ -588,10 +592,8 @@ function Alertas({
     const nuevas = { clave: clavePaginas, paginas: { ...paginas, [tipoAlerta]: pagina } };
     memoriaAuditar.paginasAlertas = nuevas;
     setPaginasGuardadas(nuevas);
-    // Solo si el inicio de la lista quedó fuera de la vista (no salta si ya se ve)
-    if (lista.current && lista.current.getBoundingClientRect().top < 0) {
-      lista.current.scrollIntoView({ block: 'start' });
-    }
+    // Bajo 900 px y solo si el inicio de la lista quedó fuera de la vista (no salta si ya se ve)
+    volverAlInicioSiHaceFalta(lista.current);
   };
   if (!datos?.alertas) return <EmptyState texto="No hay datos para este período." filas={3} />;
   // Búsqueda; sobre esto se cuentan los chips (por tipo) y el estado
@@ -656,6 +658,7 @@ function Alertas({
         </p>
       ) : (
         <div className="alertas-lista" ref={lista}>
+          <ListaEstable clave={`${clavePaginas}|${tipoAlerta}|${visibles.length}`} activa={total > 1}>
           <ul className="audit-entrada" key={`${tipoAlerta}|${pagina}|${ordenAlertas}`}>
             {items.map((alerta) => (
               <FilaAlerta key={`${alerta.clave}:${alerta.estado}`} alerta={alerta} cola={cola}
@@ -663,6 +666,7 @@ function Alertas({
                 onVerPorClase={onVerPorClase} onAbrirCaso={onAbrirCaso} rango={datos.rango} />
             ))}
           </ul>
+          </ListaEstable>
           {total > 1 && (
             <div className="alertas-pie">
               <span className="muted">{desde}–{desde + items.length - 1} de {visibles.length}</span>
@@ -771,8 +775,9 @@ export default function Audit() {
   const abrirCasoDesdeAlerta = (alerta) => setSolicitudCita({
     alumno: { rut: alerta.rut, nombres: alerta.nombres, apellidos: alerta.apellidos, curso: alerta.curso },
     inicial: {
-      // La alerta de asistencia del año se cita por inasistencias; las demás son patrones
-      motivo: alerta.tipo === 'asistencia_riesgo' ? 'inasistencias' : 'patron',
+      // La alerta de asistencia del año se cita por inasistencias, la de anotaciones como "otro
+      // motivo"; las demás son patrones de inasistencia
+      motivo: { asistencia_riesgo: 'inasistencias', anotaciones: 'otro' }[alerta.tipo] || 'patron',
       descripcion: [alerta.titulo, alerta.detalle].filter(Boolean).join('. ').slice(0, 1000),
       clave_alerta: alerta.clave,
     },

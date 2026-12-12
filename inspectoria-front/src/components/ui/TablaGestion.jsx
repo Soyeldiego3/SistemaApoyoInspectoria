@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Search } from 'lucide-react';
 import Desplegable from './Desplegable.jsx';
+import ListaEstable from './ListaEstable.jsx';
 import MenuAcciones from './MenuAcciones.jsx';
 import Paginacion from './Paginacion.jsx';
 import { coincide } from '../../texto.js';
@@ -125,6 +126,9 @@ export default function TablaGestion({
         </div>
       )}
 
+      {/* No se achica al pasar de página: el pie queda en su lugar */}
+      <ListaEstable clave={`${pestana}|${q}|${orden?.id}|${orden?.asc}|${porPagina}|${ordenadas.length}`}
+        activa={totalPaginas > 1}>
       <table aria-label={etiqueta}>
         <thead>
           <tr>
@@ -178,6 +182,7 @@ export default function TablaGestion({
         </tbody>
       </table>
       {!visibles.length && <p className="muted tabla-vacia">{vacio}</p>}
+      </ListaEstable>
 
       <div className="tabla-pie">
         <div className="muted tabla-por-pagina">

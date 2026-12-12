@@ -15,7 +15,7 @@ export const memoriaAuditar = {
   clasesAbiertas: null,
   // "Alertas": nuevas | gestionadas | todas
   filtroAlertas: 'nuevas',
-  // "Alertas" (chip elegido): todos | asistencia_riesgo | mismo_dia | fin_de_semana | licencias | caida | falta_bloque
+  // "Alertas" (chip elegido): todos | asistencia_riesgo | mismo_dia | fin_de_semana | licencias | caida | falta_bloque | anotaciones
   tipoAlerta: 'todos',
   // "Alertas": orden de la lista (ver ORDENES_ALERTAS); no oculta alertas
   ordenAlertas: 'alta',
