@@ -117,17 +117,93 @@ const SQL_OBSERVACIONES = `CREATE TABLE IF NOT EXISTS observaciones (
 CREATE INDEX IF NOT EXISTS observaciones_fecha ON observaciones(fecha);`;
 const TIPOS_OBS = ['ANOTACIÓN NEGATIVA', 'ANOTACIÓN POSITIVA', 'OBSERVACIÓN GENERAL', 'CITACIÓN APODERADO', 'ENTREVISTA ESTUDIANTE', 'ENTREVISTA APODERADO'];
 const ETAPAS_OBS = ['Ingreso', 'En seguimiento', 'Cerrada'];
-// Quién ingresa la observación: [nombre, rol, asignatura]. Personas inventadas.
+// Asignaturas con su peso (≈ horas semanales) por nivel: b16 = 1° a 6° básico, b78 = 7° y 8° básico, m12 = I y II medio,
+// m34 = III y IV medio; III y IV solo para los intensivos de ese curso. Nombres como los registra el sistema real.
+const ASIGNATURAS = [
+  ['Lenguaje y Comunicación', { b16: 7 }],
+  ['Lengua y Literatura', { b78: 6, m12: 6, m34: 3 }],
+  ['Matemática', { b16: 6, b78: 6, m12: 7, m34: 3 }],
+  ['Historia, Geografía y Ciencias Sociales', { b16: 3, b78: 4, m12: 4, m34: 2 }],
+  ['Ciencias Naturales', { b16: 3, b78: 4 }],
+  ['Biología', { m12: 2 }],
+  ['Física', { m12: 2 }],
+  ['Química', { m12: 2 }],
+  ['Filosofía', { m34: 2 }],
+  ['Ciencias para la Ciudadanía', { m34: 2 }],
+  ['Idioma Extranjero: Inglés', { b16: 2, b78: 3, m12: 4, m34: 2 }],
+  ['Educación Física y Salud', { b16: 4, b78: 2, m12: 2, m34: 2 }],
+  ['Artes Visuales', { b16: 2, b78: 2, m12: 1, m34: 1 }],
+  ['Música', { b16: 2, b78: 2, m12: 1, m34: 1 }],
+  ['Tecnología', { b16: 1, b78: 1, m12: 1 }],
+  ['Religión', { b16: 1, b78: 1, m12: 1, m34: 1 }],
+  ['Orientación', { b16: 1, b78: 1, m12: 1, m34: 1 }],
+  // Electivos de III y IV medio (plan diferenciado).
+  ['Biología Celular y Molecular', { m34: 1 }],
+  ['Biología de los Ecosistemas', { m34: 1 }],
+  ['Ciencias de la Salud', { m34: 1 }],
+  ['Comprensión Histórica del Presente', { m34: 1 }],
+  ['Filosofía Política', { m34: 1 }],
+  ['Límites, Derivadas e Integrales', { m34: 1 }],
+  ['Participación y Argumentación en Democracia', { m34: 1 }],
+  ['Taller de Literatura', { m34: 1 }],
+  ['Teatro', { m34: 1 }],
+  ['Lenguaje Artístico', { m34: 1 }],
+  ['Comprensión Lectora Intensivo III', { III: 1 }],
+  ['Biología Intensivo IV', { IV: 1 }]
+];
+// Profesor de cada asignatura (personas inventadas; un mismo profesor puede tener varias).
+const DOCENTES = {
+  'Lenguaje y Comunicación': 'ANA MARÍA REYES CONTRERAS',
+  'Lengua y Literatura': 'CAROLINA PAZ MUÑOZ TAPIA',
+  'Taller de Literatura': 'CAROLINA PAZ MUÑOZ TAPIA',
+  'Comprensión Lectora Intensivo III': 'NATALIA FERNANDA ESPINOZA ROJAS',
+  'Matemática': 'RODRIGO ANDRÉS SOTO VERGARA',
+  'Límites, Derivadas e Integrales': 'GONZALO ANDRÉS PEÑA MORALES',
+  'Historia, Geografía y Ciencias Sociales': 'MARCELA IVONNE FUENTES ARAYA',
+  'Comprensión Histórica del Presente': 'MARCELA IVONNE FUENTES ARAYA',
+  'Filosofía': 'IGNACIO JAVIER VALENZUELA SEPÚLVEDA',
+  'Filosofía Política': 'IGNACIO JAVIER VALENZUELA SEPÚLVEDA',
+  'Participación y Argumentación en Democracia': 'IGNACIO JAVIER VALENZUELA SEPÚLVEDA',
+  'Ciencias Naturales': 'FELIPE IGNACIO ROJAS CARRASCO',
+  'Biología': 'FELIPE IGNACIO ROJAS CARRASCO',
+  'Biología Celular y Molecular': 'FRANCISCA JAVIERA SILVA MORALES',
+  'Biología de los Ecosistemas': 'FRANCISCA JAVIERA SILVA MORALES',
+  'Biología Intensivo IV': 'FRANCISCA JAVIERA SILVA MORALES',
+  'Ciencias de la Salud': 'FRANCISCA JAVIERA SILVA MORALES',
+  'Física': 'CLAUDIO ALBERTO MENDOZA RÍOS',
+  'Química': 'MACARENA ISABEL CORTÉS DÍAZ',
+  'Ciencias para la Ciudadanía': 'MACARENA ISABEL CORTÉS DÍAZ',
+  'Idioma Extranjero: Inglés': 'DANIELA ALEJANDRA PIZARRO LEIVA',
+  'Educación Física y Salud': 'CRISTIAN EDUARDO NAVARRO TORO',
+  'Artes Visuales': 'PAULA ANDREA SALAZAR VIDAL',
+  'Lenguaje Artístico': 'PAULA ANDREA SALAZAR VIDAL',
+  'Teatro': 'TOMÁS EMILIO HERRERA FIGUEROA',
+  'Música': 'JORGE LUIS CÁCERES BRAVO',
+  'Tecnología': 'VALERIA SOLEDAD ORTIZ CAMPOS',
+  'Religión': 'MARÍA JOSÉ OLIVARES PINO',
+  'Orientación': 'LORENA BEATRIZ MOLINA GUZMÁN'
+};
+const PROFESORES = [...new Set(Object.values(DOCENTES))];
+const ASIG_JEFE = 'Profesor(a) Jefe';
+// Niveles de un curso según su nombre («7°A», «1°M B», «III°M A», «3° Medio A»…). Si no se reconoce, 7° y 8° básico.
+const nivelesCurso = (nombre = '') => {
+  const media = /^\s*(IV|I{1,3}|\d+)\s*°?\s*M/i.exec(nombre);
+  if (media) {
+    const n = { I: 1, II: 2, III: 3, IV: 4 }[media[1].toUpperCase()] || Number(media[1]);
+    return n <= 2 ? ['m12'] : ['m34', n === 3 ? 'III' : 'IV'];
+  }
+  const basica = /^\s*(\d+)/.exec(nombre);
+  return [basica && Number(basica[1]) <= 6 ? 'b16' : 'b78'];
+};
+// [asignatura, peso] para un curso: solo las de su nivel.
+const asignaturasDe = nombreCurso => {
+  const niveles = nivelesCurso(nombreCurso);
+  return ASIGNATURAS.map(([a, pesos]) => [a, niveles.reduce((s, n) => s + (pesos[n] || 0), 0)]).filter(([, p]) => p > 0);
+};
+// Profesor jefe: un docente fijo por curso.
+const jefeDe = cursoId => PROFESORES[Math.floor(azarDe(`jefe|${cursoId}`) * PROFESORES.length)];
+// Quién ingresa la observación, para los roles que no dependen de la asignatura: [nombre, rol, asignatura].
 const PERSONAL = [
-  ['CAROLINA PAZ MUÑOZ TAPIA', 'profe', 'Lenguaje y Literatura'],
-  ['RODRIGO ANDRÉS SOTO VERGARA', 'profe', 'Matemática'],
-  ['MARCELA IVONNE FUENTES ARAYA', 'profe', 'Historia, Geografía y Ciencias Sociales'],
-  ['FELIPE IGNACIO ROJAS CARRASCO', 'profe', 'Ciencias Naturales'],
-  ['DANIELA ALEJANDRA PIZARRO LEIVA', 'profe', 'Inglés'],
-  ['CRISTIAN EDUARDO NAVARRO TORO', 'profe', 'Educación Física y Salud'],
-  ['PAULA ANDREA SALAZAR VIDAL', 'profe', 'Artes Visuales'],
-  ['JORGE LUIS CÁCERES BRAVO', 'profe', 'Música'],
-  ['VALERIA SOLEDAD ORTIZ CAMPOS', 'profe', 'Tecnología'],
   ['MAURICIO ESTEBAN HENRÍQUEZ PARRA', 'insp', 'Inspectoría General'],
   ['PATRICIA ELENA GALLARDO RIVERA', 'insp', 'Inspectoría General'],
   ['SEBASTIÁN ALONSO ARAVENA LAGOS', 'uce', 'UCE'],
@@ -166,7 +242,10 @@ const PLANTILLAS_OBS = [
   ['OBSERVACIÓN GENERAL', 'atrasos', 'insp', '{n} acumula varios atrasos en el mes. Se conversa con {e}, quien indica problemas con el transporte. Se le recuerda que el ingreso es a las 08:00 horas.'],
   ['ANOTACIÓN NEGATIVA', 'atrasos', 'insp', '{E} llega a la sala después del recreo de las {hora} sin pase de inspectoría, por segunda vez en la semana.'],
   ['ENTREVISTA ESTUDIANTE', 'general', 'ori', '{n} se acerca a Orientación manifestando desmotivación y dificultades para concentrarse. Se realiza contención y se acuerda una nueva entrevista; se informará al apoderado.'],
-  ['OBSERVACIÓN GENERAL', 'general', 'ori', 'El profesor jefe informa que {n} se ha mostrado retraíd{o} y con bajo ánimo durante las últimas semanas. Se deriva a Orientación para entrevista.']
+  ['OBSERVACIÓN GENERAL', 'general', 'ori', 'El profesor jefe informa que {n} se ha mostrado retraíd{o} y con bajo ánimo durante las últimas semanas. Se deriva a Orientación para entrevista.'],
+  ['OBSERVACIÓN GENERAL', 'general', 'jefe', 'En hora de jefatura, {n} comenta que se ha sentido sobrepasad{o} con las evaluaciones del período. Se conversa sobre cómo organizar sus tiempos y se informa a Orientación para su acompañamiento.'],
+  ['ENTREVISTA APODERADO', 'inasistencias', 'jefe', 'Entrevista de jefatura con el apoderado de {n} para revisar sus inasistencias del mes. El apoderado se compromete a justificar las ausencias y a avisar con anticipación cuando {e} no pueda asistir.'],
+  ['ENTREVISTA ESTUDIANTE', 'responsabilidad', 'jefe', 'Entrevista de jefatura con {n} por trabajos pendientes en varias asignaturas. Se arma con {e} un calendario de entregas y se informa al apoderado por libreta de comunicaciones.']
 ];
 // Peso de cada categoría según el perfil del alumno (sesgo leve).
 const CATEGORIAS_OBS = perfil => [
@@ -372,12 +451,17 @@ const vacacionesInvierno = anio => {
 
 // Arma una observación de un alumno para la fecha `f` (día en que estuvo presente).
 // cal: para que la fecha de ingreso caiga en día hábil; hasta: tope de la fecha de ingreso; corte: con «listo», lo anterior queda cerrado.
-function crearObservacion({ al, f, hasta, cal, rng, corte }) {
+// nombreCurso: elige las asignaturas de su nivel.
+function crearObservacion({ al, f, hasta, cal, rng, corte, nombreCurso }) {
   const cat = ponderado(CATEGORIAS_OBS(al.rasgos.perfil), rng);
   const opciones = PLANTILLAS_OBS.filter(p => p[1] === cat);
   const [tipo, , rol, texto] = opciones[Math.floor(rng() * opciones.length)];
-  const equipo = PERSONAL.filter(p => p[1] === rol);
-  const [quien, , asignatura] = equipo[Math.floor(rng() * equipo.length)];
+  // Un solo número al azar para quién la ingresa, sea cual sea el rol (no cambia la secuencia de lo que sigue).
+  const uQuien = rng();
+  let quien, asignatura;
+  if (rol === 'profe') { asignatura = ponderado(asignaturasDe(nombreCurso), () => uQuien); quien = DOCENTES[asignatura]; }
+  else if (rol === 'jefe') { asignatura = ASIG_JEFE; quien = jefeDe(al.curso_id); }
+  else { const equipo = PERSONAL.filter(p => p[1] === rol); [quien, , asignatura] = equipo[Math.floor(uQuien * equipo.length)]; }
   const mujer = NOMBRES_F.some(n => al.nombres === n || al.nombres.startsWith(`${n} `));
   const pila = NOMBRES_F.concat(NOMBRES_M).filter(n => al.nombres === n || al.nombres.startsWith(`${n} `)).sort((a, b) => b.length - a.length)[0] || al.nombres.split(' ')[0];
   const hora = hhmm(9 * 60 + 5 * Math.floor(rng() * 85));   // 09:00 a 16:00
@@ -464,6 +548,7 @@ function createGenerador(db) {
                              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
 
     const obsCurso = new Map();   // curso_id → observaciones creadas en esta generación
+    const nombresCurso = new Map(db.prepare('SELECT id, nombre FROM cursos').all().map(c => [c.id, c.nombre]));
     for (const al of alumnos) {
       al.rasgos = rasgos(al.rut, carga);
       rep.perfiles[al.rasgos.perfil] = (rep.perfiles[al.rasgos.perfil] || 0) + 1;
@@ -491,7 +576,7 @@ function createGenerador(db) {
         }
         // Observación: rara y solo en días presentes (la mayoría de los alumnos tiene peso 0).
         if (pesoO && fila.estado !== 'A' && nObs < TOPE_OBS && (obsCurso.get(al.curso_id) || 0) < TOPE_OBS_CURSO && rngO() < BASE_OBS * pesoO) {
-          const o = crearObservacion({ al, f: fila.fecha, hasta, cal, rng: rngO, corte });
+          const o = crearObservacion({ al, f: fila.fecha, hasta, cal, rng: rngO, corte, nombreCurso: nombresCurso.get(al.curso_id) });
           insO.run(al.id, o.fecha, o.fechaIngreso, o.quien, o.asignatura, o.tipo, o.observacion, o.etapa, o.revisado);
           nObs += 1; rep.observaciones += 1; obsCurso.set(al.curso_id, (obsCurso.get(al.curso_id) || 0) + 1);
         }
