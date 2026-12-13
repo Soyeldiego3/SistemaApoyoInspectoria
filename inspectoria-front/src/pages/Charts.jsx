@@ -3,7 +3,7 @@ import {
 } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ChevronLeft, ChevronRight, FileDown, FileText, Printer,
+  CalendarDays, ChevronDown, ChevronLeft, ChevronRight, FileDown, FileText, Printer,
 } from 'lucide-react';
 import NumberFlow from '@number-flow/react';
 import BarsChart from '../components/graficos/BarsChart.jsx';
@@ -15,8 +15,10 @@ import InasistenciasDiaSheet from '../components/graficos/InasistenciasDiaSheet.
 import Segmented from '../components/ui/Segmented.jsx';
 import VistaPreviaArchivo from '../components/ui/VistaPreviaArchivo.jsx';
 import InformeImpresion, { ContenidoInforme } from '../components/graficos/InformeMensual.jsx';
+import CalendarioImpresion, { HojaCalendario } from '../components/graficos/CalendarioImpresion.jsx';
+import MenuAcciones from '../components/ui/MenuAcciones.jsx';
 import {
-  getCursos, getDatosInformeMensual, getGraficos, getInformeMensual,
+  getCalendarioImpresion, getCalendarioPdf, getCursos, getDatosInformeMensual, getGraficos, getInformeMensual,
 } from '../servicios/api.js';
 import { useAvisos } from '../contextos/avisos.jsx';
 import { descargar } from '../servicios/descargas.js';
@@ -187,6 +189,57 @@ export default function Charts() {
     }
   };
 
+  // Imprimir el calendario o el informe de inasistencias del período que se ve (semana o mes) y del
+  // curso del filtro (CalendarioImpresion.jsx), con "PDF" e "Imprimir". En la vista previa se cambia
+  // de uno a otro; si se cierra o se cambia antes de que lleguen los datos, esa respuesta se descarta.
+  const [impresion, setImpresion] = useState(null); // { vista, desde, hasta, etiqueta, curso, nombre, datos?, error? }
+  const [descargandoImpresion, setDescargandoImpresion] = useState(false);
+  const pedidoImpresion = useRef(0);
+  const cargarImpresion = async (vista, periodo) => {
+    pedidoImpresion.current += 1;
+    const actual = pedidoImpresion.current;
+    const {
+      desde, hasta, etiqueta, curso: cursoImpresion,
+    } = periodo;
+    const base = {
+      vista,
+      desde,
+      hasta,
+      etiqueta,
+      curso: cursoImpresion,
+      nombre: `${vista === 'informe' ? 'Informe' : 'Calendario'} de inasistencias ${etiqueta}${cursoImpresion ? ` ${cursoImpresion}` : ''}.pdf`,
+    };
+    setImpresion(base);
+    try {
+      const datosImpresion = await getCalendarioImpresion({
+        desde, hasta, curso: cursoImpresion, vista,
+      });
+      if (actual === pedidoImpresion.current) setImpresion({ ...base, datos: datosImpresion });
+    } catch (e) {
+      if (actual === pedidoImpresion.current) {
+        setImpresion({ ...base, error: e instanceof TypeError ? 'No hay conexión con el servidor local.' : (e.message || 'No se pudo preparar el documento.') });
+      }
+    }
+  };
+  const abrirImpresion = (vista) => cargarImpresion(vista, {
+    desde: rango.desde, hasta: rango.hasta, etiqueta: rango.etiqueta, curso,
+  });
+  const cambiarVistaImpresion = (vista) => cargarImpresion(vista, impresion);
+  const cerrarImpresion = useCallback(() => { pedidoImpresion.current += 1; setImpresion(null); }, []);
+  const descargarImpresion = async () => {
+    setDescargandoImpresion(true);
+    try {
+      const { blob } = await getCalendarioPdf({
+        desde: impresion.desde, hasta: impresion.hasta, curso: impresion.curso, vista: impresion.vista,
+      });
+      descargar(blob, impresion.nombre);
+    } catch (e) {
+      avisar({ tipo: 'error', texto: e.message || 'No se pudo descargar el PDF.' });
+    } finally {
+      setDescargandoImpresion(false);
+    }
+  };
+
   // Clic en una barra de curso: filtra por ese curso; otro clic en el mismo vuelve a "Todos"
   const elegirCurso = (c) => setCurso((actual) => (actual === c ? '' : c));
 
@@ -304,8 +357,21 @@ export default function Charts() {
             </section>
           ) : (
             <section className="card grafico-ancho">
-              <h2>Inasistencias día a día</h2>
-              <p className="muted" style={{ marginBottom: 8 }}>Cada día muestra su fecha (arriba) y la cantidad de inasistencias (abajo)</p>
+              <div className="card-cab grafico-cab">
+                <div>
+                  <h2>Inasistencias día a día</h2>
+                  <p className="muted">Cada día muestra su fecha (arriba) y la cantidad de inasistencias (abajo)</p>
+                </div>
+                {/* Se elige qué imprimir: la grilla del período o el informe con los alumnos */}
+                {datos?.periodo?.asistencia?.desde && (
+                  <MenuAcciones etiqueta="Imprimir el calendario o el informe del período"
+                    boton={<span className="linkbtn"><Printer size={14} aria-hidden="true" /> Imprimir <ChevronDown size={14} aria-hidden="true" /></span>}
+                    opciones={[
+                      { id: 'calendario', label: 'Calendario', Icono: CalendarDays, onClick: () => abrirImpresion('calendario') },
+                      { id: 'informe', label: 'Informe del período', Icono: FileText, onClick: () => abrirImpresion('informe') },
+                    ]} />
+                )}
+              </div>
               <CalendarioInasistencias desde={rango.desde} hasta={rango.hasta} dias={datos?.inasistenciasPorDia || []} onElegirDia={setDiaElegido} />
             </section>
           )}
@@ -409,6 +475,36 @@ export default function Charts() {
       </VistaPreviaArchivo>
 
       <InformeImpresion informe={informe?.datos} />
+
+      {/* Calendario o informe del período: mismo esquema (hoja blanca, PDF e Imprimir) */}
+      <VistaPreviaArchivo abierta={Boolean(impresion)}
+        titulo={impresion?.vista === 'informe' ? 'Informe de inasistencias' : 'Calendario de inasistencias'}
+        subtitulo={impresion ? `${impresion.etiqueta} · ${impresion.curso || 'Todos los cursos'}` : undefined}
+        cargando={Boolean(impresion) && !impresion.datos && !impresion.error} textoCargando="Preparando el documento…"
+        error={impresion?.error} onCerrar={cerrarImpresion}
+        acciones={(
+          <>
+            {/* Qué imprimir (a la izquierda del pie) */}
+            <Desplegable className="vista-previa-curso" valor={impresion?.vista ?? 'calendario'} onChange={cambiarVistaImpresion}
+              etiqueta="Documento a imprimir"
+              opciones={[{ valor: 'calendario', label: 'Calendario' }, { valor: 'informe', label: 'Informe del período' }]} />
+            <button type="button" className="btn ghost" onClick={descargarImpresion} disabled={!impresion?.datos || descargandoImpresion}
+              title="Descargar en PDF">
+              <FileDown size={16} aria-hidden="true" /> {descargandoImpresion ? 'Descargando…' : 'PDF'}
+            </button>
+            <button type="button" className="btn" onClick={() => window.print()} disabled={!impresion?.datos}>
+              <Printer size={16} aria-hidden="true" /> Imprimir
+            </button>
+          </>
+        )}>
+        {impresion?.datos && (
+          <div className="ficha-papel">
+            <HojaCalendario datos={impresion.datos} />
+          </div>
+        )}
+      </VistaPreviaArchivo>
+
+      <CalendarioImpresion datos={impresion?.datos} />
     </div>
   );
 }

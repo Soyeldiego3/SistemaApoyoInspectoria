@@ -131,8 +131,8 @@ export default function CalendarioEscolar() {
         <form onSubmit={guardar} className="calendario-escolar-form">
           <label className="field calendario-escolar-fin">
             <span>Último día de clases</span>
-            <input className="input" type="date" required value={fin} disabled={bloqueado}
-              min={`${anio}-10-01`} max={`${anio}-12-31`} onChange={(e) => setFin(e.target.value)} />
+            <SelectorFecha valor={fin} required disabled={bloqueado} etiqueta="Último día de clases"
+              min={`${anio}-10-01`} max={`${anio}-12-31`} onChange={setFin} />
           </label>
 
           <fieldset className="calendario-escolar-vacaciones" disabled={bloqueado}>
@@ -149,10 +149,10 @@ export default function CalendarioEscolar() {
                 <input className="input" type="text" maxLength={40} value={v.nombre}
                   aria-label={`Descripción del período ${i + 1} (opcional)`} placeholder="Descripción (opcional)"
                   onChange={(e) => cambiarPeriodo(i, 'nombre', e.target.value)} />
-                <input className="input" type="date" required value={v.desde} min={`${anio}-01-01`} max={fin || undefined}
-                  aria-label={`Desde (período ${i + 1})`} onChange={(e) => cambiarPeriodo(i, 'desde', e.target.value)} />
-                <input className="input" type="date" required value={v.hasta} min={v.desde || `${anio}-01-01`} max={fin || undefined}
-                  aria-label={`Hasta (período ${i + 1})`} onChange={(e) => cambiarPeriodo(i, 'hasta', e.target.value)} />
+                <SelectorRango className="calendario-escolar-rango" desde={v.desde} hasta={v.hasta} required
+                  disabled={bloqueado} min={`${anio}-01-01`} max={fin || undefined}
+                  etiquetas={[`Desde (período ${i + 1})`, `Hasta (período ${i + 1})`]}
+                  onChange={(r) => setVacaciones((lista) => lista.map((p, j) => (j === i ? { ...p, ...r } : p)))} />
                 <button type="button" className="btn ghost calendario-escolar-quitar" onClick={() => quitarPeriodo(i)}
                   aria-label={`Quitar ${v.nombre || etiquetaPeriodo(v.tipo)} (período ${i + 1})`} title="Quitar">
                   <X size={16} aria-hidden="true" />

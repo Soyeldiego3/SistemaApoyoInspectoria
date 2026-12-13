@@ -9,6 +9,7 @@ import BotonOrden from '../components/ui/BotonOrden.jsx';
 import CitarApoderado from '../components/casos/CitarApoderado.jsx';
 import Contador from '../components/ui/Contador.jsx';
 import Desplegable from '../components/ui/Desplegable.jsx';
+import SelectorFecha, { SelectorRango } from '../components/calendario/SelectorFecha.jsx';
 import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
 import MenuAcciones from '../components/ui/MenuAcciones.jsx';
 import Paginacion from '../components/ui/Paginacion.jsx';
@@ -1067,8 +1068,7 @@ export default function Audit() {
         </div>
         {tab === 'clase' && diaClase === 'personalizado' && (
           <div className="audit-custom-dates">
-            <input className="input" type="date" value={fechaClase} max={fechaLocal(new Date())}
-              onChange={(e) => setFechaClase(e.target.value)} aria-label="Día" />
+            <SelectorFecha valor={fechaClase} max={fechaLocal(new Date())} etiqueta="Día" onChange={setFechaClase} />
           </div>
         )}
         {esPeriodoMes(periodo) && tab !== 'clase' && tab !== 'alertas' && (
@@ -1079,10 +1079,8 @@ export default function Audit() {
           </div>
         )}
         {periodo === 'personalizado' && tab !== 'clase' && (
-          <div className="audit-custom-dates">
-            <input className="input" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} aria-label="Fecha desde" />
-            <input className="input" type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} aria-label="Fecha hasta" />
-          </div>
+          <SelectorRango className="audit-custom-dates" desde={desde} hasta={hasta} etiquetas={['Fecha desde', 'Fecha hasta']}
+            onChange={(r) => { setDesde(r.desde); setHasta(r.hasta); }} />
         )}
         {/* Filtros propios de la pestaña (Alertas: estado, tipo y orden; A quién citar: nivel y orden).
             Los pone cada pestaña con createPortal; vacía se oculta */}

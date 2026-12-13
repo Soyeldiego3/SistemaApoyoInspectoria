@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import Desplegable from '../ui/Desplegable.jsx';
 import SelectorHora, { NotaHorarios } from '../ui/SelectorHora.jsx';
+import SelectorFecha from '../calendario/SelectorFecha.jsx';
 import { actualizarCitacion, crearCitacion } from '../../servicios/api.js';
 import {
   LUGAR_POR_DEFECTO, enDias, fechaHora, horaPropuesta, horariosDisponibles, proximoDiaHabil, useHorasOcupadas,
@@ -118,8 +119,9 @@ export default function CitacionSheet({ abierto, onCerrar, modo = 'nueva', idCas
           <>
             <div className="grid2">
               <div className="field"><label htmlFor="citacion-fecha">Fecha</label>
-                <input id="citacion-fecha" type="date" className="input" value={fecha} min={fechaLocal(new Date())}
-                  onChange={(e) => { setFecha(e.target.value); setFechaTocada(true); }} /></div>
+                {/* Solo días hábiles desde hoy: sin fines de semana ni feriados */}
+                <SelectorFecha id="citacion-fecha" valor={fecha} min={fechaLocal(new Date())} soloHabiles etiqueta="Fecha"
+                  onChange={(v) => { setFecha(v); setFechaTocada(true); }} /></div>
               <SelectorHora id="citacion-hora" hora={horaFinal} disponibles={disponibles} onChange={setHora} />
             </div>
             <NotaHorarios fecha={fecha} disponibles={disponibles} ocupadas={ocupadas} feriados={feriados} />
@@ -148,7 +150,7 @@ export default function CitacionSheet({ abierto, onCerrar, modo = 'nueva', idCas
                 </label>
                 <div className="field">
                   <label htmlFor="citacion-revisar">Revisar el</label>
-                  <input id="citacion-revisar" type="date" className="input" value={revisarEl} onChange={(e) => setRevisarEl(e.target.value)} />
+                  <SelectorFecha id="citacion-revisar" valor={revisarEl} etiqueta="Revisar el" onChange={setRevisarEl} />
                 </div>
                 <p className="muted">El caso pasa a "En seguimiento": si el alumno vuelve a faltar sin justificar, se marcará como "Reincide".</p>
               </>

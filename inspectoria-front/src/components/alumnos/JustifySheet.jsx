@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Desplegable from '../ui/Desplegable.jsx';
+import { SelectorRango } from '../calendario/SelectorFecha.jsx';
 import DocumentoAdjunto from './DocumentoAdjunto.jsx';
 import { fechaCorta } from '../../utilidades/fechas.js';
 import { leerEvidencia } from '../../servicios/api.js';
@@ -233,14 +234,9 @@ export default function JustifySheet({
             <p className="muted">Se {tipo === SIN_JUSTIFICAR ? 'marcarán' : 'justificarán'} solo estos días; las faltas entre medio que no elegiste quedan como están.</p>
           </div>
         ) : (
-          <div className="grid2">
-            <div className="field"><label htmlFor="d">Desde</label>
-              <input id="d" type="date" className="input" value={fechas.desde}
-                onChange={(e) => { editados.current.fechas = true; setFechas({ ...fechas, desde: e.target.value }); }} /></div>
-            <div className="field"><label htmlFor="h">Hasta</label>
-              <input id="h" type="date" className="input" value={fechas.hasta}
-                onChange={(e) => { editados.current.fechas = true; setFechas({ ...fechas, hasta: e.target.value }); }} /></div>
-          </div>
+          // Desde y Hasta con un solo calendario (primer clic desde, segundo hasta) o escribiéndolas
+          <SelectorRango className="grid2" visibles ids={['d', 'h']} desde={fechas.desde} hasta={fechas.hasta}
+            onChange={(nuevas) => { editados.current.fechas = true; setFechas(nuevas); }} />
         )}
         {mal && <p className="muted" style={{ color: 'var(--bad)' }}>La fecha final debe ser igual o posterior a la inicial.</p>}
         {tipo === SIN_JUSTIFICAR && <p className="muted">{varios ? 'Esos días' : 'Las fechas de este rango'} quedarán sin justificar.</p>}

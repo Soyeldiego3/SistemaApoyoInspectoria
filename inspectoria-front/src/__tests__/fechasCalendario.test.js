@@ -1,8 +1,36 @@
 // Grilla y selección por arrastre de los calendarios (components/calendario/fechasCalendario.js)
 import { describe, expect, it } from 'vitest';
 import {
-  aplicarArrastre, celdasRango, cuadriculaMes, rangoArrastre, semanasDe,
+  aplicarArrastre, celdasRango, cuadriculaMes, dentroDeLimites, elegirEnRango, moverDia, moverMes, rangoArrastre, semanasDe,
 } from '../components/calendario/fechasCalendario.js';
+
+describe('selector de fecha', () => {
+  it('dentroDeLimites respeta min, max y los días deshabilitados', () => {
+    const limites = { min: '2026-12-10', max: '2026-12-20', deshabilitar: (iso) => iso === '2026-12-12' && 'Sábado' };
+    expect(dentroDeLimites('2026-12-10', limites)).toBe(true);
+    expect(dentroDeLimites('2026-12-20', limites)).toBe(true);
+    expect(dentroDeLimites('2026-12-09', limites)).toBe(false);
+    expect(dentroDeLimites('2026-12-21', limites)).toBe(false);
+    expect(dentroDeLimites('2026-12-12', limites)).toBe(false);
+    expect(dentroDeLimites('2026-12-12')).toBe(true);
+    expect(dentroDeLimites('')).toBe(false);
+  });
+
+  it('elegirEnRango: primer clic desde, segundo hasta (ordenados), y uno nuevo con el rango completo', () => {
+    expect(elegirEnRango({ desde: '', hasta: '' }, '2026-12-10')).toEqual({ desde: '2026-12-10', hasta: '' });
+    expect(elegirEnRango({ desde: '2026-12-10', hasta: '' }, '2026-12-15')).toEqual({ desde: '2026-12-10', hasta: '2026-12-15' });
+    expect(elegirEnRango({ desde: '2026-12-10', hasta: '' }, '2026-12-03')).toEqual({ desde: '2026-12-03', hasta: '2026-12-10' });
+    expect(elegirEnRango({ desde: '2026-12-10', hasta: '' }, '2026-12-10')).toEqual({ desde: '2026-12-10', hasta: '2026-12-10' });
+    expect(elegirEnRango({ desde: '2026-12-03', hasta: '2026-12-10' }, '2026-12-20')).toEqual({ desde: '2026-12-20', hasta: '' });
+  });
+
+  it('moverMes y moverDia cruzan meses y años', () => {
+    expect(moverMes('2026-12', 1)).toBe('2027-01');
+    expect(moverMes('2026-01', -1)).toBe('2025-12');
+    expect(moverDia('2026-12-31', 1)).toBe('2027-01-01');
+    expect(moverDia('2026-03-01', -7)).toBe('2026-02-22');
+  });
+});
 
 // Día de la semana (0 = lunes) de una fecha ISO, sin pasar por UTC
 const diaSemana = (iso) => (new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))).getDay() + 6) % 7;

@@ -46,6 +46,24 @@ export const fechaLocal = (fecha) => {
   return `${fecha.getFullYear()}-${m}-${d}`;
 };
 
+// Fecha escrita a mano (selector de fecha, components/calendario/SelectorFecha.jsx) → 'YYYY-MM-DD',
+// o null si no es una fecha real. Acepta día-mes-año con -, / o . ("3-11-26", "03/11/2026",
+// "3.11.2026") o solo números ("03112026", "031126": el teclado numérico del teléfono puede no
+// tener guion); el año de 2 dígitos es 20xx.
+export function leerFecha(texto) {
+  const limpio = String(texto ?? '').trim();
+  const m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/.exec(limpio)
+    || /^(\d{2})(\d{2})(\d{2}|\d{4})$/.exec(limpio);
+  if (!m) return null;
+  const dia = Number(m[1]);
+  const mes = Number(m[2]);
+  const anio = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+  const fecha = new Date(anio, mes - 1, dia);
+  // 31-02 o 00-13 no existen (Date los corre a otro día)
+  if (fecha.getFullYear() !== anio || fecha.getMonth() !== mes - 1 || fecha.getDate() !== dia) return null;
+  return fechaLocal(fecha);
+}
+
 // Fecha ISO completa → "hace 3 minutos", "hace 2 horas"… (null si no hay fecha).
 // La usan la sub-barra de sincronización y Auditoría.
 export function haceCuanto(fechaIso) {

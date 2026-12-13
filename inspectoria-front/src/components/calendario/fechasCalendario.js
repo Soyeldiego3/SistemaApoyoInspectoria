@@ -62,3 +62,33 @@ export function aplicarArrastre(base, claves, modo) {
   if (modo === 'quitar') return base.filter((c) => !claves.includes(c));
   return [...new Set([...base, ...claves])];
 }
+
+// ---- Selector de fecha (SelectorFecha.jsx) ----
+
+// ¿Se puede elegir ese día? min/max: 'YYYY-MM-DD' opcionales; deshabilitar(iso): motivo o falso
+export function dentroDeLimites(iso, { min, max, deshabilitar } = {}) {
+  if (!iso) return false;
+  if (min && iso < min) return false;
+  if (max && iso > max) return false;
+  return !deshabilitar?.(iso);
+}
+
+// Rango Desde/Hasta en un solo calendario: el primer clic marca "desde"; el segundo, "hasta"
+// (si es anterior, se ordenan). Con el rango ya completo, un clic empieza uno nuevo.
+export function elegirEnRango({ desde, hasta } = {}, iso) {
+  if (!desde || hasta) return { desde: iso, hasta: '' };
+  return iso < desde ? { desde: iso, hasta: desde } : { desde, hasta: iso };
+}
+
+// Mes ('YYYY-MM') sumando n meses (n negativo: hacia atrás)
+export function moverMes(clave, n) {
+  const [anio, mes] = clave.split('-').map(Number);
+  return fechaLocal(new Date(anio, mes - 1 + n, 1)).slice(0, 7);
+}
+
+// Fecha ISO sumando n días
+export function moverDia(iso, n) {
+  const fecha = aFecha(iso);
+  fecha.setDate(fecha.getDate() + n);
+  return fechaLocal(fecha);
+}

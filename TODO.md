@@ -1,15 +1,6 @@
 # TODO — Sistema de Apoyo a Inspectoría
 
 ## Pendiente
-- Imprimir calendario (2 vistas(calendario rapido, informe completo))
-
-- arreglar asistencia por alumno (no se registra bien la asistencia)
-
-- abrir Gmail desde telefono al seleccionar opcion "Gmail" en carta de citacion
-
-- al generar informe mensual, ser capaz de cambiar entre  cursos
-
-- imprimir ficha de citacion
 
 - Quitar código sin uso: clases CSS antiguas (.inicio-*, .kpis.ficha, .alumnos-exportar). (KpiCard.jsx ya se borró)
 
@@ -72,7 +63,7 @@
 
 ## En progreso
 
-
+- Imprimir calendario (2 vistas(calendario rapido, informe completo))
 
 ## Completado
 
@@ -81,6 +72,13 @@
 - Vacaciones y recesos contados como inasistencias (Gráficos y calendario de la ficha): el Excel del portal marca con "F" (Feriado) sus días no lectivos, también las vacaciones, y el back lo guardaba como falta. Ahora la "F" no se guarda, y lo que el portal traiga en vacaciones o recesos de Ajustes → Año escolar no cuenta. Al agregar un receso se borra lo guardado en esos días; al quitarlo, Ajustes ofrece "Traer del portal". Los calendarios marcan esos días como "Vacaciones".
 
 - Tipos de período en Ajustes → Año escolar: cada período elige su tipo (Vacaciones, Receso, Interferiado (sándwich), Suspensión de clases) con una descripción opcional. Los calendarios de la ficha y de Gráficos muestran cada tipo con su marca, su color y su entrada en la leyenda, y la tarjeta de día sin clases de Auditoría lleva el tipo como título. Lo guardado antes (solo con nombre) toma el tipo según el nombre.
+- abrir Gmail desde telefono al seleccionar opcion "Gmail" en carta de citacion
+
+- al generar informe mensual, ser capaz de cambiar entre  cursos
+
+- imprimir ficha de citacion
+
+- arreglar asistencia por alumno (no se registra bien la asistencia)
 
 - Relleno de datos automatico falla al completar datos antiguos. revisar generacion de datos en portal y demostracion como admin en el sistema. los datos estan mas normalizados. generar en portal clon.
 

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import Desplegable from '../ui/Desplegable.jsx';
 import SelectorHora, { NotaHorarios } from '../ui/SelectorHora.jsx';
+import SelectorFecha from '../calendario/SelectorFecha.jsx';
 import { crearCaso, crearCitacion, getAlumnos, getCasos } from '../../servicios/api.js';
 import {
   ESTADOS_CASO, LUGAR_POR_DEFECTO, MOTIVOS, etiquetaMotivo, horaPropuesta, horariosDisponibles,
@@ -216,8 +217,9 @@ export default function NuevoCasoSheet({ abierto, onCerrar, alumno = null, inici
           <>
             <div className="grid2">
               <div className="field"><label htmlFor="caso-fecha">Fecha</label>
-                <input id="caso-fecha" type="date" className="input" value={fecha} min={fechaLocal(new Date())}
-                  onChange={(e) => { setFecha(e.target.value); setFechaTocada(true); }} /></div>
+                {/* Solo días hábiles desde hoy: sin fines de semana ni feriados */}
+                <SelectorFecha id="caso-fecha" valor={fecha} min={fechaLocal(new Date())} soloHabiles etiqueta="Fecha"
+                  onChange={(v) => { setFecha(v); setFechaTocada(true); }} /></div>
               <SelectorHora id="caso-hora" hora={horaFinal} disponibles={disponibles} onChange={setHora} />
             </div>
             <NotaHorarios fecha={fecha} disponibles={disponibles} ocupadas={ocupadas} feriados={feriados} />
