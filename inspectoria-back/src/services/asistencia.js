@@ -2,7 +2,7 @@ const xlsx = require('xlsx');
 const Database = require('better-sqlite3');
 const { DB_PATH } = require('../db/ruta');
 const { SIN_JUSTIFICAR, sqlJustificado, normalizarJustificativos } = require('./justificativos');
-const { diaNoCuenta, quitarRegistrosEnFeriados, quitarRegistrosFuturos } = require('./feriados');
+const { diaNoCuenta, quitarRegistrosSinClases, quitarRegistrosFuturos } = require('./feriados');
 
 const MESES = { enero:1, febrero:2, marzo:3, abril:4, mayo:5, junio:6, julio:7,
   agosto:8, septiembre:9, setiembre:9, octubre:10, noviembre:11, diciembre:12 };
@@ -27,7 +27,10 @@ function columnasPorNombre(headers, requeridas, origen) {
   return idx;
 }
 
-const ESTADOS = { '●': 'P', '✕': 'A', '✗': 'A', '×': 'A', 'X': 'A', 'x': 'A', 'F': 'F' };
+const ESTADOS = { '●': 'P', '✕': 'A', '✗': 'A', '×': 'A', 'X': 'A', 'x': 'A' };
+// "F" en el Excel del portal es Feriado (así lo dice su leyenda): un día sin clases para el portal,
+// también las vacaciones que el portal tenga como no lectivas. No es una falta y no se guarda.
+const FERIADO_PORTAL = 'F';
 
 /** Convierte el Buffer del xlsx en un objeto estructurado. */
 function parsearAsistencia(buffer) {
@@ -64,7 +67,7 @@ function parsearAsistencia(buffer) {
     const rut = normalizarRut(f[1]);
     const registros = dias.flatMap(({ col, dia }) => {
       const raw = String(f[col] ?? '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
-      if (raw === '') return []; // día sin clases o sin registro: no se guarda
+      if (raw === '' || raw === FERIADO_PORTAL) return []; // día sin clases o sin registro: no se guarda
       const estado = ESTADOS[raw];
       if (!estado) throw new Error(`Simbolo desconocido "${raw}" (${f[0]}, día ${dia})`);
       return [{ fecha: `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`, estado }];
@@ -332,8 +335,11 @@ function abrirDb(ruta = DB_PATH) {
   `);
   // Limpia duplicados de justificativos guardados antes de que se sobrescribieran (solo si hay)
   transaccion(db, () => normalizarJustificativos(db));
-  // Un feriado no cuenta en la asistencia: se quitan los registros guardados en feriados (services/feriados.js)
-  quitarRegistrosEnFeriados(db);
+  // Antes el "F" (Feriado) del Excel del portal se guardaba como estado 'F' y contaba como falta
+  // (así aparecían las vacaciones de invierno como inasistencias). Nada más escribe 'F': se quita.
+  db.prepare("DELETE FROM asistencia WHERE estado = 'F'").run();
+  // Un feriado o unas vacaciones (Ajustes → Año escolar) no cuentan en la asistencia (services/feriados.js)
+  quitarRegistrosSinClases(db);
   // Ni días que todavía no ocurren (el portal de prueba publica el mes completo)
   quitarRegistrosFuturos(db);
   return db;
@@ -383,7 +389,7 @@ function guardar(db, data, { transaccionar = true } = {}) {
     for (const al of data.alumnos) {
       const id_matricula = ids.matricula(al, idCurso, data.anio);
       for (const r of al.registros) {
-        if (diaNoCuenta(r.fecha)) continue; // un feriado o un día futuro no cuenta en la asistencia
+        if (diaNoCuenta(r.fecha)) continue; // un feriado, vacaciones o un día futuro no cuentan en la asistencia
         upAsis.run(id_matricula, r.fecha, r.estado);
         n++;
       }

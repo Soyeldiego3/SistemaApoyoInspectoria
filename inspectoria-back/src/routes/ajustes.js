@@ -7,8 +7,16 @@ const { abrirDb } = require('../services/asistencia');
 const demo = require('../services/demo_meses');
 const { respaldarAhora } = require('../services/respaldo_programado');
 const calendarioEscolar = require('../services/calendario_escolar');
+const { quitarRegistrosSinClases } = require('../services/feriados');
 
 const router = express.Router();
+
+// Conexión de escritura del router (año escolar y datos de demostración)
+let dbWritable;
+const obtenerDbWritable = () => {
+  if (!dbWritable) dbWritable = abrirDb();
+  return dbWritable;
+};
 
 router.get('/', async (req, res) => {
   try {
@@ -77,14 +85,29 @@ router.get('/calendario', (req, res) => {
   }
 });
 
+// Cambia el calendario con `cambiar()` y aplica el cambio a los datos guardados: los registros que
+// ahora caen en vacaciones se borran (no cuentan aunque el portal los traiga) y, si unos días pasados
+// dejaron de ser vacaciones, responde diasLiberados { desde, hasta } para volver a traerlos del portal.
+function cambiarCalendario(anio, cambiar) {
+  const anterior = calendarioEscolar.anioValido(anio) ? calendarioEscolar.calendarioDelAnio(anio) : null;
+  const calendario = cambiar();
+  try {
+    quitarRegistrosSinClases(obtenerDbWritable());
+  } catch (error) {
+    // El calendario ya quedó guardado; la limpieza se vuelve a hacer al abrir la base
+    console.error('Error al quitar los registros en vacaciones:', error.message);
+  }
+  return { calendario, diasLiberados: anterior && calendarioEscolar.diasLiberados(anio, anterior, calendario) };
+}
+
 router.put('/calendario', requerirRol('admin'), (req, res) => {
   const { anio, fin, vacaciones } = req.body ?? {};
   try {
-    const calendario = calendarioEscolar.guardarCalendario(anio, { fin, vacaciones });
+    const respuesta = cambiarCalendario(anio, () => calendarioEscolar.guardarCalendario(anio, { fin, vacaciones }));
     auditoria.registrar('ajustes.calendario_modificado', req.usuario.nombre, {
-      anio, fin: calendario.fin, vacaciones: calendario.vacaciones.length,
+      anio, fin: respuesta.calendario.fin, vacaciones: respuesta.calendario.vacaciones.length,
     });
-    res.json({ calendario });
+    res.json(respuesta);
   } catch (error) {
     responderCalendario(res, 'guardar', error);
   }
@@ -93,9 +116,9 @@ router.put('/calendario', requerirRol('admin'), (req, res) => {
 router.delete('/calendario', requerirRol('admin'), (req, res) => {
   const anio = anioPedido(req.query.anio);
   try {
-    const calendario = calendarioEscolar.restablecer(anio);
+    const respuesta = cambiarCalendario(anio, () => calendarioEscolar.restablecer(anio));
     auditoria.registrar('ajustes.calendario_restablecido', req.usuario.nombre, { anio });
-    res.json({ calendario });
+    res.json(respuesta);
   } catch (error) {
     responderCalendario(res, 'restablecer', error);
   }
@@ -105,12 +128,6 @@ router.delete('/calendario', requerirRol('admin'), (req, res) => {
 // "Completar meses anteriores": deja pendiente solo lo de los últimos N meses (services/demo_meses.js).
 // Body: { meses: 1..12, alertas: bool, casos: bool, simular: bool }. Con simular responde los conteos
 // sin guardar nada. Antes de guardar se hace un respaldo de los datos propios de la app.
-let dbWritable;
-const obtenerDbWritable = () => {
-  if (!dbWritable) dbWritable = abrirDb();
-  return dbWritable;
-};
-
 router.post('/demo/completar', requerirRol('admin'), (req, res) => {
   const { meses = 2, alertas = false, casos = false, simular = false } = req.body ?? {};
   if (!demo.mesesValidos(meses) || typeof alertas !== 'boolean' || typeof casos !== 'boolean'

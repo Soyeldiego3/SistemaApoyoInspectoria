@@ -64,15 +64,23 @@
     tecnologia
     UCE (unidad de convivencia escolar)
 
-- Centrar calendario en Alumnos. esta muy a la isquierda
+
+
+- agregar footer a la pagina
+
+- Auditoria solo muestra arriba el numero de pendietes en 30 dias. cambiar dinamicamente segun el filtro aplicado.
 
 ## En progreso
 
 
 
-
-
 ## Completado
+
+- Centrar calendario en Alumnos. esta muy a la isquierda
+
+- Vacaciones y recesos contados como inasistencias (Gráficos y calendario de la ficha): el Excel del portal marca con "F" (Feriado) sus días no lectivos, también las vacaciones, y el back lo guardaba como falta. Ahora la "F" no se guarda, y lo que el portal traiga en vacaciones o recesos de Ajustes → Año escolar no cuenta. Al agregar un receso se borra lo guardado en esos días; al quitarlo, Ajustes ofrece "Traer del portal". Los calendarios marcan esos días como "Vacaciones".
+
+- Tipos de período en Ajustes → Año escolar: cada período elige su tipo (Vacaciones, Receso, Interferiado (sándwich), Suspensión de clases) con una descripción opcional. Los calendarios de la ficha y de Gráficos muestran cada tipo con su marca, su color y su entrada en la leyenda, y la tarjeta de día sin clases de Auditoría lleva el tipo como título. Lo guardado antes (solo con nombre) toma el tipo según el nombre.
 
 - Relleno de datos automatico falla al completar datos antiguos. revisar generacion de datos en portal y demostracion como admin en el sistema. los datos estan mas normalizados. generar en portal clon.
 

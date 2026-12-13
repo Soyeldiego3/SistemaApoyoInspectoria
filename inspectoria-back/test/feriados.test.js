@@ -7,7 +7,8 @@ const {
   esFeriado, feriadosEntre, esFutura, diaNoCuenta, quitarRegistrosFuturos, diasDeClase,
   motivoSinClases, diaDeClasesAnterior,
 } = require('../src/services/feriados');
-const { abrirDb, guardar } = require('../src/services/asistencia');
+const xlsx = require('xlsx');
+const { abrirDb, guardar, parsearAsistencia } = require('../src/services/asistencia');
 
 test('feriados fijos', () => {
   for (const fecha of ['2026-01-01', '2026-05-01', '2026-05-21', '2026-09-18', '2026-09-19', '2026-12-25']) {
@@ -88,9 +89,10 @@ test('motivoSinClases: fin de semana, feriado, vacaciones (invierno y verano) y 
   assert.deepEqual(motivoSinClases('2026-11-14', hoy), { tipo: 'fin_de_semana', nombre: 'sábado' });
   assert.deepEqual(motivoSinClases('2026-11-15', hoy), { tipo: 'fin_de_semana', nombre: 'domingo' });
   assert.deepEqual(motivoSinClases('2026-09-18', hoy), { tipo: 'feriado', nombre: 'Independencia Nacional' });
-  assert.deepEqual(motivoSinClases('2026-06-24', hoy), { tipo: 'vacaciones', nombre: 'Vacaciones de invierno' });
-  assert.deepEqual(motivoSinClases('2026-12-21', '2026-12-31'), { tipo: 'vacaciones', nombre: 'Vacaciones de verano' });
-  assert.deepEqual(motivoSinClases('2027-02-10', '2027-02-28'), { tipo: 'vacaciones', nombre: 'Vacaciones de verano' });
+  const vacaciones = (nombre) => ({ tipo: 'vacaciones', nombre, periodo: 'vacaciones' });
+  assert.deepEqual(motivoSinClases('2026-06-24', hoy), vacaciones('Vacaciones de invierno'));
+  assert.deepEqual(motivoSinClases('2026-12-21', '2026-12-31'), vacaciones('Vacaciones de verano'));
+  assert.deepEqual(motivoSinClases('2027-02-10', '2027-02-28'), vacaciones('Vacaciones de verano'));
   assert.equal(motivoSinClases('2026-12-14', hoy).tipo, 'futuro');
   assert.equal(motivoSinClases('2026-11-13', hoy), null);
 });
@@ -102,4 +104,24 @@ test('diaDeClasesAnterior salta fines de semana, feriados y vacaciones', () => {
   assert.equal(diaDeClasesAnterior('2026-09-21', hoy), '2026-09-17'); // después de Fiestas Patrias
   assert.equal(diaDeClasesAnterior('2026-06-24', hoy), '2026-06-19'); // en vacaciones de invierno
   assert.equal(diaDeClasesAnterior('2026-12-21', hoy), '2026-12-18'); // verano → último día de clases
+});
+
+// El Excel del portal marca con "F" (leyenda: "F Feriado") sus días no lectivos: feriados y también
+// vacaciones. Antes se guardaba como estado 'F' y contaba como falta (las vacaciones de invierno
+// aparecían como inasistencias de todo el colegio). Ahora es un día sin registro.
+test('parsearAsistencia: la F (Feriado) del portal no es una falta y no se guarda', () => {
+  const filas = [
+    ['Asistencia mensual por curso'],
+    ['Curso 7°A · Junio 2026 · Etapa: Cerrada'],
+    ['Alumno', 'RUT', 'V 19', 'L 22', 'M 23', 'L 29', 'Presentes', 'Ausentes', '% mensual', '% anual'],
+    ['Prueba Uno, Ana', '11.111.111-1', '✕', 'F', 'F', 'F', 0, 1, 0, 0.9], // ficticio
+    ['Prueba Dos, Beto', '22.222.222-2', '●', 'F', 'F', 'F', 1, 0, 1, 0.95], // ficticio
+  ];
+  const wb = xlsx.utils.book_new();
+  xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet(filas), 'Asistencia');
+  const data = parsearAsistencia(xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' }));
+  assert.deepEqual(data.alumnos.map((a) => a.registros), [
+    [{ fecha: '2026-06-19', estado: 'A' }],
+    [{ fecha: '2026-06-19', estado: 'P' }],
+  ]);
 });

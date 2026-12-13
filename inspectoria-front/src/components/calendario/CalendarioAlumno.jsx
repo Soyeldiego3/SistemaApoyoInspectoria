@@ -1,7 +1,8 @@
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { fechaLocal, tituloMes } from '../../utilidades/fechas.js';
-import { useFeriados } from '../../hooks/feriados.js';
+import { useFeriados, useVacaciones } from '../../hooks/feriados.js';
 import Calendario from './Calendario.jsx';
+import LeyendaPeriodos from './LeyendaPeriodos.jsx';
 import { cuadriculaMes } from './fechasCalendario.js';
 
 // '2026-05' → '2026-05-31'
@@ -28,8 +29,11 @@ export default function CalendarioAlumno({
   vista, registros, fechasRegistradas = [], mes, onCambiarMes, seleccion, onElegir, onSeleccionar,
 }) {
   const meses = mesesConDatos(registros, fechasRegistradas);
-  // Feriados de los meses con datos (se marcan con su nombre; no cuentan en la asistencia)
-  const feriados = useFeriados(meses[0] ? `${meses[0]}-01` : '', meses.length ? finDeMes(meses.at(-1)) : '');
+  // Feriados y vacaciones de los meses con datos (se marcan con su nombre; no cuentan en la asistencia)
+  const desde = meses[0] ? `${meses[0]}-01` : '';
+  const hasta = meses.length ? finDeMes(meses.at(-1)) : '';
+  const feriados = useFeriados(desde, hasta);
+  const vacaciones = useVacaciones(desde, hasta);
   if (!meses.length) return null;
   const actual = meses.includes(mes) ? mes : meses.at(-1);
   const indice = meses.indexOf(actual);
@@ -61,7 +65,7 @@ export default function CalendarioAlumno({
     const delDia = porFecha.get(iso);
     if (!delDia) {
       if (registradas.has(iso)) return { clase: 'presente', titulo: `${etiqueta}: ${esAtraso ? 'sin atrasos' : 'presente'}` };
-      return null; // fin de semana, feriado o sin registro: lo dibuja la base
+      return null; // fin de semana, feriado, vacaciones o sin registro: lo dibuja la base
     }
     const pendiente = delDia.some((r) => !r.justificado);
     const estado = pendiente ? 'Sin just.' : 'Justif.';
@@ -107,7 +111,7 @@ export default function CalendarioAlumno({
         </button>
       </div>
 
-      <Calendario celdas={cuadriculaMes(actual)} feriados={feriados} renderDia={renderDia}
+      <Calendario celdas={cuadriculaMes(actual)} feriados={feriados} vacaciones={vacaciones} renderDia={renderDia}
         seleccionables={seleccionables} seleccion={seleccion} onAlternar={onElegir} onSeleccionar={onSeleccionar} />
 
       <div className="calendario-alumno-pie">
@@ -116,6 +120,7 @@ export default function CalendarioAlumno({
           <span><i className="justificada" />Justificad{esAtraso ? 'o' : 'a'}</span>
           <span><i className="presente" />{esAtraso ? 'Sin atrasos' : 'Presente'}</span>
           <span><i className="sin-registro" />Sin registro</span>
+          <LeyendaPeriodos vacaciones={vacaciones} enRango={(iso) => iso.startsWith(actual)} />
         </div>
         {haySeleccionables && onSeleccionar && (
           <p className="calendario-alumno-ayuda muted">

@@ -162,7 +162,7 @@ a { color: inherit; text-decoration: none; }
 .tag svg { vertical-align: -2px; margin-right: 4px; }
 
 /* Ficha del alumno: registros agrupados por mes, cada fila con un bloque calendario */
-.meses { display: grid; gap: 10px; max-width: 860px; }
+.meses { display: grid; gap: 10px; } /* ficha del alumno: ancho completo, como la Bitácora */
 .mes { display: grid; gap: 8px; align-content: start; }
 .mes h3 { margin: 0; font-size: inherit; }
 .mes-titulo { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 4px; border: 0; background: none; text-align: left; cursor: pointer;
@@ -553,6 +553,28 @@ a { color: inherit; text-decoration: none; }
 /* Feriado: igual que un fin de semana, con la marca "Feriado" (el nombre va en el title) */
 .calendario-feriado { position: relative; font-size: .6rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase;
   color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Períodos sin clases (Ajustes → Año escolar): tinte suave del color de su tipo y la marca en ese color.
+   Un color por tipo (logica/calendarioEscolar.js), distintos del rojo/verde/amarillo de los registros */
+:root {
+  --periodo-vacaciones: var(--accent); --periodo-receso: #bf5af2; --periodo-interferiado: #64d2ff; --periodo-suspension: #8e9aaf;
+}
+:root[data-modo="claro"] { --periodo-receso: #8e44c9; --periodo-interferiado: #0091c2; --periodo-suspension: #5b6577; }
+/* En Lavanda el color principal ya es violeta: el receso pasa a rosa */
+:root[data-paleta="lavanda"] { --periodo-receso: #f28fb3; }
+:root[data-modo="claro"][data-paleta="lavanda"] { --periodo-receso: #c2477a; }
+.vacaciones { --periodo-color: var(--periodo-vacaciones); }
+.vacaciones.periodo-receso { --periodo-color: var(--periodo-receso); }
+.vacaciones.periodo-interferiado { --periodo-color: var(--periodo-interferiado); }
+.vacaciones.periodo-suspension { --periodo-color: var(--periodo-suspension); }
+.calendario-dia.finde.vacaciones { background: color-mix(in srgb, var(--periodo-color) 10%, transparent);
+  border-color: color-mix(in srgb, var(--periodo-color) 28%, transparent); }
+.calendario-dia.vacaciones > span { opacity: .8; }
+.calendario-dia.vacaciones .calendario-feriado { color: var(--periodo-color); }
+/* Leyenda de los períodos (components/calendario/LeyendaPeriodos.jsx): ficha y Gráficos */
+.leyenda-periodo { display: inline-flex; align-items: center; gap: 6px; }
+.leyenda-periodo i.vacaciones { width: 14px; height: 14px; border-radius: 4px; opacity: 1;
+  background: color-mix(in srgb, var(--periodo-color) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--periodo-color) 40%, transparent); }
 .calendario-unidad { font-size: .65rem; font-weight: 400; opacity: .75; }
 /* Día actual: borde con el color principal. Va en ::after para quedar encima de la capa .intensidad
    (un outline interior queda tapado por ella) */
@@ -575,8 +597,10 @@ button.calendario-dia:hover { outline: 2px solid var(--text); outline-offset: -2
 .calendario-dia.fuera > span { opacity: .35; }
 /* Se puede arrastrar para elegir: sin selección de texto ni menú de mantener presionado */
 .calendario.arrastrable { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.calendario-leyenda { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 10px; font-size: .75rem; color: var(--muted); }
-.calendario-leyenda i { width: 14px; height: 14px; border-radius: 3px; background: var(--graf-3); }
+.calendario-leyenda { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 14px;
+  margin-top: 10px; font-size: .75rem; color: var(--muted); }
+.calendario-leyenda-escala { display: inline-flex; align-items: center; gap: 4px; }
+.calendario-leyenda-escala i { width: 14px; height: 14px; border-radius: 3px; background: var(--graf-3); }
 
 /* Asistencia por clase (vista temporal): filtros y tabla alumno × bloque */
 /* Todos los cursos: una tarjeta plegable por curso (solo el primero abierto) */
@@ -650,7 +674,7 @@ button.calendario-dia:hover { outline: 2px solid var(--text); outline-offset: -2
 .clase-tabla td.clase-dia-fuera { background: var(--card-2); }
 
 /* Ficha del alumno: selector de vista (lista / calendario), como en una tienda */
-.vista-controles { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 860px; }
+.vista-controles { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .vista-controles .chips { min-width: 0; }
 .modo-vista { flex: none; display: inline-flex; gap: 2px; padding: 3px; background: var(--card); border-radius: 12px; }
 .modo-vista button { width: 40px; height: 34px; border: 0; border-radius: 9px; background: none; color: var(--muted);
@@ -661,7 +685,11 @@ button.calendario-dia:hover { outline: 2px solid var(--text); outline-offset: -2
 /* Ficha del alumno: vista calendario (components/calendario/CalendarioAlumno.jsx).
    6 semanas fijas y celdas cuadradas: mide siempre lo mismo, sea cual sea el mes.
    Sin justificar = rojo (atrasos: amarillo) sólido; justificado = verde suave con ✓, como la vista lista. */
-.calendario-alumno { display: grid; gap: 14px; max-width: 600px; }
+.calendario-alumno { display: grid; gap: 14px; }
+/* Desde 900 px la tarjeta del mes va centrada y más angosta que la ficha (espacio a los lados) */
+@media (min-width: 900px) {
+  .calendario-alumno { justify-self: center; width: 100%; max-width: 860px; }
+}
 .calendario-alumno-titulo { display: grid; justify-items: center; gap: 2px; text-align: center; }
 .calendario-alumno .calendario { gap: 6px; container-type: inline-size; }
 .calendario-alumno .calendario-dia { aspect-ratio: 1; min-height: 0; min-width: 0; padding: 6px 7px; border-radius: 10px;
@@ -692,6 +720,14 @@ button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 
 .calendario-dia.quitando { opacity: .5; }
 .calendario-check { position: absolute; z-index: 2; top: 5px; right: 5px; width: 18px; height: 18px; border-radius: 6px;
   background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
+/* Vacaciones en la ficha (después de .finde, que quita el borde) */
+.calendario-alumno .calendario-dia.finde.vacaciones { border-color: color-mix(in srgb, var(--periodo-color) 28%, transparent); }
+/* La marca (Feriado / Vacaciones / Receso…) se achica con la celda en vez de cortarse */
+.calendario-alumno .calendario-feriado { letter-spacing: 0; font-size: min(.6rem, 1.7cqi); }
+/* Celdas anchas (tablet y escritorio): rectángulos apaisados, así el mes no queda tan alto */
+@container (min-width: 560px) {
+  .calendario-alumno .calendario-dia { aspect-ratio: 3 / 2; }
+}
 /* Celdas chicas (teléfono): solo color, número y ✓; el texto completo queda en el title y la leyenda */
 @container (max-width: 420px) {
   .calendario-alumno .calendario-dia { padding: 4px 5px; border-radius: 8px; }
@@ -1249,7 +1285,7 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 
 /* Bitácora del alumno (BitacoraAlumno.jsx, EntradaBitacoraSheet.jsx): la misma línea de tiempo del caso */
 /* Usa todo el ancho de la ficha: los 6 filtros y "Nueva entrada" no caben en 860 px */
-.bitacora-linea, .vista-controles.bitacora-controles { max-width: none; }
+.bitacora-linea { max-width: none; }
 /* Filtro: selector bajo 900 px (al lado de "Nueva entrada"), chips desde 900 px */
 .bitacora-controles { scroll-margin-top: 76px; }
 .bitacora-controles .chips { display: none; }
@@ -1427,9 +1463,10 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 .calendario-escolar-vacaciones { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
 .calendario-escolar-vacaciones legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
 .calendario-escolar-vacaciones > p { margin: 0; }
-/* Nombre · desde · hasta · quitar. En pantallas angostas: nombre arriba y las fechas debajo */
-.calendario-escolar-fila { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; }
-.calendario-escolar-fila > input[type="text"] { grid-column: 1 / -1; }
+/* Tipo · descripción · desde · hasta · quitar. En pantallas angostas: tipo y descripción arriba,
+   las fechas y el botón quitar debajo */
+.calendario-escolar-fila { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; align-items: center; }
+.calendario-escolar-fila > input[type="text"] { grid-column: 2 / -1; }
 .calendario-escolar-cab { display: none; font-size: .78rem; }
 .calendario-escolar-quitar { width: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .calendario-escolar-agregar { justify-self: start; padding: 4px 0; }
@@ -1437,7 +1474,7 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 .calendario-escolar-acciones .btn { width: auto; }
 @media (min-width: 600px) {
   .calendario-escolar-fila, .calendario-escolar-cab {
-    display: grid; gap: 8px; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 40px; align-items: center;
+    display: grid; gap: 8px; grid-template-columns: 170px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 40px; align-items: center;
   }
   .calendario-escolar-fila > input[type="text"] { grid-column: auto; }
 }

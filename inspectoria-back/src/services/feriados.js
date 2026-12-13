@@ -1,6 +1,7 @@
 // Feriados nacionales de Chile, calculados en la app (sin internet). Se usan para:
 //  - no guardar asistencia, atrasos ni asistencia por bloque en feriados (no afectan el % de asistencia);
-//    tampoco de días que todavía no ocurren (diaNoCuenta, quitarRegistrosFuturos);
+//    tampoco en vacaciones de Ajustes → Año escolar ni de días que todavía no ocurren
+//    (diaNoCuenta, quitarRegistrosSinClases, quitarRegistrosFuturos);
 //  - marcar los feriados en los calendarios (GET /api/feriados);
 //  - no agendar citaciones en feriados.
 // Verificado contra las listas publicadas de 2026 (16 feriados) y 2027 (17). Lo que no se puede
@@ -24,7 +25,7 @@ const FIJOS = [
 // Día de junio de cada año (verificado: 2025, 2026 y 2027). Sin dato, se usa el 21: REVISAR.
 const SOLSTICIO_JUNIO = { 2025: 20, 2026: 21, 2027: 21 };
 
-const { vacacionesEn, calendarioDelAnio } = require('./calendario_escolar');
+const { vacacionesEn, periodoEn, calendarioDelAnio } = require('./calendario_escolar');
 
 // Feriados extra decretados para un año (elecciones, interferiados): { 'YYYY-MM-DD': 'Nombre' }.
 // 2026 y 2027 no tienen (según los calendarios publicados).
@@ -124,18 +125,28 @@ function feriadosEntre(desde, hasta) {
   return resultado;
 }
 
-// Borra los registros sincronizados que caen en feriados (asistencia, atrasos y por bloque).
-// Son datos del portal que se vuelven a descargar; un feriado no debe contar en la asistencia.
-// Se llama al abrir la base, para limpiar lo guardado antes de esta regla.
-function quitarRegistrosEnFeriados(db) {
+// Nombre de las vacaciones que incluyen la fecha según Ajustes → Año escolar, o null: los períodos
+// guardados (invierno, recesos) y el verano (antes de marzo o después del último día de clases).
+function esVacaciones(fecha) {
+  if (typeof fecha !== 'string' || !FECHA.test(fecha)) return null;
+  const periodo = vacacionesEn(fecha);
+  if (periodo) return periodo;
+  if (fecha.slice(5, 7) < '03' || fecha > calendarioDelAnio(fecha.slice(0, 4)).fin) return 'Vacaciones de verano';
+  return null;
+}
+
+// Borra los registros sincronizados que caen en feriados o vacaciones (asistencia, atrasos y por
+// bloque). Son datos del portal que se vuelven a descargar; un día sin clases no cuenta en la
+// asistencia aunque el portal lo traiga. Se llama al abrir la base (lo guardado antes de esta regla)
+// y al cambiar el año escolar en Ajustes (un receso nuevo deja de contar al tiro).
+function quitarRegistrosSinClases(db) {
   const tablas = ['asistencia', 'atraso', 'asistencia_clase'];
-  const anios = new Set();
+  const fechas = new Set();
   for (const tabla of tablas) {
-    db.prepare(`SELECT DISTINCT substr(fecha, 1, 4) AS anio FROM ${tabla}`).all()
-      .forEach((fila) => { if (/^\d{4}$/.test(fila.anio || '')) anios.add(Number(fila.anio)); });
+    db.prepare(`SELECT DISTINCT fecha FROM ${tabla}`).pluck().all()
+      .forEach((fecha) => { if (esFeriado(fecha) || esVacaciones(fecha)) fechas.add(fecha); });
   }
-  if (!anios.size) return 0;
-  const fechas = [...anios].flatMap((anio) => [...feriadosDelAnio(anio).keys()]);
+  if (!fechas.size) return 0;
   // Las tablas vienen de la lista fija de arriba (nunca del usuario); las fechas van como parámetros
   const borrar = tablas.map((tabla) => db.prepare(`DELETE FROM ${tabla} WHERE fecha = ?`));
   let borradas = 0;
@@ -160,8 +171,9 @@ const hoyLocal = () => {
 };
 const esFutura = (fecha, hoy = hoyLocal()) => fecha > hoy;
 
-// Días cuyos registros no se guardan: feriados y días que todavía no ocurren
-const diaNoCuenta = (fecha) => esFeriado(fecha) || esFutura(fecha);
+// Días cuyos registros no se guardan: feriados, vacaciones (Ajustes → Año escolar, aunque el portal
+// traiga asistencia ese día) y días que todavía no ocurren
+const diaNoCuenta = (fecha) => Boolean(esFeriado(fecha) || esVacaciones(fecha) || esFutura(fecha));
 
 // Quita los registros guardados de días futuros (de antes de este control). Al abrir la BD.
 function quitarRegistrosFuturos(db, hoy = hoyLocal()) {
@@ -182,11 +194,10 @@ function motivoSinClases(fecha, hoy = hoyLocal()) {
   if (semana === 0 || semana === 6) return { tipo: 'fin_de_semana', nombre: DIAS[semana] };
   const feriado = esFeriado(fecha);
   if (feriado) return { tipo: 'feriado', nombre: feriado };
-  const vacaciones = vacacionesEn(fecha);
-  if (vacaciones) return { tipo: 'vacaciones', nombre: vacaciones };
-  if (fecha.slice(5, 7) < '03' || fecha > calendarioDelAnio(fecha.slice(0, 4)).fin) {
-    return { tipo: 'vacaciones', nombre: 'Vacaciones de verano' };
-  }
+  // Todo período de Ajustes → Año escolar es tipo 'vacaciones' (Auditoría y Por clase lo tratan
+  // igual); `periodo` dice cuál es (receso, interferiado…) para el título de la tarjeta
+  const vacaciones = esVacaciones(fecha);
+  if (vacaciones) return { tipo: 'vacaciones', nombre: vacaciones, periodo: periodoEn(fecha)?.tipo || 'vacaciones' };
   if (esFutura(fecha, hoy)) return { tipo: 'futuro', nombre: 'día que todavía no ocurre' };
   return null;
 }
@@ -215,7 +226,21 @@ function diaDeClasesAnterior(fecha, hoy = hoyLocal()) {
   return null;
 }
 
+// Días de semana del rango que caen en vacaciones de Ajustes → Año escolar (sin el verano, que
+// llenaría los calendarios) → [{ fecha, tipo, nombre }] (nombre = descripción o null). Para marcarlos en los calendarios (GET /api/feriados).
+function vacacionesEntre(desde, hasta) {
+  const resultado = [];
+  for (const dia = fechaDe(desde); ; dia.setDate(dia.getDate() + 1)) {
+    const fecha = isoDe(dia);
+    if (fecha > hasta) break;
+    const semana = dia.getDay();
+    const periodo = semana > 0 && semana < 6 ? periodoEn(fecha) : null;
+    if (periodo) resultado.push({ fecha, tipo: periodo.tipo, nombre: periodo.nombre || null });
+  }
+  return resultado;
+}
+
 module.exports = {
-  feriadosDelAnio, esFeriado, feriadosEntre, quitarRegistrosEnFeriados, esFutura, diaNoCuenta, quitarRegistrosFuturos,
-  diasDeClase, motivoSinClases, diaDeClasesAnterior,
+  feriadosDelAnio, esFeriado, feriadosEntre, quitarRegistrosSinClases, esFutura, diaNoCuenta, quitarRegistrosFuturos,
+  diasDeClase, motivoSinClases, diaDeClasesAnterior, esVacaciones, vacacionesEntre,
 };

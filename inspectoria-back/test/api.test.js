@@ -134,6 +134,43 @@ test('año escolar: se consulta, solo admin lo cambia, valida y se restablece', 
   assert.equal(restablecido.datos.calendario.porDefecto, true);
 });
 
+test('año escolar: un receso nuevo deja de contar al tiro y quitarlo dice qué días volver a traer', async () => {
+  const { abrirDb, guardar } = require('../src/services/asistencia');
+  const db = abrirDb();
+  const alumno = { rut: '44444444-4', nombres: 'Dani', apellidos: 'Receso' }; // ficticio
+  const registros = [{ fecha: '2026-09-10', estado: 'P' }, { fecha: '2026-09-15', estado: 'A' }];
+  guardar(db, { curso: '8°B', anio: 2026, mes: 9, alumnos: [{ ...alumno, registros }] });
+  const fechas = () => db.prepare(`SELECT a.fecha FROM asistencia a JOIN matricula m ON m.id_matricula = a.id_matricula
+    WHERE m.rut_alumno = '44444444-4' ORDER BY a.fecha`).pluck().all();
+  assert.deepEqual(fechas(), ['2026-09-10', '2026-09-15']);
+
+  const ruta = '/ajustes/calendario';
+  const invierno = { nombre: 'Vacaciones de invierno', desde: '2026-06-22', hasta: '2026-07-03' };
+  const receso = { tipo: 'receso', nombre: '', desde: '2026-09-14', hasta: '2026-09-17' }; // sin descripción
+  const conReceso = await api(pc, ruta, {
+    method: 'PUT', token: tokenPc, body: { anio: 2026, fin: '2026-12-18', vacaciones: [invierno, receso] },
+  });
+  assert.equal(conReceso.status, 200, JSON.stringify(conReceso.datos));
+  assert.equal(conReceso.datos.diasLiberados, null);
+  assert.deepEqual(fechas(), ['2026-09-10']); // la falta del 15-09 ya no cuenta
+
+  // Los calendarios marcan esos días como vacaciones
+  const { datos } = await api(pc, '/feriados?desde=2026-09-01&hasta=2026-09-30', { token: tokenPc });
+  assert.deepEqual(datos.vacaciones.map((v) => v.fecha), ['2026-09-14', '2026-09-15', '2026-09-16', '2026-09-17']);
+  assert.deepEqual(datos.vacaciones[0], { fecha: '2026-09-14', tipo: 'receso', nombre: null });
+  const dia = await api(pc, '/feriados/dia?fecha=2026-09-15', { token: tokenPc });
+  assert.equal(dia.datos.sinClases.periodo, 'receso');
+  assert.ok(datos.feriados.some((f) => f.fecha === '2026-09-18'));
+
+  // Si el colegio decide que sí cuentan, se quita el receso: hay que volver a traer esos días
+  const sinReceso = await api(pc, ruta, {
+    method: 'PUT', token: tokenPc, body: { anio: 2026, fin: '2026-12-18', vacaciones: [invierno] },
+  });
+  assert.deepEqual(sinReceso.datos.diasLiberados, { desde: '2026-09-14', hasta: '2026-09-17' });
+  assert.equal((await api(pc, `${ruta}?anio=2026`, { method: 'DELETE', token: tokenPc })).status, 200);
+  db.close();
+});
+
 test('asistencia por clase de una semana: días, faltantes y bloques por alumno', async () => {
   const { abrirDb, guardar } = require('../src/services/asistencia');
   const db = abrirDb();

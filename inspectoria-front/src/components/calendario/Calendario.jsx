@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { fechaLocal } from '../../utilidades/fechas.js';
+import { etiquetaPeriodo, tipoPeriodo } from '../../logica/calendarioEscolar.js';
 import { DIAS, aplicarArrastre, rangoArrastre } from './fechasCalendario.js';
 
 // Mantener presionado (táctil) antes de empezar a arrastrar; si el dedo se mueve antes, es scroll
@@ -8,18 +9,32 @@ const ESPERA_TACTIL = 350;
 const TOLERANCIA_TACTIL = 10; // px
 
 // Calendario base: grilla de lunes a domingo con cabecera, día actual y los días sin datos
-// (fin de semana, feriado, sin registro, de otro mes). Cada calendario decide solo cómo se ven
+// (fin de semana, feriado, vacaciones, sin registro, de otro mes). Cada calendario decide solo cómo se ven
 // sus días con datos (renderDia). Si recibe seleccionables + onAlternar, los días se pueden
 // elegir con un clic; con onSeleccionar además se puede arrastrar (en táctil: mantener
 // presionado y deslizar) y usar Shift+clic para elegir un rango.
 //
 // celdas: [{ iso, fuera } | null]  (cuadriculaMes o celdasRango de fechasCalendario.js)
-// feriados: Map(iso → nombre)
+// feriados: Map(iso → nombre) · vacaciones: Map(iso → { tipo, nombre }) (períodos sin clases de
+//   Ajustes → Año escolar: vacaciones, receso, interferiado, suspensión; no tienen registros)
 // renderDia(iso, { etiqueta, finde }) → { clase?, titulo, contenido?, onClick? } | null (null = día sin datos)
 // seleccionables: Map(iso → { claves, estado }) · seleccion: [clave]
 // onAlternar(claves): alterna un día · onSeleccionar(nueva): reemplaza la selección (arrastre, Shift+clic)
+// Marca de un día sin registros que es feriado (tiene prioridad) o está en un período sin clases
+function marcaSinClases(iso, feriados, vacaciones) {
+  if (feriados?.has(iso)) return { marca: 'Feriado', clase: 'feriado', titulo: `feriado (${feriados.get(iso)})` };
+  const periodo = vacaciones?.get(iso);
+  if (!periodo) return null;
+  const tipo = tipoPeriodo(periodo.tipo);
+  const nombre = etiquetaPeriodo(tipo);
+  const descripcion = periodo.nombre && periodo.nombre !== nombre ? ` (${periodo.nombre})` : '';
+  return {
+    marca: etiquetaPeriodo(tipo, { corto: true }), clase: `vacaciones periodo-${tipo}`, titulo: `${nombre}${descripcion}`,
+  };
+}
+
 export default function Calendario({
-  celdas, feriados, renderDia, seleccionables, seleccion = [], onAlternar, onSeleccionar, className = '',
+  celdas, feriados, vacaciones, renderDia, seleccionables, seleccion = [], onAlternar, onSeleccionar, className = '',
 }) {
   const grilla = useRef(null);
   const gesto = useRef(null); // { id, tipo, inicio, x, y, timer, activo, actual, modo, base }
@@ -146,12 +161,15 @@ export default function Calendario({
     const dia = renderDia(iso, { etiqueta, finde });
 
     if (!dia) {
-      if (feriados?.has(iso)) {
+      // Feriado o período sin clases: igual que un fin de semana, con la marca (el nombre o la
+      // descripción va en el title). Cada tipo de período con su color: .vacaciones.periodo-<tipo>
+      const sinClases = marcaSinClases(iso, feriados, vacaciones);
+      if (sinClases) {
         return (
-          <div key={iso} data-fecha={iso} className={`calendario-dia finde feriado${claseHoy}`}
-            title={`${etiqueta}: feriado (${feriados.get(iso)})`}>
+          <div key={iso} data-fecha={iso} className={`calendario-dia finde ${sinClases.clase}${claseHoy}`}
+            title={`${etiqueta}: ${sinClases.titulo}`}>
             {numero}
-            <small className="calendario-feriado">Feriado</small>
+            <small className="calendario-feriado">{sinClases.marca}</small>
           </div>
         );
       }

@@ -1,6 +1,6 @@
 // Textos de la tarjeta de día sin clases (components/ui/SinClases.jsx)
 import { describe, expect, it } from 'vitest';
-import { textoSinClases } from '../components/ui/SinClases.jsx';
+import { textoSinClases, tituloSinClases } from '../components/ui/SinClases.jsx';
 
 describe('textoSinClases', () => {
   const hoy = '2026-12-12';
@@ -15,5 +15,15 @@ describe('textoSinClases', () => {
       .toBe('El viernes 18-09-2026 es feriado (Independencia Nacional): no hay clases.');
     expect(textoSinClases('2026-06-24', { tipo: 'vacaciones', nombre: 'Vacaciones de invierno' }, hoy))
       .toBe('El miércoles 24-06-2026 no hay clases: Vacaciones de invierno (Ajustes → Año escolar).');
+  });
+});
+
+describe('tituloSinClases', () => {
+  it('en un período de Ajustes → Año escolar usa su tipo', () => {
+    expect(tituloSinClases({ tipo: 'vacaciones', nombre: 'Receso', periodo: 'receso' })).toBe('Receso');
+    expect(tituloSinClases({ tipo: 'vacaciones', nombre: 'Interferiado', periodo: 'interferiado' })).toBe('Interferiado');
+    expect(tituloSinClases({ tipo: 'vacaciones', nombre: 'Vacaciones de verano', periodo: 'vacaciones' })).toBe('Vacaciones');
+    expect(tituloSinClases({ tipo: 'vacaciones', nombre: 'Vacaciones de invierno' })).toBe('Vacaciones'); // sin periodo
+    expect(tituloSinClases({ tipo: 'feriado', nombre: 'Navidad' })).toBe('Feriado');
   });
 });

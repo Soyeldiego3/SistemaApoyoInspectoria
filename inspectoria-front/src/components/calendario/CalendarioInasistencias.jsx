@@ -1,7 +1,8 @@
 import NumberFlow from '@number-flow/react';
 import { Skeleton } from '../ui/Skeleton.jsx';
-import { useFeriados } from '../../hooks/feriados.js';
+import { useFeriados, useVacaciones } from '../../hooks/feriados.js';
 import Calendario from './Calendario.jsx';
+import LeyendaPeriodos from './LeyendaPeriodos.jsx';
 import { celdasRango } from './fechasCalendario.js';
 
 // Opacidad de cada nivel de intensidad (también la usa la leyenda, así coinciden)
@@ -9,10 +10,11 @@ const NIVELES = [0.35, 0.55, 0.75, 1];
 
 // Calendario de inasistencias (Gráficos): una fila por semana, color más intenso = más inasistencias.
 // dias: [{ fecha, inasistencias }] solo con los días que tienen registro de asistencia.
-// Los feriados no tienen registros (el back no los guarda): la base los marca con su nombre.
+// Los feriados y las vacaciones no tienen registros (el back no los guarda): la base los marca.
 // onElegirDia(fecha): se llama al hacer clic en un día con inasistencias (abre la lista de alumnos).
 export default function CalendarioInasistencias({ desde, hasta, dias = [], onElegirDia }) {
   const feriados = useFeriados(desde, hasta);
+  const vacaciones = useVacaciones(desde, hasta);
   if (!dias.length || !desde || !hasta) return <Skeleton h={160} />;
   const porFecha = new Map(dias.map((d) => [d.fecha, d.inasistencias]));
   const maximo = Math.max(1, ...dias.map((d) => d.inasistencias));
@@ -39,9 +41,13 @@ export default function CalendarioInasistencias({ desde, hasta, dias = [], onEle
 
   return (
     <div>
-      <Calendario celdas={celdasRango(desde, hasta)} feriados={feriados} renderDia={renderDia} />
+      <Calendario celdas={celdasRango(desde, hasta)} feriados={feriados} vacaciones={vacaciones} renderDia={renderDia} />
       <div className="calendario-leyenda" aria-hidden="true">
-        Menos {NIVELES.map((o) => <i key={o} style={{ opacity: o }} />)} Más inasistencias
+        {/* Períodos sin clases del rango (vacaciones, receso…), con el color de su tipo */}
+        <LeyendaPeriodos vacaciones={vacaciones} enRango={(iso) => iso >= desde && iso <= hasta} />
+        <span className="calendario-leyenda-escala">
+          Menos {NIVELES.map((o) => <i key={o} style={{ opacity: o }} />)} Más inasistencias
+        </span>
       </div>
     </div>
   );
