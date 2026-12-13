@@ -13,15 +13,34 @@ const DB_FILE = process.env.DB_FILE || path.join(__dirname, 'data', 'inspectoria
 
 const db = new DatabaseSync(DB_FILE);
 db.exec('PRAGMA foreign_keys = ON');
-// Excepciones por bloque horario (1 a 5) de un alumno presente ese día, p. ej. faltó a la clase de después de almuerzo.
-// Lo demás de cada bloque se deduce del día (atraso, retiro, reingreso) en index.html.
-db.exec(`CREATE TABLE IF NOT EXISTS bloques (
+// Excepciones por periodo de clase (1 a 13, el horario está en index.html) de un alumno presente ese día, p. ej.
+// faltó a la clase de después de almuerzo. Lo demás de cada periodo se deduce del día (atraso, retiro, reingreso).
+const tablaBloques = nombre => `CREATE TABLE IF NOT EXISTS ${nombre} (
   alumno_id INTEGER NOT NULL REFERENCES alumnos(id),
   fecha     TEXT    NOT NULL,
-  bloque    INTEGER NOT NULL CHECK (bloque BETWEEN 1 AND 5),
+  bloque    INTEGER NOT NULL CHECK (bloque BETWEEN 1 AND 13),
   estado    TEXT    NOT NULL CHECK (estado IN ('P','A','T')),
   PRIMARY KEY (alumno_id, fecha, bloque)
-) WITHOUT ROWID`);
+) WITHOUT ROWID`;
+db.exec(tablaBloques('bloques'));
+// Antes había 5 bloques de 90 min. Si la base todavía tiene ese esquema, se respalda y cada bloque antiguo pasa a los
+// dos periodos que cubría: 08:00–09:30 → 1 y 2, 09:45–11:15 → 3 y 4, 11:30–13:00 → 5 y 6, 14:00–15:30 → 8 y 9,
+// 15:45–17:15 → 10 y 11.
+if (/BETWEEN 1 AND 5\b/.test(db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'bloques'`).get().sql)) {
+  const dir = path.join(path.dirname(DB_FILE), 'backups');
+  require('fs').mkdirSync(dir, { recursive: true });
+  db.prepare('VACUUM INTO ?').run(path.join(dir, `antes-de-periodos-${new Date().toISOString().replace(/[:T.]/g, '-').slice(0, 23)}.sqlite`));
+  db.exec('BEGIN');
+  try {
+    db.exec(`${tablaBloques('bloques_periodos')};
+      WITH m(antiguo, periodo) AS (VALUES (1, 1), (1, 2), (2, 3), (2, 4), (3, 5), (3, 6), (4, 8), (4, 9), (5, 10), (5, 11))
+      INSERT INTO bloques_periodos (alumno_id, fecha, bloque, estado)
+        SELECT b.alumno_id, b.fecha, m.periodo, b.estado FROM bloques b JOIN m ON m.antiguo = b.bloque;
+      DROP TABLE bloques;
+      ALTER TABLE bloques_periodos RENAME TO bloques;`);
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
 // Observaciones del libro de clases (anotaciones, citaciones, entrevistas). Independientes de la asistencia.
 db.exec(SQL_OBSERVACIONES);
 const todas = sql => db.prepare(sql).all();

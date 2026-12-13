@@ -229,7 +229,10 @@ let TODAY,ANIO,FER,CURSOS,AL,ORD,CURSO_OPT,TODOS;
 const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const DIAS=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
 const MES_LECT=[3,4,5,6,7,8,9,10,11,12];
-const BLOQUES=['08:00 – 09:30','09:45 – 11:15','11:30 – 13:00','14:00 – 15:30','15:45 – 17:15'];
+// Periodos de clase (el valor de cada opción es su número, 1 a 13). Sin clases: reflexión 08:00–08:15 y recreos
+// 09:45–10:05 y 11:30–11:45.
+const BLOQUES=['08:15 – 09:00','09:00 – 09:45','10:05 – 10:50','10:50 – 11:30','11:45 – 12:25','12:25 – 13:10','13:10 – 14:00',
+  '14:00 – 14:45','14:45 – 15:30','15:30 – 16:15','16:15 – 17:00','17:00 – 17:45','17:45 – 18:45'];
 const LBL={P:'Presente',A:'Ausente',T:'Atraso',N:'Sin registrar'};
 
 const pad=n=>String(n).padStart(2,'0');
@@ -247,7 +250,7 @@ const nombre=a=>a.apellidos+', '+a.nombres;
 const ASIS=new Map(),ATR=new Map(),RET=new Map(),REI=new Map(),BLQ=new Map();
 const clave=(rut,f)=>rut+'|'+f;
 const estado=(rut,f)=>ASIS.get(clave(rut,f));
-// Estado de un alumno en un bloque (1 a 5). Parte del estado del día y lo ajusta con lo que pasó en él:
+// Estado de un alumno en un periodo (1 a 13). Parte del estado del día y lo ajusta con lo que pasó en él:
 // una excepción guardada para ese bloque, el reingreso (llega a mitad de bloque → T; sin retiro, faltó al
 // bloque anterior), el retiro (ausente en los bloques que empiezan después) y la hora del atraso.
 const minutos=h=>{const[a,b]=String(h).split(':').map(Number);return a*60+b};

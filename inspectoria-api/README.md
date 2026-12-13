@@ -40,7 +40,7 @@ Abre `/panel.html` (por ejemplo `http://50.19.6.170:8080/panel.html`) o usa el e
   - Modelo: perfiles por alumno (excelente, regular, irregular, crónico, crítico, atrasador) derivados del RUT; ausencias en episodios de 1 a 5 días con enfriamiento; más ausencias en invierno, lunes, viernes y días puente; brotes por curso; días difíciles con más atrasos. Niveles: **baja ≈ 97 % (por defecto)**, normal ≈ 93 % (como un colegio real), alta ≈ 89 % y muy alta ≈ 87 % de asistencia. Hay ~15 % de alumnos excelentes; las rachas de 3 o más faltas se concentran en crónico y crítico. *Regenerar todo* agrega por defecto dos semanas de vacaciones de invierno (2026, RM: 22 de junio al 3 de julio).
   - *Máximo de faltas por alumno al año* (10 por defecto, vacío = sin tope, sirve con cualquier nivel): cada alumno queda con el tope, tope − 1 o tope − 2 faltas como máximo, contando las que ya tiene guardadas ese año. Se quitan primero los episodios más largos. Con «baja» y tope 10 (año completo): mediana de 4 a 5 faltas, ~50 % con 0 a 4, mínimo ≈ 94,6 %, atrasos ≈ 5 por alumno. Las faltas puestas a mano no tienen tope; sirven para armar los casos problemáticos.
   - *Dejar listos los meses anteriores* (marcado por defecto): los atrasos anteriores al corte quedan justificados, también los que ya existían. El corte deja sin tocar los últimos N meses contando el de «hasta» (por defecto 2: con hasta en diciembre, noviembre y diciembre quedan con atrasos sin justificar). Las inasistencias se justifican en el Sistema de Apoyo.
-  - *Variaciones por bloque* (marcado por defecto): algunos alumnos presentes faltan a un bloque (sobre todo después de almuerzo); se guardan en la tabla `bloques`. En «Asistencia por clase», además, los retiros, reingresos y atrasos largos se reflejan en los bloques que corresponden.
+  - *Variaciones por bloque* (marcado por defecto): algunos alumnos presentes faltan a un periodo de clase (sobre todo en la tarde); se guardan en la tabla `bloques` (periodo 1 a 13). En «Asistencia por clase», además, los retiros, reingresos y atrasos largos se reflejan en los bloques que corresponden.
   - *Generar observaciones* (marcado por defecto): anotaciones, citaciones y entrevistas en la tabla `observaciones`. Son raras: en un año, unas 1 a 8 por curso (≈ 3 a 4 en promedio), más del 85 % de los alumnos sin ninguna y como máximo 3 por alumno. Caen en días en que el alumno estuvo presente; con «Dejar listos», las anteriores al corte quedan cerradas y revisadas.
 
 Las ediciones del panel no cambian la estructura de `index.html` ni de `/api/*`: solo los datos.
@@ -63,7 +63,7 @@ El panel puede borrar y regenerar todos los datos, y cualquiera que conozca la c
 | `GET /api/atrasos` | `rut, fecha, hora, just` |
 | `GET /api/retiros` | `rut, fecha, hora, quien, motivo` |
 | `GET /api/reingresos` | `rut, fecha, hora, motivo` |
-| `GET /api/bloques` | `[rut, fecha, bloque, estado]` (excepciones por bloque; la tabla se crea al iniciar el servidor) |
+| `GET /api/bloques` | `[rut, fecha, bloque, estado]` (excepciones por periodo de clase, 1 a 13; la tabla se crea al iniciar el servidor y, si tenía el esquema antiguo de 5 bloques, se migra con respaldo) |
 
 ### Observaciones (requieren sesión; vista «Libro de clases › Observaciones»)
 La tabla `observaciones` se crea al iniciar el servidor (`observaciones-routes.js`). Es independiente de la asistencia: no está en `ACT` ni la tocan «Registros por día», pasar lista ni la grilla.

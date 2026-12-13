@@ -96,8 +96,9 @@ const APELLIDOS = ['González', 'Muñoz', 'Rojas', 'Díaz', 'Pérez', 'Soto', 'C
   'Romero', 'Aravena', 'Vargas', 'Vidal', 'Pino', 'Bustos', 'Leiva', 'Toro', 'Ibáñez', 'Ruiz', 'Cáceres', 'Paredes', 'Lagos', 'Acuña'];
 const MOTIVOS_RETIRO = [['Control médico', 34], ['Malestar de salud', 22], ['Trámite familiar', 20], ['Emergencia familiar', 12], ['Hora dental', 12]];
 const QUIEN_RETIRA = [['Apoderado titular', 45], ['Apoderado suplente', 35], ['Madre', 10], ['Padre', 6], ['Abuela', 4]];
-// Bloque (2 a 5) al que falta un alumno que estaba presente: más después de almuerzo.
-const BLOQUE_FUGA = [[4, 40], [5, 25], [3, 20], [2, 15]];
+// Periodo (2 a 13, horario en index.html) al que falta un alumno que estaba presente: más en la tarde (sobre todo
+// desde las 14:00) y después de los recreos, pocos al final del día.
+const BLOQUE_FUGA = [[8, 18], [9, 14], [7, 12], [5, 10], [3, 8], [6, 8], [10, 8], [4, 7], [2, 5], [11, 5], [12, 3], [13, 2]];
 const MOTIVOS_REINGRESO = [['Retraso de transporte', 38], ['Control médico', 32], ['Trámite familiar', 22], ['Examen médico', 8]];
 
 /* ---------- Observaciones (anotaciones, citaciones, entrevistas) ----------
