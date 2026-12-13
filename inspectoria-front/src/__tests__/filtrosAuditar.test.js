@@ -1,7 +1,91 @@
-import { describe, expect, it } from 'vitest';
 import {
-  ORDENES_ALERTAS, fechasDelPeriodo, opcionesOrdenPrioridad, ordenarAlertas, ordenarPrioridad, paginar, siguienteOrden,
+  afterEach, beforeEach, describe, expect, it, vi,
+} from 'vitest';
+import {
+  ORDENES_ALERTAS, agruparPorAlumno, fechasDelPeriodo, filtrosAviso, opcionesOrdenPrioridad, ordenarAlertas, ordenarPrioridad,
+  paginar, rutaAviso, siguienteOrden, textoAviso,
 } from '../logica/filtrosAuditar.js';
+
+describe('número rojo del menú (filtrosAviso, textoAviso, rutaAviso)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 13, 10, 0)); // 13 de diciembre de 2026
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('sin filtros guardados: últimos 30 días, todos los cursos', () => {
+    expect(filtrosAviso(null)).toEqual({ periodo: '30dias', desde: '2026-11-14', hasta: '2026-12-13', curso: '' });
+    expect(textoAviso(filtrosAviso(null))).toBe('Últimos 30 días');
+  });
+
+  it('usa el período y el curso de Auditoría (recalculando el rango)', () => {
+    const aviso = filtrosAviso({ periodo: 'mes', desde: '2026-11-01', hasta: '2026-11-20', curso: '7°A', q: 'ana' });
+    expect(aviso).toEqual({ periodo: 'mes', desde: '2026-12-01', hasta: '2026-12-13', curso: '7°A' });
+    expect(textoAviso(aviso)).toBe('Este mes · 7°A');
+  });
+
+  it('un período que Alertas no acepta (p. ej. "Hoy" de A quién citar) cuenta 30 días', () => {
+    expect(filtrosAviso({ periodo: 'hoy', curso: '8°B' })).toMatchObject({ periodo: '30dias', curso: '8°B' });
+    expect(filtrosAviso({ periodo: 'mes:2026-10' }).periodo).toBe('30dias');
+  });
+
+  it('"Elegir fechas" usa sus fechas; sin fechas, 30 días', () => {
+    const aviso = filtrosAviso({ periodo: 'personalizado', desde: '2026-10-01', hasta: '2026-11-30', curso: '' });
+    expect(aviso).toEqual({ periodo: 'personalizado', desde: '2026-10-01', hasta: '2026-11-30', curso: '' });
+    expect(textoAviso(aviso)).toBe('del 01-10-2026 al 30-11-2026');
+    expect(filtrosAviso({ periodo: 'personalizado', desde: '', hasta: '' }).periodo).toBe('30dias');
+  });
+
+  it('rutaAviso abre Alertas con ese período y curso', () => {
+    expect(rutaAviso({ periodo: 'mes', curso: '7°A' })).toBe('/auditar?tab=alertas&periodo=mes&curso=7%C2%B0A&origen=aviso');
+    expect(rutaAviso({ periodo: 'personalizado', desde: '2026-10-01', hasta: '2026-11-30', curso: '' }))
+      .toBe('/auditar?tab=alertas&periodo=personalizado&desde=2026-10-01&hasta=2026-11-30&origen=aviso');
+  });
+});
+
+describe('agruparPorAlumno (una tarjeta por alumno en Alertas)', () => {
+  const alerta = (rut, tipo, prioridad, estado, ultimaEvidencia) => ({
+    clave: `${rut}:${tipo}`, rut, nombres: `N${rut}`, apellidos: `A${rut}`, curso: '7°A', tipo, prioridad, estado, ultimaEvidencia,
+  });
+  // Orden del back: pendientes, prioridad, más recientes
+  const alertas = [
+    alerta('1', 'caida', 'alta', 'nueva', '2026-12-10'),
+    alerta('2', 'licencias', 'alta', 'nueva', '2026-12-09'),
+    alerta('1', 'mismo_dia', 'media', 'nueva', '2026-12-11'),
+    alerta('1', 'licencias', 'alta', 'revisada', '2026-12-01'),
+    alerta('3', 'mismo_dia', 'alta', 'descartada', '2026-11-20'),
+    alerta('3', 'fin_de_semana', 'media', 'revisada', '2026-11-25'),
+  ];
+
+  it('junta los motivos de cada alumno, en el orden del back', () => {
+    const grupos = agruparPorAlumno(alertas);
+    expect(grupos.map((g) => g.rut)).toEqual(['1', '2', '3']);
+    expect(grupos[0].alertas.map((a) => a.tipo)).toEqual(['caida', 'mismo_dia', 'licencias']); // pendientes primero
+    expect(grupos[0]).toMatchObject({ nombres: 'N1', curso: '7°A', clave: '1', ultimaEvidencia: '2026-12-11' });
+  });
+
+  it('estado: pendiente si algún motivo lo está; si no, gestionada', () => {
+    const [uno, , tres] = agruparPorAlumno(alertas);
+    expect(uno.estado).toBe('nueva');
+    expect(tres.estado).toBe('gestionada');
+  });
+
+  it('prioridad: la más alta entre los pendientes (o entre todos si no queda ninguno)', () => {
+    const soloMediaPendiente = agruparPorAlumno([
+      alerta('9', 'mismo_dia', 'media', 'nueva', '2026-12-01'),
+      alerta('9', 'caida', 'alta', 'revisada', '2026-12-02'),
+    ]);
+    expect(soloMediaPendiente[0].prioridad).toBe('media');
+    expect(agruparPorAlumno(alertas)[2].prioridad).toBe('alta'); // ninguno pendiente: la más alta de todos
+  });
+
+  it('ordenarAlertas también ordena los grupos', () => {
+    const grupos = agruparPorAlumno(alertas);
+    expect(ordenarAlertas(grupos, 'recientes').map((g) => g.rut)).toEqual(['1', '2', '3']);
+    expect(ordenarAlertas(grupos, 'media').map((g) => g.rut)).toEqual(['1', '2', '3']);
+    expect(agruparPorAlumno([])).toEqual([]);
+  });
+});
 
 describe('fechasDelPeriodo (chips de una alerta)', () => {
   const fechas = ['2026-08-19', '2026-10-13', '2026-11-18', '2026-12-07', '2026-12-11'];

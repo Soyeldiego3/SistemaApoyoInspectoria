@@ -8,15 +8,17 @@ import { useVistaCarta } from '../../logica/casos.js';
 // Nuevo caso y, al guardar, avisa con "Ver carta" (vista previa de la carta de citación) o
 // "Ver caso" si no se citó. Queda montado aunque el panel se cierre, para mostrar la carta.
 // solicitud: { alumno?, inicial? } para abrir el panel, o null (cerrado).
-// onCreado({ caso, idCitacion }) después de guardar (por ejemplo, para recargar la pantalla).
+// onCreado({ caso, idCitacion, clavesAlerta? }) después de guardar (por ejemplo, para recargar la
+// pantalla). clavesAlerta: los motivos de alerta elegidos en el panel (desde Auditoría → Alertas).
 export default function CitarApoderado({ solicitud, onCerrar, onCreado }) {
   const avisar = useAvisos();
   const navigate = useNavigate();
   const carta = useVistaCarta();
 
-  const creado = ({ caso, idCitacion }) => {
+  const creado = (datos) => {
+    const { caso, idCitacion } = datos;
     onCerrar();
-    onCreado?.({ caso, idCitacion });
+    onCreado?.(datos);
     const nombre = `${caso.nombres} ${caso.apellidos}`;
     avisar({
       tipo: 'ok',

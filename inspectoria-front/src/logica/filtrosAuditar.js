@@ -1,3 +1,6 @@
+import { PERIODOS, rangoPeriodo } from '../utilidades/periodos.js';
+import { fechaCorta } from '../utilidades/fechas.js';
+
 // Memoria de los filtros de Auditar mientras la app siga abierta (se pierde al cerrarla).
 // Así, al ir a otra sección y volver, Auditar queda donde estaba: pestaña, curso, tipo,
 // período y los filtros internos de cada pestaña.
@@ -61,6 +64,42 @@ export function ordenarAlertas(lista, orden) {
   return [...lista];
 }
 
+// Alertas agrupadas por alumno (Auditoría → Alertas: una tarjeta por alumno con todos sus motivos).
+// alertas: las del back, ya ordenadas (pendientes, prioridad, más recientes). Cada grupo:
+// { rut, nombres, apellidos, curso, alertas, estado, prioridad, ultimaEvidencia, clave }
+//  - estado: 'nueva' si algún motivo está pendiente; si no, 'gestionada'
+//  - prioridad: la más alta entre los pendientes (o entre todos, si ya no queda ninguno pendiente)
+//  - alertas: pendientes primero, luego prioridad alta → media (empates: el orden del back)
+// Los grupos salen en el orden del primer motivo de cada alumno (el orden del back), así ordenarAlertas
+// sirve igual sobre los grupos.
+const PESO_PRIORIDAD = { alta: 0, media: 1 };
+export function agruparPorAlumno(alertas = []) {
+  const grupos = new Map();
+  for (const alerta of alertas) {
+    if (!grupos.has(alerta.rut)) {
+      grupos.set(alerta.rut, {
+        rut: alerta.rut, nombres: alerta.nombres, apellidos: alerta.apellidos, curso: alerta.curso, alertas: [],
+      });
+    }
+    grupos.get(alerta.rut).alertas.push(alerta);
+  }
+  const pendiente = (a) => (a.estado === 'nueva' ? 0 : 1);
+  return [...grupos.values()].map((g) => {
+    const motivos = [...g.alertas].sort((a, b) => pendiente(a) - pendiente(b)
+      || (PESO_PRIORIDAD[a.prioridad] ?? 9) - (PESO_PRIORIDAD[b.prioridad] ?? 9));
+    const pendientes = motivos.filter((a) => a.estado === 'nueva');
+    const paraPrioridad = pendientes.length ? pendientes : motivos;
+    return {
+      ...g,
+      clave: g.rut,
+      alertas: motivos,
+      estado: pendientes.length ? 'nueva' : 'gestionada',
+      prioridad: paraPrioridad.some((a) => a.prioridad === 'alta') ? 'alta' : 'media',
+      ultimaEvidencia: motivos.reduce((max, a) => ((a.ultimaEvidencia || '') > max ? a.ultimaEvidencia : max), ''),
+    };
+  });
+}
+
 // Orden de "A quién citar" (BotonOrden). El primero es el del back (prioridad alta → media → baja).
 // `corto`: texto del botón; `label`: descripción completa (title / lectores de pantalla).
 export const ORDENES_PRIORIDAD = [
@@ -97,11 +136,42 @@ export function ordenarPrioridad(lista, orden) {
   return [...lista];
 }
 
-// Aviso del menú (número rojo sobre "Auditoría"): cuenta las alertas pendientes de este
-// período, en todos los cursos. Al hacer clic se abre exactamente esa vista
-// (Alertas → Pendientes, sin filtros), así el número coincide con lo que se ve.
+// Períodos que acepta la pestaña Alertas: las alertas de patrón necesitan al menos 15 días de clase
+// con datos (y "caída" 20), así que no se ofrecen períodos más cortos que un mes. Con "Este mes" a
+// comienzos de mes aparece el aviso "se necesitan al menos 15 días"; las demás alertas sí se ven.
+export const PERIODOS_ALERTAS = ['30dias', 'mes', '2meses', 'anio', 'personalizado'];
+
+// Aviso del menú (número rojo sobre "Auditoría"): alumnos con alertas pendientes con el período y el
+// curso elegidos en Auditoría (la búsqueda y el tipo de alerta no cuentan). Sin filtros guardados (no
+// se ha entrado a Auditoría desde que se abrió la app) o con un período que Alertas no acepta (p. ej.
+// "Hoy" en A quién citar): "Últimos 30 días", como Auditoría al pasar a Alertas.
+// Al hacer clic se abre exactamente esa vista (Alertas → Pendientes), así el número coincide.
 export const PERIODO_AVISO = '30dias';
-export const RUTA_AVISO = '/auditar?tab=alertas&origen=aviso';
+export function filtrosAviso(filtros = memoriaAuditar.filtros) {
+  const conFechas = filtros?.periodo !== 'personalizado' || (filtros.desde && filtros.hasta);
+  const periodo = filtros && PERIODOS_ALERTAS.includes(filtros.periodo) && conFechas ? filtros.periodo : PERIODO_AVISO;
+  // Los períodos relativos (mes, 30 días…) se recalculan por si cambió el día
+  const rango = periodo === 'personalizado' ? { desde: filtros.desde, hasta: filtros.hasta } : rangoPeriodo(periodo);
+  return { periodo, ...rango, curso: filtros?.curso || '' };
+}
+// "Últimos 30 días", "Este mes · 7°A", "del 01-10-2026 al 30-11-2026" (texto del número)
+export function textoAviso({ periodo, desde, hasta, curso } = filtrosAviso()) {
+  const texto = periodo === 'personalizado'
+    ? `del ${fechaCorta(desde)} al ${fechaCorta(hasta)}`
+    : PERIODOS.find((p) => p.id === periodo)?.label || '';
+  return curso ? `${texto} · ${curso}` : texto;
+}
+// Ruta de Alertas → Pendientes con esos filtros (Audit.jsx la aplica con ?origen=aviso)
+export function rutaAviso({ periodo, desde, hasta, curso } = filtrosAviso()) {
+  const p = new URLSearchParams({ tab: 'alertas', periodo });
+  if (periodo === 'personalizado') {
+    p.set('desde', desde);
+    p.set('hasta', hasta);
+  }
+  if (curso) p.set('curso', curso);
+  p.set('origen', 'aviso');
+  return `/auditar?${p}`;
+}
 export function prepararAvisoAlertas() {
   memoriaAuditar.filtroAlertas = 'nuevas';
   memoriaAuditar.tipoAlerta = 'todos';

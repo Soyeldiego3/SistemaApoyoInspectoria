@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { LayoutGrid, ClipboardCheck, FolderOpen, Users, BarChart3, Settings } from 'lucide-react';
 import { getConteoAlertas } from '../servicios/api.js';
 import {
-  PERIODO_AVISO, RUTA_AVISO, memoriaAuditar, prepararAvisoAlertas,
+  filtrosAviso, memoriaAuditar, prepararAvisoAlertas, rutaAviso, textoAviso,
 } from '../logica/filtrosAuditar.js';
-import { rangoPeriodo } from '../utilidades/periodos.js';
 
 const tabs = [
   { to: '/', label: 'Inicio', Icon: LayoutGrid, end: true },
@@ -34,40 +33,56 @@ export default function BottomNav() {
     if (to === '/alumnos') return isActive && !desdeAuditoria && !desdeGraficos && !desdeCasos;
     return isActive;
   };
-  // Alertas de patrones pendientes (número sobre "Auditoría"): las mismas que muestra
-  // Auditoría → Alertas → Pendientes con "Últimos 30 días" y sin filtros.
-  // Se refresca al navegar, al volver a la ventana y tras cualquier cambio de datos
-  // (gestionar una alerta, sincronizar, justificar, importar).
+  // Alumnos con alertas de patrones pendientes (número sobre "Auditoría"): los mismos que muestra
+  // Auditoría → Alertas → Pendientes con el período y el curso elegidos en Auditoría (sin búsqueda ni
+  // tipo); antes de entrar a Auditoría, "Últimos 30 días" (logica/filtrosAuditar.js → filtrosAviso).
+  // Se refresca al navegar, al volver a la ventana, al cambiar el período o el curso en Auditoría y
+  // tras cualquier cambio de datos (gestionar una alerta, sincronizar, justificar, importar).
   const [alertasNuevas, setAlertasNuevas] = useState(0);
+  const [aviso, setAviso] = useState(() => filtrosAviso());
+  const pedido = useRef(0);
   useEffect(() => {
     let activo = true;
-    const cargar = () => getConteoAlertas(rangoPeriodo(PERIODO_AVISO))
-      .then((datos) => { if (activo) setAlertasNuevas(datos?.nuevas || 0); })
-      .catch(() => {});
+    const cargar = () => {
+      const filtros = filtrosAviso();
+      pedido.current += 1;
+      const actual = pedido.current; // si llegan dos respuestas, vale la del último pedido
+      getConteoAlertas({ desde: filtros.desde, hasta: filtros.hasta, ...(filtros.curso ? { curso: filtros.curso } : {}) })
+        .then((datos) => {
+          if (!activo || actual !== pedido.current) return;
+          setAlertasNuevas(datos?.nuevas || 0);
+          setAviso(filtros);
+        })
+        .catch(() => {});
+    };
     cargar();
     window.addEventListener('alertas-actualizadas', cargar);
+    window.addEventListener('filtros-auditoria', cargar);
     window.addEventListener('focus', cargar);
     return () => {
       activo = false;
       window.removeEventListener('alertas-actualizadas', cargar);
+      window.removeEventListener('filtros-auditoria', cargar);
       window.removeEventListener('focus', cargar);
     };
   }, [pathname]);
   // "Auditoría" vuelve a donde se estaba (pestaña y filtros recordados). Solo la primera vez
   // en la sesión, si hay alertas pendientes, abre directo las alertas.
-  const destino = (to) => (to === '/auditar' && alertasNuevas > 0 && !memoriaAuditar.filtros ? RUTA_AVISO : to);
-  // El número rojo siempre lleva a las alertas pendientes que cuenta
+  const primeraVez = (to) => to === '/auditar' && alertasNuevas > 0 && !memoriaAuditar.filtros;
+  const destino = (to) => (primeraVez(to) ? rutaAviso(aviso) : to);
+  // El número rojo siempre lleva a las alertas pendientes que cuenta (mismo período y curso)
   const abrirAlertas = (e) => {
     e.preventDefault();
     e.stopPropagation();
     prepararAvisoAlertas();
-    navigate(RUTA_AVISO);
+    navigate(rutaAviso(aviso));
   };
+  const alumnosTexto = `${alertasNuevas} ${alertasNuevas === 1 ? 'alumno' : 'alumnos'} con alertas pendientes`;
   return (
     <nav className="nav" aria-label="Navegación principal">
       {tabs.map(({ to, label, Icon, end, abajo }) => (
         <NavLink key={to} to={destino(to)} end={end}
-          onClick={destino(to) === RUTA_AVISO ? prepararAvisoAlertas : undefined}
+          onClick={primeraVez(to) ? prepararAvisoAlertas : undefined}
           className={({ isActive }) => [activa(to, isActive) ? 'active' : '', abajo ? 'nav-bottom' : ''].join(' ').trim()}>
           {/* En el teléfono: ícono + texto (menú inferior). En el PC: solo texto (pestañas superiores) */}
           <span className="nav-icono"><Icon size={22} /></span>
@@ -75,8 +90,8 @@ export default function BottomNav() {
           {/* El número va al final: sobre el ícono en el teléfono, junto al texto en el PC */}
           {to === '/auditar' && alertasNuevas > 0 && (
             <span className="nav-badge" onClick={abrirAlertas}
-              aria-label={`${alertasNuevas} alertas pendientes`}
-              title={`${alertasNuevas} alertas pendientes (últimos 30 días). Clic para verlas`}>
+              aria-label={`${alumnosTexto} (${textoAviso(aviso)})`}
+              title={`${alumnosTexto} (${textoAviso(aviso)}). Clic para verlas`}>
               {alertasNuevas > 99 ? '99+' : alertasNuevas}
             </span>
           )}

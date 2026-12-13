@@ -140,14 +140,16 @@ function detectarCaida(rut, filas, referencia) {
   const ahora = asistencia(recientes);
   if (antes - ahora < umbral.puntos) return null;
   const semanas = Math.round(umbral.diasRecientes / 7);
+  // Título en días concretos ("faltó 6 de sus últimos 10 días de clases"); el cambio de % va al detalle
+  const faltasRecientes = recientes.filter(esFalta);
   return {
     clave: clave(rut, 'caida'),
     tipo: 'caida',
     prioridad: 'alta',
-    titulo: `Su asistencia bajó de ${Math.round(antes)}% a ${Math.round(ahora)}% en las últimas ${semanas} semanas`,
-    detalle: `${recientes.filter(esFalta).length} faltas en los últimos ${umbral.diasRecientes} días`
-      + ` (hasta el ${referencia.split('-').reverse().join('-')}).`,
-    evidencia: recientes.filter(esFalta).map((f) => f.fecha),
+    titulo: `Faltó ${faltasRecientes.length} de sus últimos ${recientes.length} días de clases`,
+    detalle: `Su asistencia bajó de ${Math.round(antes)} % a ${Math.round(ahora)} % (últimas ${semanas} semanas,`
+      + ` hasta el ${referencia.split('-').reverse().join('-')}).`,
+    evidencia: faltasRecientes.map((f) => f.fecha),
   };
 }
 

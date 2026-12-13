@@ -27,13 +27,15 @@ import {
   getAuditoriaCursos,
   getAuditoriaEstado,
   getAuditoriaPrioridad,
+  getCaso,
   getCursos,
 } from '../servicios/api.js';
 import { useAvisos } from '../contextos/avisos.jsx';
 import { descargar } from '../servicios/descargas.js';
 import { diaSemana, fechaCorta, fechaLocal, tituloMes } from '../utilidades/fechas.js';
 import {
-  ORDENES_ALERTAS, PERIODO_AVISO, fechasDelPeriodo, memoriaAuditar, opcionesOrdenPrioridad, ordenarAlertas, ordenarPrioridad, paginar,
+  ORDENES_ALERTAS, PERIODOS_ALERTAS, agruparPorAlumno, fechasDelPeriodo, memoriaAuditar, opcionesOrdenPrioridad,
+  ordenarAlertas, ordenarPrioridad, paginar,
 } from '../logica/filtrosAuditar.js';
 import {
   PERIODOS, PREFIJO_MES, claveMes, esPeriodoMes, rangoPeriodo, rangoSemanaClase,
@@ -58,11 +60,8 @@ const TIPOS = [
   { id: 'atrasos', label: 'Atrasos' },
 ];
 
-// Las alertas de patrón necesitan al menos 15 días de clase con datos (y "caída" 20): no se
-// ofrecen períodos más cortos que un mes. Con "Este mes" a comienzos de mes aparece el aviso
-// "se necesitan al menos 15 días" (con "Ver últimos 30 días"); las demás alertas sí se ven.
-const PERIODOS_ALERTAS = ['30dias', 'mes', '2meses', 'anio', 'personalizado'];
-// "Ayer" no se ofrece: "Hoy" sin datos ya propone ver el último día con datos
+// PERIODOS_ALERTAS (los de la pestaña Alertas) está en logica/filtrosAuditar.js: también lo usa el
+// número rojo del menú. "Ayer" no se ofrece: "Hoy" sin datos ya propone ver el último día con datos
 const PERIODOS_GENERALES = ['hoy', 'semana', 'mes', 'mesAnterior', 'personalizado'];
 // Opción del selector que abre un segundo selector con los meses antiguos (no es un período)
 const OTRO_MES = 'otroMes';
@@ -408,11 +407,11 @@ const MAX_FECHAS = 8;
 // Filas por página de la lista de alertas (cada fila es compacta hasta que se despliega)
 const POR_PAGINA_ALERTAS = 10;
 
-// Una alerta como fila compacta: alumno, título y prioridad; al tocarla se despliega el detalle
-// (fechas, gestión, nota y acciones). mostrarTipo: con el chip "Todas", el título lleva el tipo.
-function FilaAlerta({ alerta, mostrarTipo, rutaRetorno, onCambio, onVerPorClase, onAbrirCaso, cola, rango }) {
+// Un motivo (alerta) dentro de la tarjeta del alumno: título, detalle, fechas, gestión, nota y sus
+// acciones (cada motivo se atiende por separado; la tarjeta tiene además "Marcar todo revisado").
+// mostrarTipo: con "Todos los patrones", el título lleva el tipo.
+function MotivoAlerta({ alerta, mostrarTipo, onCambio, onVerPorClase, rango }) {
   const avisar = useAvisos();
-  const [abierta, setAbierta] = useState(false);
   const [nota, setNota] = useState(alerta.gestion?.nota || '');
   const [editandoNota, setEditandoNota] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -421,13 +420,6 @@ function FilaAlerta({ alerta, mostrarTipo, rutaRetorno, onCambio, onVerPorClase,
   const estado = ESTADOS_ALERTA[alerta.estado];
   // Chips: solo las fechas del período elegido (la de asistencia trae las faltas de todo el año)
   const { enPeriodo: fechas, antes } = fechasDelPeriodo(alerta.evidencia, rango);
-  const idCuerpo = `alerta-${alerta.clave}`;
-  // Ficha en Inasistencias con todas las faltas (la evidencia puede incluir justificadas, como las
-  // licencias); la de anotaciones abre las observaciones
-  const ficha = {
-    to: `/alumnos/${encodeURIComponent(alerta.rut)}?${alerta.tipo === 'anotaciones' ? 'vista=observaciones' : 'vista=inasistencias&ver=todas'}`,
-    state: { returnTo: rutaRetorno, returnLabel: 'Auditoría', cola },
-  };
 
   // guardando: false o la acción en curso ('revisada', 'descartada', 'reabrir'…)
   const gestionar = async (nuevoEstado) => {
@@ -452,98 +444,188 @@ function FilaAlerta({ alerta, mostrarTipo, rutaRetorno, onCambio, onVerPorClase,
   };
 
   return (
+    <li className="alerta-motivo">
+      <div className="alerta-motivo-cab">
+        <b>
+          {mostrarTipo && <span className="muted">{CORTO_ALERTA[alerta.tipo]} · </span>}
+          {alerta.titulo}
+        </b>
+        <span className="tags">
+          <span className={`tag ${alerta.prioridad === 'alta' ? 'bad' : 'warn'}`}>
+            {alerta.prioridad === 'alta' ? 'Alta' : 'Media'}
+          </span>
+          {estado ? <span className={`tag ${estado.clase}`}>{estado.label}</span> : <span className="tag warn">Pendiente</span>}
+        </span>
+      </div>
+      {alerta.detalle && <p className="muted">{alerta.detalle}</p>}
+      {(fechas.length > 0 || antes > 0) && (
+        <div className="tags start">
+          {fechas.slice(-MAX_FECHAS).map((fecha) => <span key={fecha} className="tag">{fechaCorta(fecha)}</span>)}
+          {fechas.length > MAX_FECHAS && <span className="muted">y {fechas.length - MAX_FECHAS} más</span>}
+          {antes > 0 && (
+            <span className="muted">{fechas.length ? 'y ' : ''}{antes} antes del período</span>
+          )}
+        </div>
+      )}
+      {gestion && (
+        <p className="muted">
+          {alerta.casosNuevos > 0 && (
+            <span className="tag warn" style={{ marginRight: 6 }}>
+              {alerta.tipo === 'asistencia_riesgo'
+                ? plural(alerta.casosNuevos, 'falta sin justificar', 'faltas sin justificar')
+                : plural(alerta.casosNuevos, 'falta nueva', 'faltas nuevas')} desde que se atendió
+            </span>
+          )}
+          {alerta.cayoBajoMinimo && (
+            <span className="tag bad" style={{ marginRight: 6 }}>Bajó del 85 % después de atenderla</span>
+          )}
+          {ESTADOS_ALERTA[gestion.estado]?.label} el {fechaCorta(fechaLocal(new Date(gestion.actualizado_en)))}
+          {gestion.usuario ? ` por ${gestion.usuario}` : ''}.
+          {gestion.nota ? ` Nota: ${gestion.nota}` : ''}
+        </p>
+      )}
+      {editandoNota && (
+        <textarea value={nota} maxLength={500} onChange={(e) => setNota(e.target.value)}
+          placeholder="Nota opcional (por ejemplo: se llamó al apoderado, cita el martes)" aria-label="Nota de la alerta" />
+      )}
+      {error && <p className="muted" role="alert" style={{ color: 'var(--bad)' }}>{error}</p>}
+      <div className="alerta-acciones">
+        {alerta.estado === 'nueva' ? (
+          <>
+            <button className="linkbtn" type="button" disabled={guardando} onClick={() => gestionar('revisada')}>
+              {guardando === 'revisada' ? 'Guardando…' : 'Marcar revisada'}
+            </button>
+            <button className="linkbtn" type="button" disabled={guardando} onClick={() => gestionar('descartada')}>
+              {guardando === 'descartada' ? 'Guardando…' : 'Descartar'}
+            </button>
+          </>
+        ) : (
+          <button className="linkbtn" type="button" disabled={guardando} onClick={() => gestionar(null)}>
+            {guardando === 'reabrir' ? 'Guardando…' : 'Volver a pendiente'}
+          </button>
+        )}
+        {editandoNota && alerta.estado !== 'nueva' && (
+          <button className="linkbtn" type="button" disabled={guardando} onClick={() => gestionar(alerta.estado)}>
+            {guardando === alerta.estado ? 'Guardando…' : 'Guardar nota'}
+          </button>
+        )}
+        {!editandoNota && (
+          <button className="linkbtn" type="button" disabled={guardando} onClick={() => setEditandoNota(true)}>
+            {gestion?.nota ? 'Editar nota' : 'Agregar nota'}
+          </button>
+        )}
+        {alerta.tipo === 'falta_bloque' && (
+          <button className="linkbtn" type="button" onClick={() => onVerPorClase(alerta.curso, alerta.ultimaEvidencia)}>
+            <LayoutList size={14} aria-hidden="true" /> Ver por clase
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+// Una tarjeta por alumno con todos sus motivos (grupo de agruparPorAlumno, logica/filtrosAuditar.js).
+// Cerrada: alumno, motivos en corto, prioridad y estado; al tocarla se despliegan los motivos.
+// Arriba: "Abrir caso y citar" (al agendar, todos los motivos pendientes quedan "Apoderado citado"),
+// "Marcar todo revisado" / "Descartar todo" (con 2 o más pendientes) y "Ver ficha".
+function TarjetaAlumno({
+  grupo, mostrarTipo, rutaRetorno, onCambio, onVerPorClase, onAbrirCaso, cola, rango,
+}) {
+  const avisar = useAvisos();
+  const [abierta, setAbierta] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const pendientes = grupo.alertas.filter((a) => a.estado === 'nueva');
+  const unico = grupo.alertas.length === 1 ? grupo.alertas[0] : null;
+  const idCuerpo = `alertas-${grupo.rut}`;
+  // Estado de la tarjeta: el del motivo si es uno solo; si no, cuántos quedan pendientes
+  const estado = unico
+    ? (ESTADOS_ALERTA[unico.estado] || { label: 'Pendiente', clase: 'warn' })
+    : pendientes.length
+      ? { label: plural(pendientes.length, 'pendiente', 'pendientes'), clase: 'warn' }
+      : { label: 'Atendidas', clase: 'ok' };
+  // Ficha en Inasistencias con todas las faltas (la evidencia puede incluir justificadas, como las
+  // licencias); si su único motivo son anotaciones, abre las observaciones
+  const soloAnotaciones = grupo.alertas.every((a) => a.tipo === 'anotaciones');
+  const ficha = {
+    to: `/alumnos/${encodeURIComponent(grupo.rut)}?${soloAnotaciones ? 'vista=observaciones' : 'vista=inasistencias&ver=todas'}`,
+    state: { returnTo: rutaRetorno, returnLabel: 'Auditoría', cola },
+  };
+
+  // Marcar todo revisado / Descartar todo: uno por uno (se conserva la nota que tuviera cada motivo)
+  const gestionarTodos = async (nuevoEstado) => {
+    setGuardando(nuevoEstado);
+    let fallidos = 0;
+    for (const alerta of pendientes) {
+      try {
+        const respuesta = await gestionarAlerta(alerta.clave, { estado: nuevoEstado, nota: alerta.gestion?.nota || '' });
+        onCambio(alerta.clave, respuesta.gestion);
+      } catch {
+        fallidos += 1;
+      }
+    }
+    setGuardando(false);
+    const nombre = `${grupo.nombres} ${grupo.apellidos}`;
+    avisar(fallidos
+      ? { tipo: 'error', texto: `${nombre}: no se pudo guardar ${plural(fallidos, 'motivo', 'motivos')}. Intenta de nuevo.` }
+      : { tipo: 'ok', texto: `${nombre}: ${nuevoEstado === 'revisada' ? 'todo marcado como revisado' : 'todo descartado'}.` });
+  };
+
+  return (
     <li className={`alerta-fila${abierta ? ' abierta' : ''}`}>
       <button type="button" className="alerta-fila-cab" aria-expanded={abierta} aria-controls={idCuerpo}
         onClick={() => setAbierta((v) => !v)}>
         <span className="alerta-fila-texto">
           <span className="alerta-fila-alumno">
-            <b>{alerta.nombres} {alerta.apellidos}</b>
-            <span className="muted">{alerta.curso} · {formatearRut(alerta.rut)}</span>
+            <b>{grupo.nombres} {grupo.apellidos}</b>
+            <span className="muted">{grupo.curso} · {formatearRut(grupo.rut)}</span>
           </span>
           <span className="alerta-fila-titulo">
-            {mostrarTipo && <span className="muted">{CORTO_ALERTA[alerta.tipo]} · </span>}
-            {alerta.titulo}
+            {unico ? (
+              <>
+                {mostrarTipo && <span className="muted">{CORTO_ALERTA[unico.tipo]} · </span>}
+                {unico.titulo}
+              </>
+            ) : (
+              <>
+                {grupo.alertas.map((a) => CORTO_ALERTA[a.tipo]).join(' · ')}
+                <span className="muted"> ({grupo.alertas.length} motivos)</span>
+              </>
+            )}
           </span>
         </span>
         <span className="alerta-fila-tags">
-          <span className={`tag ${alerta.prioridad === 'alta' ? 'bad' : 'warn'}`}>
-            {alerta.prioridad === 'alta' ? 'Alta' : 'Media'}
+          <span className={`tag ${grupo.prioridad === 'alta' ? 'bad' : 'warn'}`}>
+            {grupo.prioridad === 'alta' ? 'Alta' : 'Media'}
           </span>
-          {estado && <span className={`tag ${estado.clase}`}>{estado.label}</span>}
+          <span className={`tag ${estado.clase}`}>{estado.label}</span>
           <ChevronDown size={18} className="alerta-fila-flecha" aria-hidden="true" />
         </span>
       </button>
       {abierta && (
         <div className="alerta-fila-cuerpo" id={idCuerpo}>
-          {alerta.detalle && <p className="muted">{alerta.detalle}</p>}
-          {(fechas.length > 0 || antes > 0) && (
-            <div className="tags start">
-              {fechas.slice(-MAX_FECHAS).map((fecha) => <span key={fecha} className="tag">{fechaCorta(fecha)}</span>)}
-              {fechas.length > MAX_FECHAS && <span className="muted">y {fechas.length - MAX_FECHAS} más</span>}
-              {antes > 0 && (
-                <span className="muted">{fechas.length ? 'y ' : ''}{antes} antes del período</span>
-              )}
-            </div>
-          )}
-          {gestion && (
-            <p className="muted">
-              {alerta.casosNuevos > 0 && (
-                <span className="tag warn" style={{ marginRight: 6 }}>
-                  {alerta.tipo === 'asistencia_riesgo'
-                    ? plural(alerta.casosNuevos, 'falta sin justificar', 'faltas sin justificar')
-                    : plural(alerta.casosNuevos, 'falta nueva', 'faltas nuevas')} desde que se atendió
-                </span>
-              )}
-              {alerta.cayoBajoMinimo && (
-                <span className="tag bad" style={{ marginRight: 6 }}>Bajó del 85 % después de atenderla</span>
-              )}
-              {ESTADOS_ALERTA[gestion.estado]?.label} el {fechaCorta(fechaLocal(new Date(gestion.actualizado_en)))}
-              {gestion.usuario ? ` por ${gestion.usuario}` : ''}.
-              {gestion.nota ? ` Nota: ${gestion.nota}` : ''}
-            </p>
-          )}
-          {editandoNota && (
-            <textarea value={nota} maxLength={500} onChange={(e) => setNota(e.target.value)}
-              placeholder="Nota opcional (por ejemplo: se llamó al apoderado, cita el martes)" aria-label="Nota de la alerta" />
-          )}
-          {error && <p className="muted" role="alert" style={{ color: 'var(--bad)' }}>{error}</p>}
           <div className="alerta-acciones">
-            {/* Acciones a la vista (sin menús): citar pasa por un caso; al agendar la citación,
-                el back deja la alerta como "Apoderado citado" */}
-            <button type="button" className="btn" disabled={guardando} onClick={() => onAbrirCaso(alerta)}>
+            {/* Citar pasa por un caso; al agendar la citación, los motivos pendientes quedan "Apoderado citado" */}
+            <button type="button" className="btn" disabled={Boolean(guardando)} onClick={() => onAbrirCaso(grupo)}>
               <CalendarPlus size={16} aria-hidden="true" /> Abrir caso y citar
             </button>
-            {alerta.estado === 'nueva' ? (
+            {pendientes.length > 1 && (
               <>
-                <button className="linkbtn" type="button" disabled={guardando} onClick={() => gestionar('revisada')}>
-                  {guardando === 'revisada' ? 'Guardando…' : 'Marcar revisada'}
+                <button className="linkbtn" type="button" disabled={Boolean(guardando)} onClick={() => gestionarTodos('revisada')}>
+                  {guardando === 'revisada' ? 'Guardando…' : 'Marcar todo revisado'}
                 </button>
-                <button className="linkbtn" type="button" disabled={guardando} onClick={() => gestionar('descartada')}>
-                  {guardando === 'descartada' ? 'Guardando…' : 'Descartar'}
+                <button className="linkbtn" type="button" disabled={Boolean(guardando)} onClick={() => gestionarTodos('descartada')}>
+                  {guardando === 'descartada' ? 'Guardando…' : 'Descartar todo'}
                 </button>
               </>
-            ) : (
-              <button className="linkbtn" type="button" disabled={guardando} onClick={() => gestionar(null)}>
-                {guardando === 'reabrir' ? 'Guardando…' : 'Volver a pendiente'}
-              </button>
-            )}
-            {editandoNota && alerta.estado !== 'nueva' && (
-              <button className="linkbtn" type="button" disabled={guardando} onClick={() => gestionar(alerta.estado)}>
-                {guardando === alerta.estado ? 'Guardando…' : 'Guardar nota'}
-              </button>
-            )}
-            {!editandoNota && (
-              <button className="linkbtn" type="button" disabled={guardando} onClick={() => setEditandoNota(true)}>
-                {gestion?.nota ? 'Editar nota' : 'Agregar nota'}
-              </button>
-            )}
-            {alerta.tipo === 'falta_bloque' && (
-              <button className="linkbtn" type="button" onClick={() => onVerPorClase(alerta.curso, alerta.ultimaEvidencia)}>
-                <LayoutList size={14} aria-hidden="true" /> Ver por clase
-              </button>
             )}
             <Link className="linkbtn alerta-ficha" {...ficha}>Ver ficha</Link>
           </div>
+          <ul className="alerta-motivos">
+            {grupo.alertas.map((alerta) => (
+              <MotivoAlerta key={`${alerta.clave}:${alerta.estado}`} alerta={alerta} mostrarTipo={mostrarTipo || !unico}
+                onCambio={onCambio} onVerPorClase={onVerPorClase} rango={rango} />
+            ))}
+          </ul>
         </div>
       )}
     </li>
@@ -570,35 +652,38 @@ function Alertas({
     volverAlInicioSiHaceFalta(lista.current);
   };
   if (!datos?.alertas) return <EmptyState texto="No hay datos para este período." filas={3} />;
-  // Búsqueda; sobre esto se cuentan los chips (por tipo) y el estado
+  // Una tarjeta por alumno con todos sus motivos: todo se cuenta en ALUMNOS (no en alertas).
+  // Búsqueda y tipo filtran los motivos; con un tipo elegido, la tarjeta muestra solo ese motivo.
+  // Pendientes: alumnos con algún motivo pendiente; Revisadas: alumnos sin motivos pendientes.
   const base = datos.alertas.filter((a) => coincideAlumno(q, a));
-  const porEstado = (a) => (filtro === 'todas' ? true : filtro === 'nuevas' ? a.estado === 'nueva' : a.estado !== 'nueva');
+  const porEstado = (g) => (filtro === 'todas' ? true : filtro === 'nuevas' ? g.estado === 'nueva' : g.estado !== 'nueva');
   const delChip = (a) => tipoAlerta === 'todos' || a.tipo === tipoAlerta;
-  const filtradas = base.filter(delChip);
-  const nuevas = filtradas.filter((a) => a.estado === 'nueva').length;
+  const grupos = agruparPorAlumno(base.filter(delChip));
+  const nuevas = grupos.filter((g) => g.estado === 'nueva').length;
   const opciones = [
     { id: 'nuevas', label: `Pendientes (${nuevas})` },
-    { id: 'gestionadas', label: `Revisadas (${filtradas.length - nuevas})` },
-    { id: 'todas', label: `Todas (${filtradas.length})` },
+    { id: 'gestionadas', label: `Revisadas (${grupos.length - nuevas})` },
+    { id: 'todas', label: `Todas (${grupos.length})` },
   ];
-  const visibles = ordenarAlertas(filtradas.filter(porEstado), ordenAlertas);
-  // Tipos: "Todos" y cada tipo con su cantidad en el estado elegido (los vacíos no, salvo el elegido)
-  const enEstado = base.filter(porEstado);
+  const visibles = ordenarAlertas(grupos.filter(porEstado), ordenAlertas);
+  // Tipos: "Todos" y cada tipo con sus alumnos en el estado elegido (los vacíos no, salvo el elegido)
+  const alumnosEnEstado = (lista) => agruparPorAlumno(lista).filter(porEstado).length;
   const tipos = [
-    { id: 'todos', label: `Todos los Patrones (${enEstado.length})` },
-    ...TIPOS_ALERTA.map((t) => ({ ...t, cantidad: enEstado.filter((a) => a.tipo === t.id).length }))
+    { id: 'todos', label: `Todos los Patrones (${alumnosEnEstado(base)})` },
+    ...TIPOS_ALERTA.map((t) => ({ ...t, cantidad: alumnosEnEstado(base.filter((a) => a.tipo === t.id)) }))
       .filter((t) => t.cantidad || t.id === tipoAlerta)
       .map((t) => ({ id: t.id, label: `${t.label} (${t.cantidad})` })),
   ];
   const conFiltros = Boolean(q.trim()) || tipoAlerta !== 'todos';
-  // Cola de la ficha: los alumnos de las alertas visibles, sin repetir (un alumno puede tener varias)
-  const cola = [...new Set(visibles.map((a) => a.rut))];
+  // Cola de la ficha: los alumnos de las tarjetas visibles
+  const cola = visibles.map((g) => g.rut);
   const { items, pagina, total } = paginar(visibles, paginas[tipoAlerta], POR_PAGINA_ALERTAS);
   const desde = (pagina - 1) * POR_PAGINA_ALERTAS + 1;
   return (
     <>
       {!datos.datosSuficientes && (
-        <div className="msg aviso" role="status">
+        // Texto y botón en la misma línea (el botón baja si no cabe)
+        <div className="msg aviso en-linea" role="status">
           <p>
             Para buscar estas alertas se necesitan al menos {datos.minDiasRango} días de clases con datos
             (este período tiene {datos.diasConDatos}). Elige un período más largo.
@@ -620,11 +705,12 @@ function Alertas({
         </div>,
         ranura,
       )}
-      <Contador cantidad={visibles.length} singular="alerta" hayFiltros={hayFiltros} onLimpiar={onLimpiar}
+      <Contador cantidad={visibles.length} singular="alumno" hayFiltros={hayFiltros} onLimpiar={onLimpiar}
         detalle={[textoRango(datos)]}
-        ayuda={'Las fechas de cada alerta son las del período elegido. "Asistencia del año" usa el % de todo el año '
-          + 'escolar y aparece si el alumno faltó en el período. Una alerta ya atendida vuelve a pendientes si hay '
-          + 'faltas nuevas sin justificar o si el alumno baja del 85 %.'} />
+        ayuda={'Cada tarjeta es un alumno con todos sus motivos de alerta; cada motivo se atiende por separado '
+          + '(o todos juntos con "Marcar todo revisado"). Las fechas de cada motivo son las del período elegido. '
+          + '"Asistencia del año" usa el % de todo el año escolar y aparece si el alumno faltó en el período. '
+          + 'Un motivo ya atendido vuelve a pendientes si hay faltas nuevas sin justificar o si el alumno baja del 85 %.'} />
       {!visibles.length ? (
         <p className="muted">
           {conFiltros ? 'Ninguna alerta coincide con los filtros.'
@@ -634,8 +720,8 @@ function Alertas({
         <div className="alertas-lista" ref={lista}>
           <ListaEstable clave={`${clavePaginas}|${tipoAlerta}|${visibles.length}`} activa={total > 1}>
           <ul className="audit-entrada" key={`${tipoAlerta}|${pagina}|${ordenAlertas}`}>
-            {items.map((alerta) => (
-              <FilaAlerta key={`${alerta.clave}:${alerta.estado}`} alerta={alerta} cola={cola}
+            {items.map((grupo) => (
+              <TarjetaAlumno key={grupo.rut} grupo={grupo} cola={cola}
                 mostrarTipo={tipoAlerta === 'todos'} rutaRetorno={rutaRetorno} onCambio={onCambio}
                 onVerPorClase={onVerPorClase} onAbrirCaso={onAbrirCaso} rango={datos.rango} />
             ))}
@@ -744,22 +830,64 @@ export default function Audit() {
   const respaldo = useRespaldarNotas();
   // Último día con datos cuando hoy no tiene registros (se ofrece verlo con un botón)
   const [ultimoDia, setUltimoDia] = useState(null);
-  // "Abrir caso y citar" desde una alerta (components/casos/CitarApoderado.jsx)
+  // "Abrir caso y citar" desde la tarjeta de un alumno (components/casos/CitarApoderado.jsx).
+  // Con un motivo, el caso se liga a él (al agendar, el back lo deja "Apoderado citado"). Con 2 o más,
+  // el panel Nuevo caso deja elegir por cuáles se cita (motivosAlerta; los pendientes van marcados):
+  // el caso se liga al primero elegido y los demás elegidos se marcan aquí después de agendar.
+  const avisar = useAvisos();
   const [solicitudCita, setSolicitudCita] = useState(null);
-  const abrirCasoDesdeAlerta = (alerta) => setSolicitudCita({
-    alumno: { rut: alerta.rut, nombres: alerta.nombres, apellidos: alerta.apellidos, curso: alerta.curso },
-    inicial: {
-      // La alerta de asistencia del año se cita por inasistencias, la de anotaciones como "otro
-      // motivo"; las demás son patrones de inasistencia
-      motivo: { asistencia_riesgo: 'inasistencias', anotaciones: 'otro' }[alerta.tipo] || 'patron',
-      descripcion: [alerta.titulo, alerta.detalle].filter(Boolean).join('. ').slice(0, 1000),
-      clave_alerta: alerta.clave,
-    },
-  });
+  // La alerta de asistencia del año se cita por inasistencias, la de anotaciones como "otro motivo";
+  // las demás son patrones de inasistencia
+  const motivoCaso = (tipo) => ({ asistencia_riesgo: 'inasistencias', anotaciones: 'otro' }[tipo] || 'patron');
+  const textoMotivo = (a) => [a.titulo, a.detalle].filter(Boolean).join('. ');
+  const abrirCasoDesdeAlerta = (grupo) => {
+    const pendientes = grupo.alertas.filter((a) => a.estado === 'nueva');
+    const motivos = pendientes.length ? pendientes : grupo.alertas;
+    const principal = motivos[0];
+    setSolicitudCita({
+      alumno: { rut: grupo.rut, nombres: grupo.nombres, apellidos: grupo.apellidos, curso: grupo.curso },
+      inicial: {
+        motivo: motivoCaso(principal.tipo),
+        descripcion: motivos.map(textoMotivo).join('\n').slice(0, 1000),
+        clave_alerta: principal.clave,
+        motivosAlerta: grupo.alertas.map((a) => ({
+          clave: a.clave,
+          etiqueta: CORTO_ALERTA[a.tipo] || a.tipo,
+          titulo: a.titulo,
+          texto: textoMotivo(a),
+          motivo: motivoCaso(a.tipo),
+          pendiente: a.estado === 'nueva',
+        })),
+      },
+    });
+  };
+  // Al agendar la citación, los demás motivos elegidos quedan "Apoderado citado" (con la misma nota que
+  // pone el back al primero, que es el ligado al caso); luego se recargan las alertas
+  const casoAbierto = async ({ caso, idCitacion, clavesAlerta = [] }) => {
+    const claves = clavesAlerta.slice(1);
+    if (idCitacion && claves.length) {
+      try {
+        const cita = (await getCaso(caso.id_caso)).caso?.proximaCitacion;
+        const nota = cita ? `Caso N° ${caso.id_caso}: citación el ${fechaCorta(cita.fecha)} a las ${cita.hora}.` : `Caso N° ${caso.id_caso}.`;
+        const resultados = await Promise.allSettled(claves.map((clave) => gestionarAlerta(clave, { estado: 'citado', nota })));
+        const fallidos = resultados.filter((r) => r.status === 'rejected').length;
+        if (fallidos) {
+          avisar({ tipo: 'error', texto: `No se pudo marcar como citado ${plural(fallidos, 'motivo', 'motivos')}: quedan pendientes.` });
+        }
+      } catch {
+        avisar({ tipo: 'error', texto: 'No se pudieron marcar como citados los demás motivos: quedan pendientes.' });
+      }
+    }
+    setRecarga((n) => n + 1);
+  };
 
   useEffect(() => {
     memoriaAuditar.filtros = { tab, tipo, curso, periodo, desde, hasta, q, diaClase, fechaClase };
   }, [tab, tipo, curso, periodo, desde, hasta, q, diaClase, fechaClase]);
+  // El número rojo del menú sigue el período y el curso (layouts/BottomNav.jsx vuelve a contar)
+  useEffect(() => {
+    window.dispatchEvent(new Event('filtros-auditoria'));
+  }, [curso, periodo, desde, hasta]);
   const consultaAbortRef = useRef(null);
   const syncAbortRef = useRef(null);
 
@@ -800,15 +928,23 @@ export default function Audit() {
     });
   };
 
-  // Desde el aviso del menú (?origen=aviso): la misma vista que cuenta el número rojo
-  // (Alertas → Pendientes, "Últimos 30 días", todos los cursos, sin búsqueda ni filtros).
-  // Se aplica también si ya se estaba en Auditoría; luego se limpia la URL.
+  // Desde el aviso del menú (?origen=aviso&periodo&curso…, logica/filtrosAuditar.js → rutaAviso): la
+  // misma vista que cuenta el número rojo (Alertas → Pendientes con ese período y curso, sin búsqueda
+  // ni tipo de alerta). Se aplica también si ya se estaba en Auditoría; luego se limpia la URL.
   const [reinicioAlertas, setReinicioAlertas] = useState(0);
   useEffect(() => {
-    if (new URLSearchParams(location.search).get('origen') !== 'aviso') return;
+    const p = new URLSearchParams(location.search);
+    if (p.get('origen') !== 'aviso') return;
+    const aviso = filtrosDesdeUrl(location.search);
     setTab('alertas');
-    if (periodo !== PERIODO_AVISO) cambiarPeriodo(PERIODO_AVISO);
-    setCurso('');
+    if (aviso.periodo === 'personalizado') {
+      setPeriodo('personalizado');
+      setDesde(aviso.desde);
+      setHasta(aviso.hasta);
+    } else if (aviso.periodo !== periodo) {
+      cambiarPeriodo(aviso.periodo);
+    }
+    setCurso(aviso.curso);
     setQ('');
     setTipoAlerta('todos');
     setReinicioAlertas((n) => n + 1); // vuelve a montar Alertas para que tome "Pendientes"
@@ -1150,9 +1286,8 @@ export default function Audit() {
       )}
       <p className="muted">Estas alertas son orientativas: no indican el motivo de las faltas.</p>
 
-      {/* Al abrir el caso se recargan las alertas: si se citó, la alerta queda como "Apoderado citado" */}
-      <CitarApoderado solicitud={solicitudCita} onCerrar={() => setSolicitudCita(null)}
-        onCreado={() => setRecarga((n) => n + 1)} />
+      {/* Al abrir el caso se recargan las alertas: si se citó, los motivos pendientes quedan "Apoderado citado" */}
+      <CitarApoderado solicitud={solicitudCita} onCerrar={() => setSolicitudCita(null)} onCreado={casoAbierto} />
     </>
   );
 }

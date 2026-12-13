@@ -23,7 +23,25 @@ import { coincide, formatearRut } from '../../utilidades/texto.js';
 // onCreado({ caso, idCitacion }) al guardar. Si el caso se abrió pero la citación no se pudo
 // agendar y se cierra el panel, también se informa con onCreado (idCitacion: null).
 
+// Desde la tarjeta de un alumno en Auditoría → Alertas con 2 o más motivos (inicial.motivosAlerta:
+// [{ clave, etiqueta, titulo, texto, motivo, pendiente }]) se elige por cuáles se cita: casillas con
+// los pendientes marcados. La descripción y el Motivo siguen a los marcados (salvo que se cambien a
+// mano), el caso se liga al primero marcado y onCreado devuelve clavesAlerta (los marcados).
+
 export default function NuevoCasoSheet({ abierto, onCerrar, alumno = null, inicial = {}, onCreado }) {
+  const motivosAlerta = inicial.motivosAlerta?.length >= 2 ? inicial.motivosAlerta : null;
+  // Marcados al abrir: los pendientes (o el primero, si ninguno lo está)
+  const marcadosIniciales = () => {
+    if (!motivosAlerta) return [];
+    const pendientes = motivosAlerta.filter((m) => m.pendiente).map((m) => m.clave);
+    return pendientes.length ? pendientes : [motivosAlerta[0].clave];
+  };
+  // Los marcados en el orden de la tarjeta (pendientes primero, luego prioridad)
+  const elegidos = (claves) => (motivosAlerta || []).filter((m) => claves.includes(m.clave));
+  const descripcionDe = (claves) => elegidos(claves).map((m) => m.texto).join('\n').slice(0, 1000);
+  const [marcados, setMarcados] = useState(marcadosIniciales);
+  const [descripcionTocada, setDescripcionTocada] = useState(false);
+  const [motivoTocado, setMotivoTocado] = useState(false);
   const [elegido, setElegido] = useState(alumno);
   const [q, setQ] = useState('');
   const [alumnos, setAlumnos] = useState(null);
@@ -51,8 +69,12 @@ export default function NuevoCasoSheet({ abierto, onCerrar, alumno = null, inici
     if (!abierto) return;
     setElegido(alumno);
     setQ('');
-    setMotivo(inicial.motivo || 'inasistencias');
-    setDescripcion(inicial.descripcion || '');
+    const iniciales = marcadosIniciales();
+    setMarcados(iniciales);
+    setDescripcionTocada(false);
+    setMotivoTocado(false);
+    setMotivo((motivosAlerta && elegidos(iniciales)[0]?.motivo) || inicial.motivo || 'inasistencias');
+    setDescripcion(motivosAlerta ? descripcionDe(iniciales) : inicial.descripcion || '');
     setCitar(true);
     setFecha(proximoDiaHabil(feriados));
     setFechaTocada(false);
@@ -118,16 +140,29 @@ export default function NuevoCasoSheet({ abierto, onCerrar, alumno = null, inici
   const disponibles = horariosDisponibles(fecha, ocupadas, feriados);
   const horaFinal = disponibles.includes(hora) ? hora : horaPropuesta(disponibles);
 
+  // Marcar o desmarcar un motivo de la alerta: la descripción y el Motivo lo siguen (si no se cambiaron a mano)
+  const alternarMotivo = (clave) => {
+    const nuevos = marcados.includes(clave) ? marcados.filter((c) => c !== clave) : [...marcados, clave];
+    setMarcados(nuevos);
+    if (!descripcionTocada) setDescripcion(descripcionDe(nuevos));
+    const primero = elegidos(nuevos)[0];
+    if (!motivoTocado && primero) setMotivo(primero.motivo);
+  };
+  const sinMotivos = Boolean(motivosAlerta) && !marcados.length;
+  // Con motivos de alerta, el caso se liga al primero marcado
+  const claveAlerta = motivosAlerta ? elegidos(marcados)[0]?.clave : inicial.clave_alerta;
+
   const guardar = async (e) => {
     e.preventDefault();
     if (!elegido) return setError('Elige un alumno.');
+    if (sinMotivos) return setError('Elige al menos un motivo.');
     if (citar && (!fecha || !horaFinal)) return setError('Elige una fecha con horarios disponibles.');
     setGuardando(true);
     setError('');
     try {
       // Si un intento anterior ya abrió el caso, solo falta la citación
       const caso = casoPendiente || (await crearCaso({
-        rut: elegido.rut, motivo, descripcion, clave_alerta: inicial.clave_alerta || undefined,
+        rut: elegido.rut, motivo, descripcion, clave_alerta: claveAlerta || undefined,
       })).caso;
       let idCitacion = null;
       if (citar) {
@@ -138,7 +173,7 @@ export default function NuevoCasoSheet({ abierto, onCerrar, alumno = null, inici
           throw err;
         }
       }
-      onCreado?.({ caso, idCitacion });
+      onCreado?.({ caso, idCitacion, clavesAlerta: motivosAlerta ? elegidos(marcados).map((m) => m.clave) : undefined });
     } catch (err) {
       setError(err.message || 'No se pudo abrir el caso.');
     } finally {
@@ -199,14 +234,31 @@ export default function NuevoCasoSheet({ abierto, onCerrar, alumno = null, inici
           </div>
         )}
 
+        {/* Desde una tarjeta de Auditoría con 2 o más motivos: por cuáles se cita (al agendar, solo
+            esos quedan "Apoderado citado"). Con el caso ya abierto no se cambian */}
+        {motivosAlerta && (
+          <fieldset className="caso-motivos" disabled={Boolean(casoPendiente)}>
+            <legend>Motivos de la citación</legend>
+            {motivosAlerta.map((m) => (
+              <label key={m.clave} className="row caso-check">
+                <input type="checkbox" checked={marcados.includes(m.clave)} onChange={() => alternarMotivo(m.clave)} />
+                <span><b>{m.etiqueta}:</b> {m.titulo}</span>
+              </label>
+            ))}
+            {sinMotivos && <p className="muted" role="alert" style={{ color: 'var(--bad)' }}>Elige al menos un motivo.</p>}
+          </fieldset>
+        )}
+
         <div className="field">
           <label htmlFor="caso-motivo">Motivo</label>
-          <Desplegable id="caso-motivo" valor={motivo} onChange={setMotivo} etiqueta="Motivo" opciones={MOTIVOS} />
+          <Desplegable id="caso-motivo" valor={motivo} etiqueta="Motivo" opciones={MOTIVOS}
+            onChange={(v) => { setMotivoTocado(true); setMotivo(v); }} />
         </div>
         <div className="field">
           <label htmlFor="caso-descripcion">Descripción (opcional)</label>
-          <textarea id="caso-descripcion" className="input" rows={3} maxLength={1000} value={descripcion}
-            onChange={(e) => setDescripcion(e.target.value)} placeholder="Ej.: faltas seguidas sin justificar en noviembre" />
+          <textarea id="caso-descripcion" className="input" rows={motivosAlerta ? 4 : 3} maxLength={1000} value={descripcion}
+            onChange={(e) => { setDescripcionTocada(true); setDescripcion(e.target.value); }}
+            placeholder="Ej.: faltas seguidas sin justificar en noviembre" />
         </div>
 
         <label className="row caso-check">
@@ -237,7 +289,7 @@ export default function NuevoCasoSheet({ abierto, onCerrar, alumno = null, inici
           </p>
         )}
         {error && <p className="msg error" role="alert">{error}</p>}
-        <button type="submit" className="btn" disabled={guardando || !elegido || (citar && !horaFinal)}>
+        <button type="submit" className="btn" disabled={guardando || !elegido || sinMotivos || (citar && !horaFinal)}>
           {guardando ? 'Guardando…'
             : casoPendiente ? (citar ? 'Agendar citación' : 'Terminar sin citar')
               : citar ? 'Abrir caso y citar' : 'Abrir caso'}

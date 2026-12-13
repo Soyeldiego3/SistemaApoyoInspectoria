@@ -422,6 +422,8 @@ router.get('/alertas', (req, res) => {
         total: alertas.length,
         nuevas: alertas.filter((a) => a.estado === 'nueva').length,
         gestionadas: alertas.filter((a) => a.estado !== 'nueva').length,
+        // Alumnos con algún motivo pendiente (la lista del front se agrupa por alumno)
+        alumnosPendientes: new Set(alertas.filter((a) => a.estado === 'nueva').map((a) => a.rut)).size,
         porTipo,
       },
       alertas,
@@ -432,12 +434,14 @@ router.get('/alertas', (req, res) => {
   }
 });
 
-// Alertas nuevas del rango pedido (el menú pide "este mes"); sin rango, todo lo que haya
+// Número rojo del menú: ALUMNOS con alguna alerta pendiente en el rango y el curso pedidos (los de
+// Auditoría; un alumno con varios motivos cuenta una vez, como en la lista agrupada); sin rango, todo
 router.get('/alertas/conteo', (req, res) => {
   try {
     const { desde, hasta } = req.query;
-    const { alertas } = calcularAlertas(desde && hasta ? { desde, hasta } : {});
-    res.json({ nuevas: alertas.filter((a) => a.estado === 'nueva').length });
+    const curso = typeof req.query.curso === 'string' && req.query.curso.length <= 50 ? req.query.curso : undefined;
+    const { alertas } = calcularAlertas(desde && hasta ? { desde, hasta, curso } : {});
+    res.json({ nuevas: new Set(alertas.filter((a) => a.estado === 'nueva').map((a) => a.rut)).size });
   } catch (error) {
     console.error('Error al contar alertas:', error.message);
     res.status(500).json({ error: 'No se pudieron contar las alertas.' });

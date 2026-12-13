@@ -36,7 +36,7 @@ export function AvisosProvider({ children }) {
         {avisos.map((a) => {
           const Icono = ICONOS[a.tipo] || Info;
           return (
-            <div key={a.id} className={`aviso ${a.tipo}${a.saliendo ? ' saliendo' : ''}`}
+            <div key={a.id} className={`aviso-flotante ${a.tipo}${a.saliendo ? ' saliendo' : ''}`}
               role={a.tipo === 'error' ? 'alert' : 'status'}>
               <Icono size={18} className="aviso-icono" aria-hidden="true" />
               <p>{a.texto}</p>

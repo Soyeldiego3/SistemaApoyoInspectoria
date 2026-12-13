@@ -4,14 +4,6 @@
 
 - Quitar código sin uso: clases CSS antiguas (.inicio-*, .kpis.ficha, .alumnos-exportar). (KpiCard.jsx ya se borró)
 
-- Mejorar vista de JustifySheet. de los alumnos. exportar vista de calendario. (La vista del calendario y la selección arrastrando ya están; el formato anterior quedó en el tag local `calendarios-antes`.)
-
-- Selector de fecha propio sobre `components/calendario/Calendario.jsx` (colores del tema) para reemplazar los 8 `<input type="date">`: JustifySheet, CitacionSheet, NuevoCasoSheet, EntradaBitacoraSheet, ExportarImportarSheet, Audit (×2) y Students.
-
-- Auditoría/Alertas: agrupar las alertas por alumno (una tarjeta con todos sus motivos) para no repetir al mismo alumno y que el número se acerque a los alumnos reales.
-
-- Auditoría/Alertas: título más claro para "Faltando más": "faltó N de los últimos M días" en vez de solo el cambio de % (detectarCaida).
-
 - Limpiar comentarios innecesarios en el código (back y front): los que repiten lo que el código ya dice o hablan de compatibilidad con formatos antiguos que ya no se usan.
 
 - Limpiar Pruebas (tests) dejar solo lo mas necesario y essencial.
@@ -19,6 +11,8 @@
 - Ayuda de IA para redactar. (PII Masking) "Redacta una citación formal y empática para el apoderado de [ALUMNO_1] del curso [CURSO_1] debido a 4 atrasos injustificados esta semana." y devuele algo similar. "Estimado/a [APODERADO_1], junto con saludar, le informamos que su pupilo/a [ALUMNO_1]..."
 
 - Ver asistencia diaria en ficha del alumno. por bloques de hora.
+
+-al abrir un caso de auditoria, si hay 2 o mas casos, que permita elegir si quiere citar apoderado por un caso especifico o mas
 
 - Agregar Asignaturas faltantes al portal institucional.
     artes visuales
@@ -57,21 +51,28 @@
 
 
 
-- agregar footer a la pagina
 
-- Auditoria solo muestra arriba el numero de pendietes en 30 dias. cambiar dinamicamente segun el filtro aplicado.
 
 ## En progreso
 
-- Imprimir calendario (2 vistas(calendario rapido, informe completo))
+
 
 ## Completado
 
+- Auditoria solo muestra arriba el numero de pendietes en 30 dias. cambiar dinamicamente segun el filtro aplicado.
+
+- Auditoría/Alertas: agrupar las alertas por alumno (una tarjeta con todos sus motivos) para no repetir al mismo alumno y que el número se acerque a los alumnos reales.
+
+- Auditoría/Alertas: título más claro para "Faltando más": "faltó N de los últimos M días" en vez de solo el cambio de % (detectarCaida).
+
 - Centrar calendario en Alumnos. esta muy a la isquierda
 
-- Vacaciones y recesos contados como inasistencias (Gráficos y calendario de la ficha): el Excel del portal marca con "F" (Feriado) sus días no lectivos, también las vacaciones, y el back lo guardaba como falta. Ahora la "F" no se guarda, y lo que el portal traiga en vacaciones o recesos de Ajustes → Año escolar no cuenta. Al agregar un receso se borra lo guardado en esos días; al quitarlo, Ajustes ofrece "Traer del portal". Los calendarios marcan esos días como "Vacaciones".
+- Selector de fecha propio sobre `components/calendario/Calendario.jsx` (colores del tema) para reemplazar los 8 `<input type="date">`: JustifySheet, CitacionSheet, NuevoCasoSheet, EntradaBitacoraSheet, ExportarImportarSheet, Audit (×2) y Students.
 
-- Tipos de período en Ajustes → Año escolar: cada período elige su tipo (Vacaciones, Receso, Interferiado (sándwich), Suspensión de clases) con una descripción opcional. Los calendarios de la ficha y de Gráficos muestran cada tipo con su marca, su color y su entrada en la leyenda, y la tarjeta de día sin clases de Auditoría lleva el tipo como título. Lo guardado antes (solo con nombre) toma el tipo según el nombre.
+- Imprimir calendario (2 vistas(calendario rapido, informe completo))
+
+- Mejorar vista de JustifySheet. de los alumnos. exportar vista de calendario. (La vista del calendario y la selección arrastrando ya están; el formato anterior quedó en el tag local `calendarios-antes`.)
+
 - abrir Gmail desde telefono al seleccionar opcion "Gmail" en carta de citacion
 
 - al generar informe mensual, ser capaz de cambiar entre  cursos
