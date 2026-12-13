@@ -254,13 +254,20 @@ const CATEGORIAS_OBS = perfil => [
   ['inasistencias', perfil === 'crónico' || perfil === 'crítico' ? 35 : 3], ['atrasos', perfil === 'atrasador' ? 30 : 4]
 ];
 // Grupo de conducta fijo por alumno (derivado del RUT): peso 0 (nunca), 1 (ocasional) o 2,5 («caso»).
-// [P(caso), P(ocasional)] por perfil. En un año completo quedan ≈ 4 observaciones por curso.
+// [P(caso), P(ocasional)] por perfil con la cantidad «pocas»; las demás los multiplican por k.
 const GRUPO_OBS = { excelente: [0, 0.03], regular: [0.01, 0.07], atrasador: [0.01, 0.07], irregular: [0.03, 0.12], 'crónico': [0.08, 0.18], 'crítico': [0.12, 0.2] };
-const BASE_OBS = 0.0045;   // probabilidad diaria (día presente) con peso 1
-const TOPE_OBS = 3;        // máximo por alumno en una generación
-const TOPE_OBS_CURSO = 8;  // máximo por curso en una generación
-const pesoObs = (rut, perfil) => {
-  const u = azarDe(`conducta|${rut}`), [caso, ocasional] = GRUPO_OBS[perfil] || GRUPO_OBS.regular;
+// Cantidad de observaciones: k agranda los grupos (más alumnos con alguna), base es la probabilidad diaria (día
+// presente) con peso 1, y tope y topeCurso son los máximos por alumno y por curso en una generación.
+// Comentarios: lo que queda en un año completo con cursos de ~32 alumnos.
+const CANTIDADES_OBS = {
+  pocas:  { k: 1,   base: 0.0045, tope: 3, topeCurso: 8 },    // ≈ 4 por curso, ≈ 91 % de los alumnos sin ninguna
+  normal: { k: 2,   base: 0.009,  tope: 5, topeCurso: 30 },   // ≈ 17 por curso, ≈ 77 % sin ninguna
+  muchas: { k: 3.5, base: 0.014,  tope: 8, topeCurso: 75 }    // ≈ 48 por curso, ≈ 58 % sin ninguna
+};
+const CANTIDAD_OBS_DEFECTO = 'normal';
+const pesoObs = (rut, perfil, k = 1) => {
+  const u = azarDe(`conducta|${rut}`), [c, o] = GRUPO_OBS[perfil] || GRUPO_OBS.regular;
+  const caso = Math.min(1, c * k), ocasional = Math.min(1 - caso, o * k);
   return u < caso ? 2.5 : u < caso + ocasional ? 1 : 0;
 };
 const DIAS_TXT = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -501,7 +508,8 @@ function createGenerador(db) {
   // o 'reemplazar' (borra el rango y lo vuelve a generar). No abre transacción.
   // listo: los atrasos anteriores al corte (deja `mesesPendientes` meses sin tocar, contando el de `hasta`)
   // quedan justificados, también los que ya existían. bloques: genera faltas a bloques sueltos.
-  // observaciones: genera unas pocas observaciones (anotaciones, citaciones…) en días presentes recién generados.
+  // observaciones: anotaciones, citaciones… en días presentes recién generados. Cantidad: 'pocas', 'normal' o 'muchas'
+  // (true = CANTIDAD_OBS_DEFECTO; false o 'ninguna' = no genera).
   // topeFaltas: máximo de faltas por alumno en el año de `desde` (cuenta las que ya hay). Sin indicar: 10 con carga
   // baja y sin tope con las demás; null: sin tope. Cada alumno recibe el tope, tope − 1 o tope − 2.
   function generar({ desde, hasta, cursoId = null, carga = CARGA_DEFECTO, modo = 'rellenar', seed, listo = false, mesesPendientes = 2, bloques = true, observaciones = true, topeFaltas }) {
@@ -513,6 +521,9 @@ function createGenerador(db) {
     if (!CARGAS[carga]) carga = CARGA_DEFECTO;
     const tope = topeFaltas === undefined ? (TOPE_FALTAS_DEFECTO[carga] ?? null) : topeFaltas === null || topeFaltas === '' ? null : Number(topeFaltas);
     if (tope !== null && !(Number.isInteger(tope) && tope >= 0 && tope <= 60)) throw bad('Máximo de faltas por alumno no válido (0 a 60, o vacío para no poner tope).');
+    const cantObs = observaciones === false || observaciones === 'ninguna' ? null
+      : CANTIDADES_OBS[observaciones === true || observaciones == null ? CANTIDAD_OBS_DEFECTO : observaciones];
+    if (cantObs === undefined) throw bad('Cantidad de observaciones no válida (ninguna, pocas, normal o muchas).');
     const curso = Number(cursoId) || null;
     const semilla = semillaNum(seed);
     const rng = mulberry32(semilla);
@@ -560,7 +571,7 @@ function createGenerador(db) {
       if (ex) rep.omitidosExistentes += [...ex.keys()].filter(f => cal.lectivo(f)).length;
       // Faltas que le quedan en el año (las ya guardadas cuentan; en modo reemplazar el rango ya se borró).
       const maxAus = tope === null ? null : Math.max(0, Math.max(0, tope - Math.floor(azarDe(`topeFaltas|${al.rut}`) * 3)) - faltasAnio.get(al.id).n);
-      const pesoO = observaciones ? pesoObs(al.rut, al.rasgos.perfil) : 0;
+      const pesoO = cantObs ? pesoObs(al.rut, al.rasgos.perfil, cantObs.k) : 0;
       let nObs = 0;
       for (const fila of simularAlumno({ al, dias, cal, rng, existentes: ex, previo, maxAus })) {
         insS.run(al.id, fila.fecha, fila.estado); rep.asistencia += 1; rep[fila.estado] += 1;
@@ -575,8 +586,8 @@ function createGenerador(db) {
         if (bloques && fila.estado !== 'A' && rngB() < al.rasgos.fug && !fila.retiro && !fila.reingreso) {
           rep.bloques += Number(insB.run(al.id, fila.fecha, ponderado(BLOQUE_FUGA, rngB), 'A').changes);
         }
-        // Observación: rara y solo en días presentes (la mayoría de los alumnos tiene peso 0).
-        if (pesoO && fila.estado !== 'A' && nObs < TOPE_OBS && (obsCurso.get(al.curso_id) || 0) < TOPE_OBS_CURSO && rngO() < BASE_OBS * pesoO) {
+        // Observación: solo en días presentes (los alumnos con peso 0, la mayoría, no tienen).
+        if (pesoO && fila.estado !== 'A' && nObs < cantObs.tope && (obsCurso.get(al.curso_id) || 0) < cantObs.topeCurso && rngO() < cantObs.base * pesoO) {
           const o = crearObservacion({ al, f: fila.fecha, hasta, cal, rng: rngO, corte, nombreCurso: nombresCurso.get(al.curso_id) });
           insO.run(al.id, o.fecha, o.fechaIngreso, o.quien, o.asignatura, o.tipo, o.observacion, o.etapa, o.revisado);
           nObs += 1; rep.observaciones += 1; obsCurso.set(al.curso_id, (obsCurso.get(al.curso_id) || 0) + 1);

@@ -607,11 +607,12 @@ function createAdminRouter(db) {
   });
 
   /* ---------- Generación realista (motor en generador.js) ---------- */
-  // Opciones comunes: dejar listos los meses anteriores, generar faltas por bloque y observaciones, y el máximo de
-  // faltas por alumno al año (sin el campo: el de la carga; null o vacío: sin tope; generar() lo valida).
+  // Opciones comunes: dejar listos los meses anteriores, generar faltas por bloque, la cantidad de observaciones
+  // (ninguna, pocas, normal o muchas; sin el campo: la de por defecto) y el máximo de faltas por alumno al año
+  // (sin el campo: el de la carga; null o vacío: sin tope). generar() valida las dos últimas.
   const opcionesExtra = o => {
     const meses = Number.parseInt(o.mesesPendientes, 10);
-    return { listo: o.listo === true, mesesPendientes: meses >= 1 && meses <= 6 ? meses : 2, bloques: o.bloques !== false, observaciones: o.observaciones !== false,
+    return { listo: o.listo === true, mesesPendientes: meses >= 1 && meses <= 6 ? meses : 2, bloques: o.bloques !== false, observaciones: o.observaciones ?? true,
       topeFaltas: o.topeFaltas === undefined ? undefined : o.topeFaltas === null || o.topeFaltas === '' ? null : Number(o.topeFaltas) };
   };
   // Borra alumnos y actividad, crea cursos completos y genera el año. Crea un respaldo antes.
