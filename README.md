@@ -6,9 +6,9 @@
 
 Sistema de Apoyo para la auditoría y registro de justificaciones para la asistencia de los alumnos.
 
-![Vista Demo del Proyecto](./demos/demo_dark.png)
+![Vista Demo del Proyecto](./demos/demo_white.png)
 
-![Vista Demo Graficos](./demos//graphics_white.png)
+![Vista Demo Graficos](./demos//graphics_black.png)
 
 | Carpeta | Contenido |
 |---|---|
