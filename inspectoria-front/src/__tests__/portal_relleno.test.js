@@ -20,6 +20,7 @@ const cargarPortal = async () => {
 
 describe('completarAnio', () => {
   beforeEach(() => {
+    sessionStorage.clear(); // lo completado se recuerda en sessionStorage (resiste recargas)
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 11, 6, 10, 0)); // diciembre: faltan marzo..octubre
     api.iniciarTareaSync.mockReset().mockResolvedValue({ ok: true, tarea: { id: 't1' } });
@@ -62,5 +63,47 @@ describe('completarAnio', () => {
     marcarAnioCompleto();
     expect(completarAnio()).toBeNull();
     expect(api.iniciarTareaSync).not.toHaveBeenCalled();
+  });
+});
+
+// "Recargar" (pantalla de error) vuelve a evaluar el módulo: lo que ya terminó bien en esta sesión
+// no se repite, porque queda marcado en sessionStorage.
+describe('una recarga de la ventana no repite la sincronización', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 6, 10, 0));
+    api.iniciarTareaSync.mockReset().mockResolvedValue({ ok: true, tarea: { id: 't1' } });
+    api.getTareaSync.mockReset().mockResolvedValue({ tarea: { id: 't1', estado: 'ok', resultado: {} } });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('sin marca, la sesión parte sin sincronización ni año completado', async () => {
+    const { ultimaSync, completarAnio } = await cargarPortal();
+    expect(ultimaSync()).toBeNull();
+    expect(completarAnio()).not.toBeNull();
+  });
+
+  it('una sincronización al abrir que terminó bien se recuerda tras recargar', async () => {
+    const primera = await cargarPortal();
+    await primera.registrarSync(Promise.resolve({ estado: 'ok', codigo: '', mensaje: '' }));
+    const recargada = await cargarPortal();
+    await expect(recargada.ultimaSync()).resolves.toMatchObject({ estado: 'ok' });
+  });
+
+  it('una que falló o pidió credenciales no se recuerda: al recargar se reintenta', async () => {
+    const primera = await cargarPortal();
+    await primera.registrarSync(Promise.resolve({ estado: 'error', codigo: 'PORTAL_INACCESIBLE', mensaje: '' }));
+    await primera.registrarSync(Promise.resolve({ estado: 'requiere', codigo: '', mensaje: '' }));
+    expect((await cargarPortal()).ultimaSync()).toBeNull();
+  });
+
+  it('el año completado (o descargado a mano) no se vuelve a pedir tras recargar', async () => {
+    await expect((await cargarPortal()).completarAnio()).resolves.toMatchObject({ estado: 'ok' });
+    expect((await cargarPortal()).completarAnio()).toBeNull();
+    sessionStorage.clear();
+    (await cargarPortal()).marcarAnioCompleto();
+    expect((await cargarPortal()).completarAnio()).toBeNull();
+    expect(api.iniciarTareaSync).toHaveBeenCalledTimes(1);
   });
 });

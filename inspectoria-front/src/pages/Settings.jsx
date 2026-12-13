@@ -55,7 +55,8 @@ export default function Settings() {
   const [error, setError] = useState('');
 
   // Subsección en la URL (?seccion=); sin ella, la primera visible. Si otra pantalla pide abrir las
-  // credenciales del portal (state abrirCredenciales / mensaje), se muestra Sincronización.
+  // credenciales del portal (state abrirCredenciales / mensaje), se muestra Sincronización;
+  // ExtraccionAutomatica consume ese state y deja ?seccion=sincronizacion en la URL.
   const opcionesSeccion = SECCIONES.filter((s) => (!s.soloPc || esPc) && (!s.soloAdmin || esAdmin));
   const pedida = searchParams.get('seccion');
   const seccion = location.state?.abrirCredenciales || location.state?.mensaje ? 'sincronizacion'

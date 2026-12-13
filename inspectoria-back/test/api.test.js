@@ -73,7 +73,10 @@ test('primer arranque: crear el administrador y entrar desde el PC', async () =>
   assert.equal(login.status, 200);
   tokenPc = login.datos.token;
   assert.equal((await api(pc, '/auth/yo', { token: tokenPc })).datos.rol, 'admin');
-  assert.equal((await api(pc, '/ajustes', { token: tokenPc })).status, 200);
+  const ajustes = await api(pc, '/ajustes', { token: tokenPc });
+  assert.equal(ajustes.status, 200);
+  // "Mostrar el navegador" parte apagado: la sincronización corre con el navegador oculto
+  assert.equal(ajustes.datos.navegadorHeadless, true);
 });
 
 test('datos de demostración: solo admin, valida los meses y la revisión no guarda nada', async () => {
@@ -182,6 +185,13 @@ test('asistencia por clase de una semana: días, faltantes y bloques por alumno'
   const insertar = db.prepare('INSERT INTO asistencia_clase (id_matricula, fecha, hora_inicio, hora_fin, estado) VALUES (?, ?, ?, ?, ?)');
   insertar.run(idMat, '2026-08-25', '08:00', '08:45', 'A');
   insertar.run(idMat, '2026-08-25', '08:45', '09:30', 'P');
+  // Otro alumno del mismo curso, para probar el filtro por RUT (pestaña "Por clase" de la ficha)
+  guardar(db, {
+    curso: '7°A', anio: 2026, mes: 8,
+    alumnos: [{ rut: '33333333-3', nombres: 'Ana', apellidos: 'Otra', registros: [{ fecha: '2026-08-25', estado: 'P' }] }],
+  });
+  const idOtra = db.prepare("SELECT id_matricula FROM matricula WHERE rut_alumno = '33333333-3'").pluck().get();
+  insertar.run(idOtra, '2026-08-25', '08:00', '08:45', 'P');
   db.close();
 
   const { status, datos } = await api(pc, '/asistencia/clase?desde=2026-08-24&hasta=2026-08-30', { token: tokenPc });
@@ -190,7 +200,15 @@ test('asistencia por clase de una semana: días, faltantes y bloques por alumno'
   assert.deepEqual(datos.faltantes, ['2026-08-24', '2026-08-26', '2026-08-27', '2026-08-28']);
   const [curso] = datos.cursos;
   assert.equal(curso.curso, '7°A');
-  assert.deepEqual(curso.alumnos[0].dias['2026-08-25'].map((b) => b.estado), ['A', 'P']);
+  const luis = curso.alumnos.find((a) => a.rut === '22222222-2');
+  assert.deepEqual(luis.dias['2026-08-25'].map((b) => b.estado), ['A', 'P']);
+  assert.equal(curso.alumnos.length, 2);
+
+  // Con rut (con puntos, como lo escribe el usuario): solo ese alumno; días y faltantes del colegio
+  const solo = await api(pc, `/asistencia/clase?desde=2026-08-24&hasta=2026-08-30&curso=${encodeURIComponent('7°A')}&rut=22.222.222-2`, { token: tokenPc });
+  assert.equal(solo.status, 200, JSON.stringify(solo.datos));
+  assert.deepEqual(solo.datos.cursos.map((c) => c.alumnos.map((a) => a.rut)), [['22222222-2']]);
+  assert.deepEqual(solo.datos.faltantes, datos.faltantes);
 
   const largo = await api(pc, '/asistencia/clase?desde=2026-08-01&hasta=2026-08-30', { token: tokenPc });
   assert.equal(largo.status, 400);
@@ -235,6 +253,51 @@ test('la ficha del alumno trae sus observaciones, de la más reciente a la más 
   const luis = lista.datos.alumnos.find((a) => a.rut === '22222222-2');
   assert.equal(luis.observaciones, 1);
   assert.equal(luis.observacionesNegativas, 1);
+});
+
+test('error de la interfaz: pide sesión y queda en sistema.log sin RUT', async () => {
+  const cuerpo = {
+    mensaje: "TypeError: Cannot read properties of undefined (reading 'map')",
+    componente: 'ListaAlertas',
+    ruta: '/alumnos/12345678-9?vista=atrasos',
+    componentes: ['at ListaAlertas (/assets/index.js:1:2)'],
+    stack: ['at map (/assets/index.js:3:4)'],
+  };
+  assert.equal((await api(pc, '/error-interfaz', { method: 'POST', body: cuerpo })).status, 401);
+  assert.equal((await api(pc, '/error-interfaz', { method: 'POST', token: tokenPc, body: {} })).status, 400);
+  assert.equal((await api(pc, '/error-interfaz', { method: 'POST', token: tokenPc, body: cuerpo })).status, 204);
+
+  const log = fs.readFileSync(path.join(DATA_DIR, 'sistema.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const registro = log.reverse().find((r) => r.evento === 'interfaz.error');
+  assert.equal(registro.usuario, ADMIN.usuario);
+  assert.equal(registro.detalle.componente, 'ListaAlertas');
+  assert.equal(registro.detalle.ruta, '/alumnos/:rut?vista=atrasos');
+  assert.ok(!JSON.stringify(registro).includes('12345678'));
+});
+
+test('reiniciar la app: solo dentro de Electron, que recibe el pedido', async () => {
+  const electron = require('../src/services/electron');
+  const sinElectron = await api(pc, '/ajustes/reiniciar', { method: 'POST', token: tokenPc });
+  assert.equal(sinElectron.status, 409);
+  assert.equal(sinElectron.datos.codigo, 'SIN_ELECTRON');
+  // Por el túnel no se llega (es del PC)
+  assert.equal((await api(tunel, '/ajustes/reiniciar', { method: 'POST', token: tokenPc })).status, 403);
+
+  // Simula el canal con Electron
+  const original = { disponible: electron.disponible, send: process.send };
+  const enviados = [];
+  electron.disponible = () => true;
+  process.send = (mensaje) => { enviados.push(mensaje); return true; };
+  try {
+    const r = await api(pc, '/ajustes/reiniciar', { method: 'POST', token: tokenPc });
+    assert.equal(r.status, 200);
+    await new Promise((resolve) => { setImmediate(resolve); });
+    assert.deepEqual(enviados, [{ type: 'app:reiniciar' }]);
+  } finally {
+    electron.disponible = original.disponible;
+    if (original.send) process.send = original.send;
+    else delete process.send;
+  }
 });
 
 test('contraseña incorrecta → 401', async () => {

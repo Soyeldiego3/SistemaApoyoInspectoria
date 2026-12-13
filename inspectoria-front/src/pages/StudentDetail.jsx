@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import AttendanceRow from '../components/alumnos/AttendanceRow.jsx';
 import BitacoraAlumno from '../components/alumnos/BitacoraAlumno.jsx';
+import ClaseAlumno from '../components/alumnos/ClaseAlumno.jsx';
 import MesPlegable from '../components/alumnos/MesPlegable.jsx';
 import ObservacionesAlumno from '../components/alumnos/ObservacionesAlumno.jsx';
 import EntradaBitacoraSheet from '../components/alumnos/EntradaBitacoraSheet.jsx';
@@ -58,7 +59,8 @@ function tramosDe(elegidas, todas) {
 
 // 'observaciones': libro de clases del portal (ObservacionesAlumno.jsx)
 // 'bitacora': entradas escritas y línea de tiempo del alumno (components/alumnos/BitacoraAlumno.jsx)
-const VISTAS = ['inasistencias', 'atrasos', 'observaciones', 'bitacora'];
+// 'clase': asistencia por bloque de una semana (components/alumnos/ClaseAlumno.jsx, ?semana=)
+const VISTAS = ['inasistencias', 'atrasos', 'clase', 'observaciones', 'bitacora'];
 const VISTAS_REGISTROS = ['inasistencias', 'atrasos'];
 const FILTROS_VER = ['pendientes', 'todas'];
 const APLICA_A = { inasistencias: 'inasistencia', atrasos: 'atraso' };
@@ -464,6 +466,7 @@ export default function StudentDetail() {
   const opciones = [
     { id: 'inasistencias', label: 'Inasistencias', cantidad: pendientesDe(resumen?.inasistenciasSinJustificar) },
     { id: 'atrasos', label: 'Atrasos', cantidad: pendientesDe(resumen?.atrasosSinJustificar) },
+    { id: 'clase', label: 'Por clase' },
     // En observaciones y bitácora el número es el total, no de pendientes
     { id: 'observaciones', label: 'Observaciones', cantidad: pendientesDe(observaciones.length) },
     { id: 'bitacora', label: 'Bitácora', cantidad: pendientesDe(bitacora?.filter((h) => h.origen === 'escrita').length) },
@@ -578,7 +581,9 @@ export default function StudentDetail() {
 
       {error && <p className="msg" role="alert" style={{ color: 'var(--bad)' }}>{error}</p>}
       {mensaje && <p className="msg" role="status">{mensaje}</p>}
-      {vista === 'observaciones' ? (
+      {vista === 'clase' ? (
+        alumno ? <ClaseAlumno key={rut} rut={alumno.rut} curso={alumno.curso} /> : <EmptyState texto="Cargando…" filas={3} />
+      ) : vista === 'observaciones' ? (
         <ObservacionesAlumno key={rut} observaciones={observaciones} cargando={cargando} />
       ) : vista === 'bitacora' ? (
         <BitacoraAlumno linea={bitacora} error={errorBitacora} retorno={`${location.pathname}${location.search}`}

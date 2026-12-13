@@ -6,7 +6,8 @@ import MenuAcciones from './MenuAcciones.jsx';
 import Paginacion from './Paginacion.jsx';
 import { coincide } from '../../utilidades/texto.js';
 
-const POR_PAGINA = [10, 25, 50];
+// Filas por página (también las usa la Agenda de Casos)
+export const POR_PAGINA = [10, 25, 50];
 
 // Tabla de gestión (como "Invoices" en la referencia): pestañas de filtro con contador, búsqueda
 // (la tecla "/" la enfoca; Ctrl+K es la búsqueda rápida de toda la app), casillas para acciones

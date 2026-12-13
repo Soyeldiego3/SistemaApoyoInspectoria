@@ -10,10 +10,6 @@
 
 - Ayuda de IA para redactar. (PII Masking) "Redacta una citación formal y empática para el apoderado de [ALUMNO_1] del curso [CURSO_1] debido a 4 atrasos injustificados esta semana." y devuele algo similar. "Estimado/a [APODERADO_1], junto con saludar, le informamos que su pupilo/a [ALUMNO_1]..."
 
-- Ver asistencia diaria en ficha del alumno. por bloques de hora.
-
--al abrir un caso de auditoria, si hay 2 o mas casos, que permita elegir si quiere citar apoderado por un caso especifico o mas
-
 - Agregar Asignaturas faltantes al portal institucional.
     artes visuales
     biologia
@@ -53,17 +49,28 @@
 
 
 
+
 ## En progreso
 
 
 
 ## Completado
+- Ver asistencia diaria en ficha del alumno. por bloques de hora.
+
+- Auditoria solo muestra arriba el numero de pendietes en 30 dias. cambiar dinamicamente segun el filtro aplicado.
+
+- al abrir un caso de auditoria, si hay 2 o mas casos, que permita elegir si quiere citar apoderado por un caso especifico o mas
 
 - Auditoria solo muestra arriba el numero de pendietes en 30 dias. cambiar dinamicamente segun el filtro aplicado.
 
 - Auditoría/Alertas: agrupar las alertas por alumno (una tarjeta con todos sus motivos) para no repetir al mismo alumno y que el número se acerque a los alumnos reales.
 
 - Auditoría/Alertas: título más claro para "Faltando más": "faltó N de los últimos M días" en vez de solo el cambio de % (detectarCaida).
+- Ficha del alumno → pestaña "Por clase": asistencia por bloque de una semana (bloques × lunes a viernes), con ‹ semana ›, resumen (bloques ausente, atrasos, "faltó y volvió") y "Traer la semana" para los días que faltan.
+
+- La barra de scroll ya no mueve el contenido: el espacio de la barra queda reservado siempre (`scrollbar-gutter: stable`), así cambiar de filtro, de pestaña o abrir una hoja no corre la página.
+
+- Pie de página en todas las pantallas con sesión: "Sistema de Apoyo a Inspectoría · v1.0.x" y "Proyecto de título · Inacap", con aire al final de cada página. En el teléfono va centrado sobre el menú fijo.
 
 - Centrar calendario en Alumnos. esta muy a la isquierda
 

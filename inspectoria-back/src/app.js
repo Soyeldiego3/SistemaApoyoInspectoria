@@ -21,6 +21,7 @@ const casosRouter = require('./routes/casos');
 const feriadosRouter = require('./routes/feriados');
 const bitacoraRouter = require('./routes/bitacora');
 const evidenciasRouter = require('./routes/evidencias');
+const errorInterfazRouter = require('./routes/error_interfaz');
 const { requerirSesion } = require('./middleware/sesion');
 const { requerirRedLocal } = require('./middleware/red_local');
 const { requerirRol } = require('./middleware/roles');
@@ -101,6 +102,7 @@ app.use('/api/feriados', requerirSesion, feriadosRouter);
 app.use('/api/bitacora', requerirSesion, bitacoraRouter);
 app.use('/api/evidencias', requerirSesion, evidenciasRouter);
 app.use('/api/ajustes', requerirSesion, requerirLoopback, ajustesRouter);
+app.use('/api/error-interfaz', requerirSesion, errorInterfazRouter);
 app.get('/api/cursos', requerirSesion, (req, res) => {
   try {
     const cursos = require('./db/conexion').prepare(`

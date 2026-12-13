@@ -489,8 +489,10 @@ export function getAsistenciaClase({ curso, fecha }) {
 // Varios días (vista semanal, máx. 14 días): { desde, hasta, dias, faltantes,
 //   cursos: [{ curso, alumnos: [{ rut, apellidos, nombres, dias: { 'YYYY-MM-DD': [{ hora_inicio, hora_fin, estado }] } }] }] }
 // dias = días de clases del rango hasta hoy; faltantes = los que aún no se traen del portal
-export function getAsistenciaClaseSemana({ curso, desde, hasta }) {
-  return request(`/asistencia/clase?${new URLSearchParams({ ...(curso ? { curso } : {}), desde, hasta })}`);
+export function getAsistenciaClaseSemana({ curso, desde, hasta, rut }) {
+  return request(`/asistencia/clase?${new URLSearchParams({
+    ...(curso ? { curso } : {}), desde, hasta, ...(rut ? { rut } : {}),
+  })}`);
 }
 
 // Abre el portal una vez y trae la asistencia por clase de TODOS los cursos en esa fecha, o de los
@@ -557,6 +559,39 @@ export function setInicioWindows(activo) {
     method: 'PUT',
     body: JSON.stringify({ activo }),
   });
+}
+
+// ---- Pantalla de error (components/ui/PantallaError.jsx) ----
+// Usan fetch directo: la app ya falló, así que no se avisa a nadie (alertas-actualizadas) ni se
+// redirige al login con un 401.
+const pedidoDirecto = (path, cuerpo) => {
+  const token = getToken();
+  return fetch(`${API_URL}${API_BASE}${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(cuerpo || {}),
+  });
+};
+
+// Deja el error en sistema.log del PC ({ mensaje, componente, ruta, componentes }). Nunca lanza.
+export async function reportarErrorInterfaz(datos) {
+  try {
+    await pedidoDirecto('/error-interfaz', datos);
+  } catch { /* sin conexión: solo se pierde el registro */ }
+}
+
+// Cierra y vuelve a abrir la app de escritorio (solo PC). true si Electron lo aceptó;
+// false fuera de Electron (desarrollo o navegador) o si falló.
+export async function reiniciarApp() {
+  try {
+    const respuesta = await pedidoDirecto('/ajustes/reiniciar');
+    return respuesta.ok;
+  } catch {
+    return false;
+  }
 }
 
 export function getRedInfo() {

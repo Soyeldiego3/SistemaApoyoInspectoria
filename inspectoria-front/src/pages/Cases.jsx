@@ -1,15 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CalendarPlus, ClipboardCheck, FileText, Plus, UserRound } from 'lucide-react';
 import CitacionSheet from '../components/casos/CitacionSheet.jsx';
 import CitarApoderado from '../components/casos/CitarApoderado.jsx';
+import Desplegable from '../components/ui/Desplegable.jsx';
 import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
 import { EmptyState } from '../components/ui/Skeleton.jsx';
+import ListaEstable from '../components/ui/ListaEstable.jsx';
+import Paginacion from '../components/ui/Paginacion.jsx';
 import Subsecciones from '../components/ui/Subsecciones.jsx';
-import TablaGestion from '../components/ui/TablaGestion.jsx';
+import TablaGestion, { POR_PAGINA } from '../components/ui/TablaGestion.jsx';
 import VistaCarta from '../components/casos/CartaCitacion.jsx';
 import { getAgendaCasos, getCasos } from '../servicios/api.js';
 import { useAvisos } from '../contextos/avisos.jsx';
+import { volverAlInicioSiHaceFalta } from '../hooks/pantalla.js';
+import { paginar } from '../logica/filtrosAuditar.js';
 import {
   AVISO_SIN_ALUMNO, ESTADOS_CASO, ETIQUETA_SIN_ALUMNO, enDias, etiquetaMotivo, fechaDeIso, fechaHora, textoReincide,
   useVistaCarta,
@@ -41,7 +46,8 @@ function EnlaceCaso({ fila, idCaso }) {
   );
 }
 
-// Una citación de la agenda: hora (y día si no es hoy ni mañana), alumno y acciones
+// Una citación de la agenda: hora (y día si no es hoy ni mañana), alumno, motivo · lugar y acciones.
+// Se ve como una fila de la tabla de Casos abiertos (mismo tamaño de texto y alto de fila).
 function ItemAgenda({ cit, conFecha, onCarta, onResultado }) {
   return (
     <div className="item agenda-item">
@@ -51,8 +57,8 @@ function ItemAgenda({ cit, conFecha, onCarta, onResultado }) {
       </div>
       <div className="agenda-datos">
         <EnlaceCaso fila={cit} idCaso={cit.id_caso} />
-        <span className="muted">{etiquetaMotivo(cit.motivo)} · {cit.lugar}</span>
       </div>
+      <span className="muted agenda-motivo">{etiquetaMotivo(cit.motivo)} · {cit.lugar}</span>
       <div className="agenda-acciones">
         <button type="button" className="linkbtn" onClick={() => onCarta(cit)}>
           <FileText size={15} aria-hidden="true" /> Carta
@@ -65,10 +71,21 @@ function ItemAgenda({ cit, conFecha, onCarta, onResultado }) {
   );
 }
 
+// Un grupo de la agenda (Pendientes, Hoy, Mañana, Próximos días), paginado como Casos abiertos:
+// de a 10 (10/25/50) con su propio pie, que solo aparece si el grupo tiene más de 10 citaciones.
 function GrupoAgenda({ titulo, nota, citaciones, conFecha, onCarta, onResultado, aviso }) {
+  const tarjeta = useRef(null);
+  const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(POR_PAGINA[0]);
   if (!citaciones.length) return null;
+  // paginar acota la página si el grupo se achica (p. ej. al registrar un resultado)
+  const { items, pagina: actual, total } = paginar(citaciones, pagina, porPagina);
+  const cambiarPagina = (n) => {
+    setPagina(n);
+    volverAlInicioSiHaceFalta(tarjeta.current);
+  };
   return (
-    <section className="card agenda-grupo">
+    <section ref={tarjeta} className="card agenda-grupo">
       <div className="card-cab">
         <div>
           <h2>{titulo}</h2>
@@ -76,11 +93,25 @@ function GrupoAgenda({ titulo, nota, citaciones, conFecha, onCarta, onResultado,
         </div>
         <span className={`tag ${aviso ? 'warn' : ''}`}>{citaciones.length}</span>
       </div>
-      <div className="list">
-        {citaciones.map((cit) => (
-          <ItemAgenda key={cit.id_citacion} cit={cit} conFecha={conFecha} onCarta={onCarta} onResultado={onResultado} />
-        ))}
-      </div>
+      {/* No se achica al pasar de página: el pie queda en su lugar */}
+      <ListaEstable clave={`${porPagina}|${citaciones.length}`} activa={total > 1}>
+        <div className="list">
+          {items.map((cit) => (
+            <ItemAgenda key={cit.id_citacion} cit={cit} conFecha={conFecha} onCarta={onCarta} onResultado={onResultado} />
+          ))}
+        </div>
+      </ListaEstable>
+      {citaciones.length > POR_PAGINA[0] && (
+        <div className="tabla-pie">
+          <div className="muted tabla-por-pagina">
+            Mostrar
+            <Desplegable valor={porPagina} etiqueta="Citaciones por página"
+              onChange={(n) => { setPorPagina(Number(n)); setPagina(1); }}
+              opciones={POR_PAGINA.map((n) => ({ valor: n, label: String(n) }))} />
+          </div>
+          <Paginacion pagina={actual} total={total} onCambiar={cambiarPagina} etiqueta={`Páginas de ${titulo}`} />
+        </div>
+      )}
     </section>
   );
 }

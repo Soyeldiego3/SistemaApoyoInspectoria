@@ -210,7 +210,7 @@ export default function BarraSincronizacion({ onSincronizado }) {
         <span>{texto}</span>
       </p>
       {requiere && !sincronizando ? (
-        <Link to="/ajustes" state={{ abrirCredenciales: true, accionModal: 'sync' }} className="btn ghost">
+        <Link to="/ajustes?seccion=sincronizacion" state={{ abrirCredenciales: true, accionModal: 'sync' }} className="btn ghost">
           Configurar credenciales
         </Link>
       ) : (

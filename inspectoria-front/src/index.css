@@ -50,6 +50,9 @@
 
 * { box-sizing: border-box; margin: 0; }
 html, body, #root { height: 100%; }
+/* Reserva siempre el espacio de la barra de scroll: si no, al cambiar de filtro o abrir una hoja
+   (que pone overflow:hidden en <html>) la barra aparece/desaparece y el contenido se corre. */
+html { scrollbar-gutter: stable; }
 /* Tamaño del texto (Ajustes → Apariencia). Todo usa rem, así que escala la app completa. */
 :root[data-texto="grande"] { font-size: 112.5%; }
 :root[data-texto="muy-grande"] { font-size: 125%; }
@@ -60,7 +63,7 @@ a { color: inherit; text-decoration: none; }
 
 /* Contenedor tipo móvil: ocupa todo en teléfono, se centra en escritorio */
 .app { max-width: 480px; margin: 0 auto; min-height: 100%; background: var(--bg); display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
-.content { flex: 1; padding: 8px 16px 96px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
+.content { flex: 1; padding: 8px 16px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
 /* Barra superior: marca a la izquierda, cuenta a la derecha. El menú (.nav) va dentro, pero en el
    teléfono queda fijo abajo; en el PC son pestañas en el centro de la barra (ver "Escritorio"). */
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px 6px; }
@@ -247,7 +250,7 @@ a { color: inherit; text-decoration: none; }
   .app { max-width: none; }
   /* Contenido de hasta 1280px; la barra superior y la sub-barra ocupan todo el ancho, pero
      su contenido se alinea con el de la página (mismo margen lateral) */
-  .content { width: 100%; max-width: 1280px; margin: 0 auto; padding: 16px 32px 48px; }
+  .content { width: 100%; max-width: 1280px; margin: 0 auto; padding: 16px 32px 32px; }
   .topbar { position: sticky; top: 0; z-index: 15; max-width: none; margin: 0; height: 60px;
     padding: 0 max(32px, calc((100% - 1216px) / 2)); display: grid; grid-template-columns: auto 1fr auto; gap: 24px;
     background: var(--card); border-bottom: 1px solid var(--borde); }
@@ -729,6 +732,28 @@ button.calendario-dia:hover { outline: 2px solid var(--text); outline-offset: -2
 .clase-dia-btn:hover, .clase-dia-btn:focus-visible { background: var(--accent-soft); }
 .clase-dia-fuera { opacity: .45; }
 .clase-tabla td.clase-dia-fuera { background: var(--card-2); }
+
+/* ── Ficha del alumno → "Por clase" (components/alumnos/ClaseAlumno.jsx): bloques × lunes a viernes ── */
+.ficha-clase { display: grid; gap: 12px; min-width: 0; }
+.ficha-clase-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.ficha-clase-semana { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.ficha-clase-semana .iconbtn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; background: none; }
+.ficha-clase-semana .iconbtn:disabled { opacity: .35; cursor: default; }
+.ficha-clase-semana .muted { font-weight: 400; }
+.ficha-clase-cab .btn { width: auto; display: inline-flex; align-items: center; gap: 8px; }
+.ficha-clase-resumen { margin: 0; font-size: .9rem; }
+.ficha-clase-resumen b { font-weight: 600; }
+.ficha-clase-tabla .ficha-clase-col-bloque { width: 72px; }
+.ficha-clase-tabla tbody th { min-width: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ficha-clase-tabla tbody th .muted { display: none; }
+.ficha-clase-tabla thead th { white-space: normal; vertical-align: top; padding-inline: 4px; }
+.ficha-clase-tabla th, .ficha-clase-tabla td { padding-inline: 4px; }
+.ficha-clase-regreso { display: block; width: fit-content; margin: 4px auto 0; font-size: .65rem; white-space: normal; }
+@media (min-width: 600px) {
+  .ficha-clase-tabla .ficha-clase-col-bloque { width: 130px; }
+  .ficha-clase-tabla tbody th .muted { display: inline; }
+  .ficha-clase-tabla th, .ficha-clase-tabla td { padding-inline: 10px; }
+}
 
 /* Ficha del alumno: selector de vista (lista / calendario), como en una tienda */
 .vista-controles { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -1316,15 +1341,29 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 .inicio-riesgo-lista .tabla-enlace { min-width: 0; }
 .inicio-riesgo-lista .tag { flex: none; font-variant-numeric: tabular-nums; }
 
-/* Casos → Agenda: un bloque por día; cada citación con hora, alumno y acciones */
+/* Casos → Agenda: un bloque por día. Cada citación se ve como una fila de la tabla de Casos abiertos
+   (TablaGestion): texto de .9rem, filas separadas por una línea y 2 líneas por fila, para que al
+   cambiar de pestaña no cambien los tamaños. Teléfono: hora + alumno, y debajo motivo y acciones. */
 .agenda-grupo .card-cab { align-items: flex-start; }
 .agenda-grupo .card-cab .muted { margin-top: 2px; }
-.agenda-item { flex-wrap: wrap; justify-content: flex-start; gap: 6px 14px; }
-.agenda-item > .agenda-hora { flex: none; width: 92px; display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
+/* Pie de paginación del grupo (solo con más de 10 citaciones), separado de la lista como en TablaGestion */
+.agenda-grupo .tabla-pie { margin-top: 12px; }
+.agenda-grupo .list { gap: 0; font-size: .9rem; }
+.agenda-item { flex-wrap: wrap; justify-content: flex-start; gap: 4px 14px;
+  background: none; border: 0; border-bottom: 1px solid var(--borde); border-radius: 0; padding: 11px 10px; }
+.agenda-item:last-child { border-bottom: 0; }
+.agenda-item > .agenda-hora { flex: none; width: 72px; display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
+.agenda-hora b { font-weight: 600; }
 .agenda-hora .muted { font-size: .78rem; }
-.agenda-datos { flex: 1 1 220px; min-width: 0; display: grid; gap: 2px; }
-.agenda-datos > .muted { font-size: .8rem; }
-.agenda-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-left: auto; font-size: .88rem; }
+.agenda-datos { flex: 1 1 200px; min-width: 0; display: grid; gap: 2px; }
+.agenda-motivo { flex: 1 1 100%; padding-left: 86px; font-size: .85rem; }
+.agenda-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-left: auto; font-size: .85rem; }
+@media (hover: hover) { .agenda-item:hover { background: var(--hover); } }
+@media (min-width: 900px) {
+  .agenda-item { display: grid; grid-template-columns: 72px minmax(0, 1.3fr) minmax(0, 1fr) auto; align-items: center; }
+  .agenda-item > .agenda-hora { width: auto; }
+  .agenda-motivo { padding-left: 0; }
+}
 
 /* Detalle del caso: datos del resumen y línea de tiempo */
 .caso-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px 20px; }
@@ -1572,3 +1611,36 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
   .calendario-escolar-fila > input[type="text"] { grid-column: auto; }
 }
 @keyframes audit-aparece { from { opacity: 0; } to { opacity: 1; } }
+
+/* ── Pantalla de error de la interfaz (components/ui/PantallaError.jsx) ── */
+.pantalla-error { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.pantalla-error.incrustada { min-height: 0; padding: 0; }
+.pantalla-error .card { width: 100%; max-width: 480px; display: grid; gap: 12px; }
+.pantalla-error h2, .pantalla-error p { margin: 0; }
+.pantalla-error-mensaje {
+  padding: 10px 12px; border-radius: var(--r-sm); background: var(--card-2);
+  box-shadow: inset 0 0 0 1px var(--line); font-size: .88rem; overflow-wrap: anywhere;
+}
+.pantalla-error-mensaje small { display: block; color: var(--muted); margin-top: 4px; }
+.pantalla-error details summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
+.pantalla-error pre {
+  margin: 8px 0 0; padding: 10px 12px; max-height: 220px; overflow: auto; border-radius: var(--r-sm);
+  background: var(--card-2); font: .75rem/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.pantalla-error-acciones { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.pantalla-error-acciones .btn { width: auto; }
+
+/* ── Pie de página (layouts/PiePagina.jsx) ──
+   Teléfono y tablet: centrado y con espacio abajo para el menú fijo (.nav). Escritorio: en una fila,
+   alineado con el contenido (1280px). Al imprimir no sale: @media print oculta todo menos ficha/carta. */
+.pie {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center;
+  margin: 0 16px; padding: 14px 0 calc(84px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line); color: var(--muted); font-size: .78rem;
+}
+@media (min-width: 600px) {
+  .pie { width: calc(100% - 32px); max-width: 728px; margin: 0 auto; }
+}
+@media (min-width: 900px) {
+  .pie { flex-direction: row; justify-content: space-between; width: calc(100% - 64px); max-width: 1216px; padding: 16px 0 24px; }
+}

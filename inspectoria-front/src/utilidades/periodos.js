@@ -32,10 +32,22 @@ export function rangoRelleno(ahora = new Date()) {
 // "Por clase" → vista semanal: lunes a viernes de esta semana ('semana'; un sábado o domingo, la que
 // acaba de terminar) o de la anterior ('semanaAnterior'). Los días futuros y feriados los descarta el back.
 export function rangoSemanaClase(id, ahora = new Date()) {
-  const lunes = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - ((ahora.getDay() + 6) % 7));
-  if (id === 'semanaAnterior') lunes.setDate(lunes.getDate() - 7);
+  return rangoSemana(id === 'semanaAnterior' ? -1 : 0, ahora);
+}
+
+// Lunes a viernes de la semana de `ahora` (desplazamiento 0; un sábado o domingo, la que acaba de
+// terminar) o de `desplazamiento` semanas antes (-1, -2…). La usa también la ficha → "Por clase".
+export function rangoSemana(desplazamiento = 0, ahora = new Date()) {
+  const lunes = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - ((ahora.getDay() + 6) % 7) + 7 * desplazamiento);
   const viernes = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + 4);
   return { desde: fechaLocal(lunes), hasta: fechaLocal(viernes) };
+}
+
+// 1 de marzo del año escolar de `ahora` (en enero y febrero, el del año anterior): la ficha →
+// "Por clase" no retrocede a semanas que terminan antes
+export function inicioAnioEscolar(ahora = new Date()) {
+  const anio = ahora.getMonth() < MES_INICIO_ANIO_ESCOLAR ? ahora.getFullYear() - 1 : ahora.getFullYear();
+  return fechaLocal(new Date(anio, MES_INICIO_ANIO_ESCOLAR, 1));
 }
 
 // Un mes descargado puntual: 'mes:2026-10'

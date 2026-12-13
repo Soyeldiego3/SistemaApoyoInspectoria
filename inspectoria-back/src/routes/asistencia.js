@@ -313,13 +313,15 @@ const diasEntre = (desde, hasta) => {
 // Asistencia por clase guardada, agrupada por bloque.
 // ?curso=7°A&fecha=2026-11-25 -> { curso, fecha, bloques }
 // ?fecha=2026-11-25 (todos los cursos) -> { fecha, cursos: [{ curso, bloques }] }
-// ?desde&hasta[&curso] (máx. 14 días) -> { desde, hasta, dias, faltantes, cursos: [{ curso, alumnos }] }
+// ?desde&hasta[&curso][&rut] (máx. 14 días) -> { desde, hasta, dias, faltantes, cursos: [{ curso, alumnos }] }
+//   rut: solo ese alumno (pestaña "Por clase" de la ficha); dias y faltantes siguen siendo del colegio.
 //   dias: días de clases del rango (sin fines de semana, feriados ni futuros); faltantes: los que no
 //   tienen nada guardado (se ofrecen descargar con POST /sync/asistencia-clase { desde, hasta }).
 router.get('/clase', (req, res) => {
   const curso = typeof req.query.curso === 'string' ? req.query.curso.trim() : '';
   const fecha = typeof req.query.fecha === 'string' ? req.query.fecha : '';
   const { desde, hasta } = req.query;
+  const rut = typeof req.query.rut === 'string' && req.query.rut.trim() ? normalizarRut(req.query.rut) : '';
   if (typeof desde === 'string' || typeof hasta === 'string') {
     if (!FECHA.test(desde || '') || !FECHA.test(hasta || '') || hasta < desde || diasEntre(desde, hasta) >= MAX_DIAS_CLASE) {
       return res.status(400).json({ error: `Indica desde y hasta (YYYY-MM-DD), de ${MAX_DIAS_CLASE} días como máximo.` });
@@ -331,9 +333,9 @@ router.get('/clase', (req, res) => {
         JOIN matricula m ON m.id_matricula = ac.id_matricula
         JOIN alumno al   ON al.rut = m.rut_alumno
         JOIN curso c     ON c.id_curso = m.id_curso
-        WHERE ac.fecha BETWEEN ? AND ? AND (? = '' OR c.nombre = ?)
+        WHERE ac.fecha BETWEEN ? AND ? AND (? = '' OR c.nombre = ?) AND (? = '' OR al.rut = ?)
         ORDER BY c.nombre, al.apellidos, al.nombres, al.rut, ac.fecha, ac.hora_inicio
-      `).all(desde, hasta, curso, curso);
+      `).all(desde, hasta, curso, curso, rut, rut);
       const conDatos = new Set(db.prepare('SELECT DISTINCT fecha FROM asistencia_clase WHERE fecha BETWEEN ? AND ?')
         .pluck().all(desde, hasta));
       const dias = diasDeClase(desde, hasta);
