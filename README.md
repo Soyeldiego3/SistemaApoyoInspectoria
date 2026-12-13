@@ -6,9 +6,13 @@
 
 Sistema de Apoyo para la auditoría y registro de justificaciones para la asistencia de los alumnos.
 
+![Vista Demo del Proyecto](./demos/demo_dark.png)
+
+![Vista Demo Graficos](./demos//graphics_white.png)
+
 | Carpeta | Contenido |
 |---|---|
-| `inspectoria-back/` | API (Node, Express, SQLite, Playwright) |
+| `inspectoria-back/` | API (Node, Express, SQLite, [Playwright](https://github.com/microsoft/playwright)) |
 | `inspectoria-front/` | Interfaz (React + Vite) |
 | `desktop/` | App de escritorio (Electron) donde empaqueta las dos anteriores |
 
