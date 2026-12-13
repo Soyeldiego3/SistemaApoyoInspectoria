@@ -89,13 +89,9 @@ a { color: inherit; text-decoration: none; }
 .avatar { width: 44px; height: 44px; border-radius: 14px; background: var(--card-2); display: grid; place-items: center; font-weight: 700; }
 
 .card { background: var(--card); border-radius: var(--r); padding: 20px; border: 1px solid var(--borde); box-shadow: var(--sombra-tarjeta); }
-.card.blue { background: var(--accent); color: var(--on-accent); }
 .card h2 { font-size: 1rem; font-weight: 600; }
 .muted { color: var(--muted); font-size: .85rem; }
-.card.blue .muted { color: var(--accent-soft); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.kpi { display: flex; flex-direction: column; justify-content: space-between; min-height: 170px; }
-.kpi .val { font-size: 2rem; font-weight: 700; margin: 12px 0 10px; }
 
 .bar { height: 6px; border-radius: 6px; background: var(--line); overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 6px; }
@@ -103,7 +99,6 @@ a { color: inherit; text-decoration: none; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 3px; margin-right: 6px; }
 
 .btn { border: 0; border-radius: var(--r-sm); padding: 12px 16px; background: var(--accent); color: var(--on-accent); font-weight: 600; cursor: pointer; width: 100%; }
-.btn.dark { background: var(--bg); color: var(--text); }
 .btn.ghost { background: var(--card-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--borde); }
 .btn:disabled { opacity: .5; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -152,7 +147,6 @@ a { color: inherit; text-decoration: none; }
 .nav a { position: relative; display: grid; justify-items: center; gap: 4px; font-size: .68rem; color: var(--muted); padding: 4px 8px; min-width: 56px; border-radius: 12px; }
 .nav a.active { color: var(--nav-activo); }
 
-.center { min-height: 100%; display: grid; place-content: center; padding: 24px; }
 @media (prefers-reduced-motion: no-preference) { .bar > i { transition: width .6s ease; } }
 
 /* Skeleton, filas seleccionables, filtros y panel inferior */
@@ -229,7 +223,6 @@ a { color: inherit; text-decoration: none; }
 .charts { display: grid; gap: 12px; }
 .cols2 { display: grid; gap: 12px; }
 .actionbar { position: sticky; left: auto; transform: none; max-width: none; padding: 0; bottom: calc(76px + env(safe-area-inset-bottom)); }
-.center .card { width: min(100%, 400px); }
 
 /* ---------- Tablet / ventanas medianas: ocupa todo el ancho, sin franjas ---------- */
 @media (min-width: 600px) {
@@ -272,8 +265,6 @@ a { color: inherit; text-decoration: none; }
   /* Inasistencias día a día usa 2 columnas; el Top 5 queda a su lado */
   .charts .grafico-ancho { grid-column: span 2; }
   .cols2 { grid-template-columns: 1fr 1fr; }
-  .filters { grid-template-columns: 1fr auto; align-items: end; }
-  .filters .btn { width: auto; padding-inline: 32px; }
   .content > input.input { max-width: 480px; }
   .content > .seg { max-width: 560px; }
   .content > .seg button { white-space: nowrap; } /* pestañas en una línea, sin cambiar de alto */
@@ -304,8 +295,6 @@ a { color: inherit; text-decoration: none; }
 .linkbtn { background: none; border: 0; color: var(--accent); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
 .iconbtn { border: 0; cursor: pointer; color: var(--muted); }
 .iconbtn:disabled { opacity: .4; cursor: default; }
-.audit-header { display: flex; align-items: center; justify-content: space-between; }
-.audit-header h2 { font-size: 1.05rem; }
 .audit-sync { width: 44px; height: 44px; border-radius: 14px; background: var(--card-2); display: grid; place-items: center; }
 .audit-spin { animation: audit-spin .8s linear infinite; }
 @keyframes audit-spin { to { transform: rotate(360deg); } }
@@ -313,8 +302,6 @@ a { color: inherit; text-decoration: none; }
 .audit-filter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .audit-filter-grid .selector-btn { padding: 11px 10px; font-size: .82rem; }
 .audit-filter-grid > :last-child { grid-column: 1 / -1; }
-/* Filtros internos de Alertas (tipo de alerta + prioridad): dos lado a lado */
-.audit-filter-grid.dos-columnas > :last-child { grid-column: auto; }
 /* A quién citar: nivel (desplegable, ocupa el resto) + botón de orden que cicla (ancho natural) */
 .prioridad-filtros { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
 /* El desplegable cede espacio (su texto se corta con "…"); el botón conserva su ancho */
@@ -382,12 +369,6 @@ a { color: inherit; text-decoration: none; }
 .exportar-nota { font-size: .85rem; }
 .exportar-archivos { margin: 0 0 0 18px; font-size: .9rem; display: grid; gap: 4px; }
 .exportar-resultado details ul { margin: 6px 0 0 18px; font-size: .85rem; }
-.alumnos-exportar { width: auto; padding: 10px 16px; font-size: .9rem; }
-.inicio-acciones { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
-@media (max-width: 599px) {
-  .inicio-fila { flex-direction: column; align-items: stretch; }
-  .inicio-acciones > * { flex: 1; text-align: center; }
-}
 
 /* Alumnos: slider de rango (cantidad de inasistencias o atrasos), estilo filtro de precio.
    Dos <input type="range"> superpuestos; solo sus manijas reciben el puntero. */
@@ -663,10 +644,11 @@ button.calendario-dia:hover { outline: 2px solid var(--text); outline-offset: -2
 .selector-fecha-hoja .selector-fecha-pie { font-size: .9rem; }
 
 /* Asistencia por clase (vista temporal): filtros y tabla alumno × bloque */
+/* "Actualizar" junto a la fecha del día: botón chico, no a todo el ancho como .btn */
+.clase-actualizar { width: auto; padding: 10px 16px; font-size: .9rem; }
 /* Todos los cursos: una tarjeta plegable por curso (solo el primero abierto) */
 .clase-grupos { display: grid; gap: 10px; }
 .clase-grupo { background: var(--card); border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; }
-.clase-grupo-cab { display: flex; align-items: center; gap: 8px 14px; padding: 4px 14px 4px 0; }
 .clase-grupo-encabezado { flex: 1; min-width: 0; margin: 0; font-size: inherit; font-weight: inherit; }
 .clase-grupo-boton { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 0 12px 18px;
   background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -674,7 +656,6 @@ button.calendario-dia:hover { outline: 2px solid var(--text); outline-offset: -2
 .clase-grupo-titulo { font-size: 1rem; font-weight: 600; }
 .clase-grupo-flecha { flex: none; color: var(--muted); transition: transform .2s ease; }
 .clase-grupo.abierto .clase-grupo-flecha { transform: rotate(180deg); }
-.clase-grupo-cab .linkbtn { flex: none; font-weight: 600; }
 .clase-grupo .clase-tabla-caja { border: 0; border-top: 1px solid var(--borde); border-radius: 0; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .clase-grupo-flecha { transition: none; } }
 .clase-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
@@ -1107,10 +1088,7 @@ button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 
 }
 @media (max-width: 599px) { .tabla-busqueda { flex: 1 1 100%; } }
 
-/* Auditoría (Fase 1): una barra de herramientas por subsección */
-.audit-herramientas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.audit-herramientas > .seg { flex: 1 1 320px; max-width: 460px; }
-.audit-herramientas .audit-filter-grid { flex: 1 1 360px; max-width: 480px; }
+/* Auditoría → Alertas: "Ver ficha" queda a la derecha de las acciones */
 .alerta-acciones .alerta-ficha { margin-left: auto; }
 
 /* Sub-barra de sincronización (BarraSincronizacion.jsx), bajo la barra superior */

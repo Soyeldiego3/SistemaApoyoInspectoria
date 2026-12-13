@@ -1,20 +1,20 @@
 # TODO — Sistema de Apoyo a Inspectoría
 
 ## Pendiente
-
-- Quitar código sin uso: clases CSS antiguas (.inicio-*, .kpis.ficha, .alumnos-exportar). (KpiCard.jsx ya se borró)
-
 - Limpiar comentarios innecesarios en el código (back y front): los que repiten lo que el código ya dice o hablan de compatibilidad con formatos antiguos que ya no se usan.
 
 - Limpiar Pruebas (tests) dejar solo lo mas necesario y essencial.
 
 - Ayuda de IA para redactar. (PII Masking) "Redacta una citación formal y empática para el apoderado de [ALUMNO_1] del curso [CURSO_1] debido a 4 atrasos injustificados esta semana." y devuele algo similar. "Estimado/a [APODERADO_1], junto con saludar, le informamos que su pupilo/a [ALUMNO_1]..."
 
+- Vista tipo calendario para "Casos -> Agenda" pudiendo exportar esta vista separada en dias y como calendario. 
+
 ## En progreso
 
 
-
 ## Completado
+
+- Quitar código sin uso: clases CSS antiguas. Se borraron .card.blue, .kpi, .btn.dark, .center, .filters, .audit-header, .audit-herramientas, .dos-columnas, .clase-grupo-cab, .inicio-acciones e .inicio-fila (.kpis.ficha ya no existía). .alumnos-exportar sí se usaba en Por clase: se renombró a .clase-actualizar. (KpiCard.jsx ya se borró)
 
 - Ver asistencia diaria en ficha del alumno. por bloques de hora.
 

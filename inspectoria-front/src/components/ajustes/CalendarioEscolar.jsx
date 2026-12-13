@@ -8,6 +8,7 @@ import { useDetalleSync } from '../../hooks/detalleSync.js';
 import { fechaCorta } from '../../utilidades/fechas.js';
 import { TIPOS_PERIODO, etiquetaPeriodo, tipoPeriodo } from '../../logica/calendarioEscolar.js';
 import Desplegable from '../ui/Desplegable.jsx';
+import SelectorFecha, { SelectorRango } from '../calendario/SelectorFecha.jsx';
 import { useAuth } from '../../contextos/auth.jsx';
 import { useAvisos } from '../../contextos/avisos.jsx';
 

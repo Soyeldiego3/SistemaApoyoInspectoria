@@ -280,7 +280,7 @@ export default function PorClase({
             ? `Semana del ${fechaCorta(semanaDesde)} al ${fechaCorta(semanaHasta)}`
             : fecha ? `${diaSemana(fecha)} ${fechaCorta(fecha)}` : ''}
         </p>
-        {modo === 'dia' && vigentes && !sinDatos && botonTraer('btn ghost alumnos-exportar', 'Actualizar')}
+        {modo === 'dia' && vigentes && !sinDatos && botonTraer('btn ghost clase-actualizar', 'Actualizar')}
       </div>
       {error && <p className="msg error" role="alert">{error}</p>}
       {avisos.map((aviso) => <p key={aviso} className="msg" role="status">{aviso}</p>)}
