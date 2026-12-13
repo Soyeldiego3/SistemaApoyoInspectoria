@@ -489,8 +489,10 @@ export function getAsistenciaClase({ curso, fecha }) {
 // Varios días (vista semanal, máx. 14 días): { desde, hasta, dias, faltantes,
 //   cursos: [{ curso, alumnos: [{ rut, apellidos, nombres, dias: { 'YYYY-MM-DD': [{ hora_inicio, hora_fin, estado }] } }] }] }
 // dias = días de clases del rango hasta hoy; faltantes = los que aún no se traen del portal
-export function getAsistenciaClaseSemana({ curso, desde, hasta }) {
-  return request(`/asistencia/clase?${new URLSearchParams({ ...(curso ? { curso } : {}), desde, hasta })}`);
+export function getAsistenciaClaseSemana({ curso, desde, hasta, rut }) {
+  return request(`/asistencia/clase?${new URLSearchParams({
+    ...(curso ? { curso } : {}), desde, hasta, ...(rut ? { rut } : {}),
+  })}`);
 }
 
 // Abre el portal una vez y trae la asistencia por clase de TODOS los cursos en esa fecha, o de los

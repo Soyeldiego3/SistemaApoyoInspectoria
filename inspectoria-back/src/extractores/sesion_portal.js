@@ -63,12 +63,13 @@ async function lanzarConTimeout(lanzar, nombre) {
   }
 }
 
-// Lee el modo headless desde la configuración; si falla, muestra el navegador.
+// Lee el modo headless desde la configuración. Oculto salvo que el admin pida mostrarlo
+// (navegadorHeadless: false); si la configuración no se puede leer, también oculto.
 function modoHeadless() {
   try {
-    return configuracion.leer().navegadorHeadless === true;
+    return configuracion.leer().navegadorHeadless !== false;
   } catch {
-    return false;
+    return true;
   }
 }
 

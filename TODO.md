@@ -18,10 +18,6 @@
 
 - Ayuda de IA para redactar. (PII Masking) "Redacta una citación formal y empática para el apoderado de [ALUMNO_1] del curso [CURSO_1] debido a 4 atrasos injustificados esta semana." y devuele algo similar. "Estimado/a [APODERADO_1], junto con saludar, le informamos que su pupilo/a [ALUMNO_1]..."
 
-- Ver asistencia diaria en ficha del alumno. por bloques de hora.
-
-- agregar footer a la pagina
-
 - Auditoria solo muestra arriba el numero de pendietes en 30 dias. cambiar dinamicamente segun el filtro aplicado.
 
 ## En progreso
@@ -29,6 +25,12 @@
 - Imprimir calendario (2 vistas(calendario rapido, informe completo))
 
 ## Completado
+
+- Ficha del alumno → pestaña "Por clase": asistencia por bloque de una semana (bloques × lunes a viernes), con ‹ semana ›, resumen (bloques ausente, atrasos, "faltó y volvió") y "Traer la semana" para los días que faltan.
+
+- La barra de scroll ya no mueve el contenido: el espacio de la barra queda reservado siempre (`scrollbar-gutter: stable`), así cambiar de filtro, de pestaña o abrir una hoja no corre la página.
+
+- Pie de página en todas las pantallas con sesión: "Sistema de Apoyo a Inspectoría · v1.0.x" y "Proyecto de título · Inacap", con aire al final de cada página. En el teléfono va centrado sobre el menú fijo.
 
 - Centrar calendario en Alumnos. esta muy a la isquierda
 

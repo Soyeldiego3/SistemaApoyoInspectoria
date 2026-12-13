@@ -11,8 +11,9 @@ const DEFAULTS = {
   accesoHoraCierre: '18:00',
   limpiarAlCerrar: true,
   ultimaSincronizacionExitosa: null,
-  // false = se ve la ventana del navegador (útil para debugging)
-  navegadorHeadless: false,
+  // true = navegador oculto al sincronizar (por defecto). false = se ve la ventana: depuración o
+  // demostración ("Mostrar el navegador" en Ajustes → Sincronización, solo admin)
+  navegadorHeadless: true,
 };
 
 function leer() {

@@ -14,6 +14,9 @@ import { useDetalleSync } from '../../hooks/detalleSync.js';
 import { diaSemana, fechaCorta } from '../../utilidades/fechas.js';
 import { useDiaEscolar } from '../../hooks/feriados.js';
 import { memoriaAuditar } from '../../logica/filtrosAuditar.js';
+import {
+  ESTADOS_CLASE, bloquesPerdidos, diasHabiles, etiquetaBloque,
+} from '../../logica/claseAlumno.js';
 import { coincide, plural } from '../../utilidades/texto.js';
 
 // Pestaña "Por clase" de Auditoría: asistencia por bloque horario ("Asistencia por clase" del portal).
@@ -24,20 +27,9 @@ import { coincide, plural } from '../../utilidades/texto.js';
 // Lee lo guardado en la BD. "Actualizar" (día) trae del portal todos los cursos del día y
 // "Traer la semana" solo los días que faltan, con un solo inicio de sesión.
 
-const ESTADOS = {
-  P: { texto: 'Presente', clase: 'ok' },
-  A: { texto: 'Ausente', clase: 'bad' },
-  T: { texto: 'Atraso', clase: 'warn' },
-};
-
-const etiquetaBloque = (b) => `${b.hora_inicio}–${b.hora_fin}`;
+const ESTADOS = ESTADOS_CLASE;
 // '2026-12-08' → 'Mar 08'
 const diaCorto = (fecha) => `${diaSemana(fecha).slice(0, 3)} ${fecha.slice(8)}`;
-
-// Bloques en que faltó y volvió: ausente en un bloque y presente o atrasado en uno posterior
-// (misma regla que la alerta de Auditoría; no cuenta un retiro anticipado)
-const bloquesPerdidos = (estados) => estados.filter((e, i) => e === 'A'
-  && estados.slice(i + 1).some((s) => s === 'P' || s === 'T')).length;
 
 // Alumnos con su estado en cada bloque de un día
 function alumnosPorBloque(bloques) {
@@ -80,18 +72,6 @@ function resumenSemana(alumno) {
     if (bloquesPerdidos(estados)) diasPerdidos += 1;
   }
   return { ...alumno, faltas, atrasos, diasPerdidos, parcial: diasPerdidos > 0 };
-}
-
-// Lunes a viernes entre desde y hasta (columnas de la semana; los feriados y futuros van atenuados)
-function diasHabiles(desde, hasta) {
-  const dias = [];
-  const [a, m, d] = desde.split('-').map(Number);
-  for (const dia = new Date(a, m - 1, d); ; dia.setDate(dia.getDate() + 1)) {
-    const fecha = `${dia.getFullYear()}-${String(dia.getMonth() + 1).padStart(2, '0')}-${String(dia.getDate()).padStart(2, '0')}`;
-    if (fecha > hasta) break;
-    if (dia.getDay() !== 0 && dia.getDay() !== 6) dias.push(fecha);
-  }
-  return dias;
 }
 
 // Filtro "Tipo" de Auditoría aplicado a un alumno ("Faltas y atrasos" = todos)
@@ -330,7 +310,7 @@ function TextoParciales({ cantidad }) {
   );
 }
 
-function Leyenda() {
+export function Leyenda() {
   return (
     <p className="legend clase-leyenda" style={{ margin: 0 }}>
       <span><b className="estado-P">P</b> Presente</span>

@@ -5,12 +5,14 @@ import BarraSincronizacion from './BarraSincronizacion.jsx';
 import LogoApp from '../components/ui/LogoApp.jsx';
 import BottomNav from './BottomNav.jsx';
 import BusquedaRapida from './BusquedaRapida.jsx';
+import PiePagina from './PiePagina.jsx';
 import MenuAcciones from '../components/ui/MenuAcciones.jsx';
 import { useAuth } from '../contextos/auth.jsx';
 
 const ROLES = { admin: 'Administrador', inspector: 'Inspector' };
 
-// Marco común: barra superior (marca, menú, Ajustes y cuenta) + sub-barra de sincronización + contenido.
+// Marco común: barra superior (marca, menú, Ajustes y cuenta) + sub-barra de sincronización + contenido
+// + pie de página.
 // El menú (BottomNav) va dentro de la barra: en el PC son pestañas superiores y en el teléfono
 // queda fijo abajo (por CSS).
 export default function AppLayout() {
@@ -44,6 +46,7 @@ export default function AppLayout() {
       </header>
       <BarraSincronizacion onSincronizado={() => setVersion((v) => v + 1)} />
       <main className="content"><Outlet key={version} /></main>
+      <PiePagina />
     </div>
   );
 }
