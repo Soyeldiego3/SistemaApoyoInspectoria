@@ -8,6 +8,7 @@ const {
 const {
   ErrorInforme, datosInforme, generarInformePdf, nombreInforme,
 } = require('../services/informe_mensual');
+const { ErrorCalendario, datosCalendario, generarCalendarioPdf } = require('../services/calendario_impresion');
 
 const router = express.Router();
 const TOP_ALUMNOS = 5;
@@ -254,6 +255,75 @@ router.get('/informe-mensual', async (req, res) => {
     if (error instanceof ErrorInforme) return res.status(error.status).json({ error: error.message });
     console.error('Error al generar el informe mensual:', error.message);
     res.status(500).json({ error: 'No se pudo generar el informe mensual.' });
+  }
+});
+
+// Calendario o informe de inasistencias para imprimir (Gráficos → "Inasistencias día a día" →
+// Imprimir): ?desde&hasta (la semana o el mes que se ve, máximo 62 días), curso opcional y
+// vista=calendario|informe. Ver services/calendario_impresion.js. null si ya respondió 400.
+const VISTAS_CALENDARIO = ['calendario', 'informe'];
+const MAX_DIAS_CALENDARIO = 62;
+function parametrosCalendario(req, res) {
+  const {
+    desde, hasta, curso, vista = 'calendario',
+  } = req.query;
+  if (!FECHA_OK.test(String(desde)) || !FECHA_OK.test(String(hasta)) || desde > hasta
+    || Number.isNaN(Date.parse(desde)) || Number.isNaN(Date.parse(hasta))) {
+    res.status(400).json({ error: 'El período indicado no es válido.' });
+    return null;
+  }
+  if ((Date.parse(hasta) - Date.parse(desde)) / 86400000 > MAX_DIAS_CALENDARIO) {
+    res.status(400).json({ error: 'El período es demasiado largo: el calendario se imprime por semana o por mes.' });
+    return null;
+  }
+  if (curso !== undefined && (typeof curso !== 'string' || curso.length > 50)) {
+    res.status(400).json({ error: 'El curso indicado no es válido.' });
+    return null;
+  }
+  if (!VISTAS_CALENDARIO.includes(vista)) {
+    res.status(400).json({ error: 'Elige si imprimir el calendario o el informe.' });
+    return null;
+  }
+  return {
+    desde, hasta, curso: curso || undefined, vista,
+  };
+}
+// Los alumnos de cada día, en el mismo orden que el panel del día (/dia)
+function datosCalendarioOrdenados(parametros) {
+  const datos = datosCalendario(db, parametros);
+  for (const dia of datos.dias || []) dia.alumnos.sort((a, b) => ordenCurso(a, b) || a.apellidos.localeCompare(b.apellidos));
+  return datos;
+}
+
+router.get('/calendario', (req, res) => {
+  const parametros = parametrosCalendario(req, res);
+  if (!parametros) return undefined;
+  try {
+    return res.json(datosCalendarioOrdenados(parametros));
+  } catch (error) {
+    if (error instanceof ErrorCalendario) return res.status(error.status).json({ error: error.message });
+    console.error('Error al preparar el calendario para imprimir:', error.message);
+    return res.status(500).json({ error: 'No se pudo preparar el documento.' });
+  }
+});
+
+router.get('/calendario.pdf', async (req, res) => {
+  const parametros = parametrosCalendario(req, res);
+  if (!parametros) return undefined;
+  try {
+    const datos = datosCalendarioOrdenados(parametros);
+    const buffer = await generarCalendarioPdf(datos);
+    const ascii = datos.nombreArchivo.normalize('NFD').replace(/[^\x20-\x7E]/g, '').replace(/"/g, '');
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(datos.nombreArchivo)}`,
+      'Access-Control-Expose-Headers': 'Content-Disposition',
+    });
+    return res.send(buffer);
+  } catch (error) {
+    if (error instanceof ErrorCalendario) return res.status(error.status).json({ error: error.message });
+    console.error('Error al generar el calendario en PDF:', error.message);
+    return res.status(500).json({ error: 'No se pudo generar el PDF.' });
   }
 });
 

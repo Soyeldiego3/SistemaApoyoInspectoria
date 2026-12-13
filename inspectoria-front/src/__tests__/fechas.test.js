@@ -1,8 +1,39 @@
 // Fechas 'YYYY-MM-DD' sin desfase de zona horaria (src/utilidades/fechas.js)
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  agruparPorMes, diaSemana, fechaCorta, fechaLocal, haceCuanto, mesesAbiertosPorDefecto, partesFecha, tituloMes,
+  agruparPorMes, diaSemana, fechaCorta, fechaLocal, haceCuanto, leerFecha, mesesAbiertosPorDefecto, partesFecha, tituloMes,
 } from '../utilidades/fechas.js';
+
+describe('leerFecha (fecha escrita en el selector de fecha)', () => {
+  it('acepta día-mes-año con -, / o . y año de 2 o 4 dígitos', () => {
+    expect(leerFecha('03-11-2026')).toBe('2026-11-03');
+    expect(leerFecha('3-11-26')).toBe('2026-11-03');
+    expect(leerFecha('3/11/2026')).toBe('2026-11-03');
+    expect(leerFecha(' 3.11.2026 ')).toBe('2026-11-03');
+  });
+
+  it('acepta solo números (teclado numérico del teléfono)', () => {
+    expect(leerFecha('03112026')).toBe('2026-11-03');
+    expect(leerFecha('031126')).toBe('2026-11-03');
+    expect(leerFecha('3112026')).toBeNull();
+  });
+
+  it('rechaza fechas que no existen o incompletas', () => {
+    expect(leerFecha('31-02-2026')).toBeNull();
+    expect(leerFecha('00-11-2026')).toBeNull();
+    expect(leerFecha('03-13-2026')).toBeNull();
+    expect(leerFecha('03-11')).toBeNull();
+    expect(leerFecha('03-11-202')).toBeNull();
+    expect(leerFecha('2026-11-03')).toBeNull();
+    expect(leerFecha('')).toBeNull();
+    expect(leerFecha(null)).toBeNull();
+  });
+
+  it('29 de febrero solo en años bisiestos', () => {
+    expect(leerFecha('29-02-2028')).toBe('2028-02-29');
+    expect(leerFecha('29-02-2026')).toBeNull();
+  });
+});
 
 describe('fechas', () => {
   afterEach(() => vi.useRealTimers());

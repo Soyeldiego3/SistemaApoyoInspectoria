@@ -1,15 +1,6 @@
 # TODO — Sistema de Apoyo a Inspectoría
 
 ## Pendiente
-- Imprimir calendario (2 vistas(calendario rapido, informe completo))
-
-- arreglar asistencia por alumno (no se registra bien la asistencia)
-
-- abrir Gmail desde telefono al seleccionar opcion "Gmail" en carta de citacion
-
-- al generar informe mensual, ser capaz de cambiar entre  cursos
-
-- imprimir ficha de citacion
 
 - Quitar código sin uso: clases CSS antiguas (.inicio-*, .kpis.ficha, .alumnos-exportar). (KpiCard.jsx ya se borró)
 
@@ -68,11 +59,19 @@
 
 ## En progreso
 
-
+- Imprimir calendario (2 vistas(calendario rapido, informe completo))
 
 
 
 ## Completado
+
+- abrir Gmail desde telefono al seleccionar opcion "Gmail" en carta de citacion
+
+- al generar informe mensual, ser capaz de cambiar entre  cursos
+
+- imprimir ficha de citacion
+
+- arreglar asistencia por alumno (no se registra bien la asistencia)
 
 - Relleno de datos automatico falla al completar datos antiguos. revisar generacion de datos en portal y demostracion como admin en el sistema. los datos estan mas normalizados. generar en portal clon.
 

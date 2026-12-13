@@ -6,6 +6,7 @@ import {
 import BotonOrden from '../components/ui/BotonOrden.jsx';
 import Chips from '../components/ui/Chips.jsx';
 import Desplegable from '../components/ui/Desplegable.jsx';
+import { SelectorRango } from '../components/calendario/SelectorFecha.jsx';
 import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
 import ExportarImportarSheet from '../components/alumnos/ExportarImportarSheet.jsx';
 import Paginacion from '../components/ui/Paginacion.jsx';
@@ -357,10 +358,8 @@ export default function Students() {
           opciones={PERIODOS_ALUMNOS.map((o) => ({ valor: o.id, label: o.label }))} />
       </div>
       {periodo === 'personalizado' && (
-        <div className="audit-custom-dates">
-          <input className="input" type="date" value={desdeP} onChange={(e) => setDesdeP(e.target.value)} aria-label="Fecha desde" />
-          <input className="input" type="date" value={hastaP} onChange={(e) => setHastaP(e.target.value)} aria-label="Fecha hasta" />
-        </div>
+        <SelectorRango className="audit-custom-dates" desde={desdeP} hasta={hastaP} etiquetas={['Fecha desde', 'Fecha hasta']}
+          onChange={(r) => { setDesdeP(r.desde); setHastaP(r.hasta); }} />
       )}
 
       {/* Barra sobre la lista: conteo y período (+ limpiar) · cantidad (slider) · orden. Bajo 900 px

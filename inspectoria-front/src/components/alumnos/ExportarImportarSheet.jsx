@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { CalendarRange, FileUp } from 'lucide-react';
 import Desplegable from '../ui/Desplegable.jsx';
 import VistaPreviaArchivo from '../ui/VistaPreviaArchivo.jsx';
+import { SelectorRango } from '../calendario/SelectorFecha.jsx';
 import {
   exportarDocumento, getCursos, getRangoDatos, getVistaExportar, importarRegistro,
 } from '../../servicios/api.js';
@@ -331,10 +332,8 @@ export default function ExportarImportarSheet({ abierto, onCerrar, onImportado }
                   <Desplegable id="exp-periodo" valor={periodo} disabled={ocupado} onChange={setPeriodo}
                     etiqueta="Período" opciones={PERIODOS.map((p) => ({ valor: p.id, label: p.label }))} />
                   {periodo === 'personalizado' && (
-                    <div className="grid2">
-                      <input className="input" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} aria-label="Fecha desde" />
-                      <input className="input" type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} aria-label="Fecha hasta" />
-                    </div>
+                    <SelectorRango className="grid2" desde={desde} hasta={hasta} etiquetas={['Fecha desde', 'Fecha hasta']}
+                      onChange={(r) => { setDesde(r.desde); setHasta(r.hasta); }} />
                   )}
                   {periodo === 'personalizado' && desde && hasta && hasta < desde && (
                     <p className="muted" style={{ color: 'var(--bad)' }}>La fecha final debe ser igual o posterior a la inicial.</p>

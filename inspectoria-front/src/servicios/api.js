@@ -401,6 +401,18 @@ export function getInformeMensual({ mes, curso }) {
   return descargarArchivo(`/graficos/informe-mensual?${query}`, 'Informe mensual.pdf');
 }
 
+// Calendario o informe de inasistencias para imprimir (Gráficos → "Inasistencias día a día" →
+// Imprimir). { desde, hasta, curso?, vista: 'calendario' | 'informe' } → datos de la hoja; y en PDF
+const consultaCalendario = ({ desde, hasta, curso, vista }) => new URLSearchParams({
+  desde, hasta, vista, ...(curso ? { curso } : {}),
+});
+export function getCalendarioImpresion(params) {
+  return request(`/graficos/calendario?${consultaCalendario(params)}`);
+}
+export function getCalendarioPdf(params) {
+  return descargarArchivo(`/graficos/calendario.pdf?${consultaCalendario(params)}`, 'Calendario de inasistencias.pdf');
+}
+
 // ---------- Bitácora del alumno ----------
 // Línea de tiempo: entradas escritas + justificativos, documentos, casos y alertas → { linea }
 export function getBitacora(rut) {

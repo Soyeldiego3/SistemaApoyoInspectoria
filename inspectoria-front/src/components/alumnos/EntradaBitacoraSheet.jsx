@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import Desplegable from '../ui/Desplegable.jsx';
+import SelectorFecha from '../calendario/SelectorFecha.jsx';
 import { crearEntradaBitacora, editarEntradaBitacora } from '../../servicios/api.js';
 import { fechaLocal } from '../../utilidades/fechas.js';
 
@@ -89,8 +90,7 @@ export default function EntradaBitacoraSheet({ abierto, onCerrar, rut, alumno, e
         <div className="grid2">
           <div className="field">
             <label htmlFor="bitacora-fecha">Fecha</label>
-            <input id="bitacora-fecha" type="date" className="input" value={fecha} max={hoy}
-              onChange={(e) => setFecha(e.target.value)} />
+            <SelectorFecha id="bitacora-fecha" valor={fecha} max={hoy} etiqueta="Fecha" onChange={setFecha} />
           </div>
           <div className="field">
             <label htmlFor="bitacora-tipo">Tipo</label>

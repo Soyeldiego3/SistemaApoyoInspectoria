@@ -578,6 +578,50 @@ button.calendario-dia:hover { outline: 2px solid var(--text); outline-offset: -2
 .calendario-leyenda { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 10px; font-size: .75rem; color: var(--muted); }
 .calendario-leyenda i { width: 14px; height: 14px; border-radius: 3px; background: var(--graf-3); }
 
+/* Selector de fecha propio (components/calendario/SelectorFecha.jsx): campo de texto con botón de
+   calendario. En el PC el calendario es un recuadro bajo el campo; en el teléfono, un panel desde
+   abajo. Días compactos sobre la base .calendario-dia, con los colores del tema */
+.selector-fecha, .selector-rango { position: relative; min-width: 0; }
+.selector-fecha-campo { position: relative; display: block; min-width: 0; }
+.selector-fecha-campo .input { padding-right: 42px; }
+.selector-fecha-boton { position: absolute; top: 50%; right: 5px; transform: translateY(-50%); width: 32px; height: 32px;
+  display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.selector-fecha-boton:hover:not(:disabled), .selector-fecha-boton[aria-expanded="true"] { background: var(--hover); color: var(--text); }
+.selector-fecha-boton:disabled { opacity: .5; cursor: default; }
+.selector-fecha-panel { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; width: 300px; padding: 10px;
+  background: var(--card); border: 1px solid var(--borde); border-radius: 12px; box-shadow: 0 12px 32px var(--shadow); }
+.selector-fecha-panel.arriba { top: auto; bottom: calc(100% + 4px); }
+.selector-fecha-panel.derecha { left: auto; right: 0; }
+.selector-fecha-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.selector-fecha-cab .iconbtn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; background: none; }
+.selector-fecha-cab .iconbtn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.selector-fecha-cab .iconbtn:disabled { opacity: .35; cursor: default; }
+.selector-fecha-pie { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; margin-top: 6px; font-size: .8rem; }
+.selector-fecha-pie .linkbtn { padding: 4px 0; }
+.calendario.calendario-selector { gap: 2px; }
+.calendario-selector .calendario-cab { font-size: .7rem; padding-bottom: 2px; }
+.calendario-selector .calendario-dia { aspect-ratio: 1; min-height: 0; padding: 0; display: grid; place-items: center;
+  border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; text-align: center; }
+.calendario-selector .calendario-dia > .calendario-num { font-size: .85rem; opacity: 1; }
+.calendario-selector button.calendario-dia { cursor: pointer; }
+.calendario-selector button.calendario-dia:hover { outline: 0; background: var(--hover); }
+.calendario-selector button.calendario-dia:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.calendario-selector .calendario-dia.finde > .calendario-num { opacity: .6; }
+.calendario-selector .calendario-dia.fuera > .calendario-num { opacity: .25; }
+.calendario-selector .calendario-dia.inhabil { cursor: default; }
+.calendario-selector .calendario-dia.inhabil > .calendario-num { opacity: .28; }
+.calendario-selector .calendario-dia.feriado > .calendario-num { color: var(--bad); }
+.selector-dia-feriado { position: absolute; bottom: 4px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--bad); }
+.calendario-selector .calendario-dia.en-rango { border-radius: 0; background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.calendario-selector .calendario-dia.elegido,
+.calendario-selector button.calendario-dia.elegido:hover { background: var(--accent); }
+.calendario-selector .calendario-dia.elegido > .calendario-num { color: var(--on-accent); font-weight: 700; opacity: 1; }
+.calendario-selector .calendario-dia.elegido .selector-dia-feriado { background: var(--on-accent); }
+/* Teléfono: el mismo calendario en un panel desde abajo, con días más grandes para el dedo */
+.selector-fecha-hoja h2 { font-size: 1rem; }
+.selector-fecha-hoja .calendario-selector .calendario-dia > .calendario-num { font-size: 1rem; }
+.selector-fecha-hoja .selector-fecha-pie { font-size: .9rem; }
+
 /* Asistencia por clase (vista temporal): filtros y tabla alumno × bloque */
 /* Todos los cursos: una tarjeta plegable por curso (solo el primero abierto) */
 .clase-grupos { display: grid; gap: 10px; }
@@ -1320,6 +1364,33 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 .hoja-pdf th { background: #e7eaf0; }
 .hoja-pdf tbody tr:nth-child(even) td { background: #f6f7f9; }
 
+/* Encabezado de la tarjeta "Inasistencias día a día" (Charts.jsx): título y el menú "Imprimir" */
+.card-cab.grafico-cab { align-items: flex-start; margin-bottom: 8px; }
+
+/* Calendario de inasistencias para imprimir (CalendarioImpresion.jsx): lunes a viernes, un gris por
+   nivel (los mismos de services/calendario_impresion.js); en los dos más oscuros el texto va blanco.
+   print-color-adjust: la impresora no debe quitar los grises de fondo */
+.hoja-calendario { table-layout: fixed; margin-top: 10px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.hoja-ficha .hoja-calendario th { text-align: center; }
+.hoja-ficha .hoja-calendario td { height: 64px; vertical-align: top; text-align: center; padding: 3px 4px; }
+.hoja-calendario td b { display: block; font-size: 14pt; line-height: 1.1; margin-top: 2px; }
+.hoja-calendario td small { display: block; font-size: 7pt; line-height: 1.2; }
+.hoja-calendario-num { display: block; text-align: left; font-size: 8pt; }
+.hoja-calendario .fuera .hoja-calendario-num { color: #bbb; }
+.hoja-calendario b.hoja-calendario-feriado { font-size: 8pt; margin-top: 6px; }
+.hoja-calendario b.hoja-calendario-vacio { color: #888; font-weight: 400; }
+.hoja-calendario .nivel-0, .hoja-calendario-leyenda .nivel-0 { background: #eeeeee; }
+.hoja-calendario .nivel-1, .hoja-calendario-leyenda .nivel-1 { background: #d0d0d0; }
+.hoja-calendario .nivel-2, .hoja-calendario-leyenda .nivel-2 { background: #9a9a9a; color: #fff; }
+.hoja-calendario .nivel-3, .hoja-calendario-leyenda .nivel-3 { background: #666666; color: #fff; }
+.hoja-calendario .feriado, .hoja-calendario-leyenda .feriado { background: #f6f6f6; }
+.hoja-calendario-leyenda { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; font-size: 8pt; color: #444;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.hoja-calendario-leyenda i { display: inline-block; width: 12px; height: 10px; border: 1px solid #bbb; }
+.hoja-calendario-leyenda .feriado { margin-left: 12px; }
+.hoja-calendario-dia { margin-bottom: 10px; break-inside: avoid-page; }
+.hoja-calendario-dia > b { display: block; margin-bottom: 4px; }
+
 /* Excel como tabla (HojasExcel.jsx): columnas A, B, C… y filas numeradas fijas al desplazarse */
 .hojas { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .hojas-selectores { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -1430,6 +1501,8 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 /* Nombre · desde · hasta · quitar. En pantallas angostas: nombre arriba y las fechas debajo */
 .calendario-escolar-fila { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; }
 .calendario-escolar-fila > input[type="text"] { grid-column: 1 / -1; }
+/* Desde y Hasta (SelectorRango) ocupan las dos columnas de fechas de la fila */
+.calendario-escolar-rango { grid-column: span 2; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .calendario-escolar-cab { display: none; font-size: .78rem; }
 .calendario-escolar-quitar { width: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .calendario-escolar-agregar { justify-self: start; padding: 4px 0; }
