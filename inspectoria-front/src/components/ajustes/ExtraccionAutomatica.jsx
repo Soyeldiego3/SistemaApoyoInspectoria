@@ -88,7 +88,9 @@ export default function ExtraccionAutomatica({ onSincronizado }) {
         setEstado('error');
         setMensajeModal(location.state.mensaje);
       }
-      navigate(location.pathname, { replace: true, state: null });
+      // Se limpia el state, pero la sección queda en la URL: sin ?seccion= Ajustes volvería a la
+      // primera (Red y equipo en el PC) y este componente se desmontaría con el modal abierto.
+      navigate({ pathname: location.pathname, search: '?seccion=sincronizacion' }, { replace: true, state: null });
     }
   }, [location.pathname, location.state, navigate]);
 

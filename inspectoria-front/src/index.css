@@ -1551,3 +1551,21 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
   .calendario-escolar-fila > input[type="text"] { grid-column: auto; }
 }
 @keyframes audit-aparece { from { opacity: 0; } to { opacity: 1; } }
+
+/* ── Pantalla de error de la interfaz (components/ui/PantallaError.jsx) ── */
+.pantalla-error { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.pantalla-error.incrustada { min-height: 0; padding: 0; }
+.pantalla-error .card { width: 100%; max-width: 480px; display: grid; gap: 12px; }
+.pantalla-error h2, .pantalla-error p { margin: 0; }
+.pantalla-error-mensaje {
+  padding: 10px 12px; border-radius: var(--r-sm); background: var(--card-2);
+  box-shadow: inset 0 0 0 1px var(--line); font-size: .88rem; overflow-wrap: anywhere;
+}
+.pantalla-error-mensaje small { display: block; color: var(--muted); margin-top: 4px; }
+.pantalla-error details summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
+.pantalla-error pre {
+  margin: 8px 0 0; padding: 10px 12px; max-height: 220px; overflow: auto; border-radius: var(--r-sm);
+  background: var(--card-2); font: .75rem/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.pantalla-error-acciones { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.pantalla-error-acciones .btn { width: auto; }

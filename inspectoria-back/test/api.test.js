@@ -237,6 +237,51 @@ test('la ficha del alumno trae sus observaciones, de la más reciente a la más 
   assert.equal(luis.observacionesNegativas, 1);
 });
 
+test('error de la interfaz: pide sesión y queda en sistema.log sin RUT', async () => {
+  const cuerpo = {
+    mensaje: "TypeError: Cannot read properties of undefined (reading 'map')",
+    componente: 'ListaAlertas',
+    ruta: '/alumnos/12345678-9?vista=atrasos',
+    componentes: ['at ListaAlertas (/assets/index.js:1:2)'],
+    stack: ['at map (/assets/index.js:3:4)'],
+  };
+  assert.equal((await api(pc, '/error-interfaz', { method: 'POST', body: cuerpo })).status, 401);
+  assert.equal((await api(pc, '/error-interfaz', { method: 'POST', token: tokenPc, body: {} })).status, 400);
+  assert.equal((await api(pc, '/error-interfaz', { method: 'POST', token: tokenPc, body: cuerpo })).status, 204);
+
+  const log = fs.readFileSync(path.join(DATA_DIR, 'sistema.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const registro = log.reverse().find((r) => r.evento === 'interfaz.error');
+  assert.equal(registro.usuario, ADMIN.usuario);
+  assert.equal(registro.detalle.componente, 'ListaAlertas');
+  assert.equal(registro.detalle.ruta, '/alumnos/:rut?vista=atrasos');
+  assert.ok(!JSON.stringify(registro).includes('12345678'));
+});
+
+test('reiniciar la app: solo dentro de Electron, que recibe el pedido', async () => {
+  const electron = require('../src/services/electron');
+  const sinElectron = await api(pc, '/ajustes/reiniciar', { method: 'POST', token: tokenPc });
+  assert.equal(sinElectron.status, 409);
+  assert.equal(sinElectron.datos.codigo, 'SIN_ELECTRON');
+  // Por el túnel no se llega (es del PC)
+  assert.equal((await api(tunel, '/ajustes/reiniciar', { method: 'POST', token: tokenPc })).status, 403);
+
+  // Simula el canal con Electron
+  const original = { disponible: electron.disponible, send: process.send };
+  const enviados = [];
+  electron.disponible = () => true;
+  process.send = (mensaje) => { enviados.push(mensaje); return true; };
+  try {
+    const r = await api(pc, '/ajustes/reiniciar', { method: 'POST', token: tokenPc });
+    assert.equal(r.status, 200);
+    await new Promise((resolve) => { setImmediate(resolve); });
+    assert.deepEqual(enviados, [{ type: 'app:reiniciar' }]);
+  } finally {
+    electron.disponible = original.disponible;
+    if (original.send) process.send = original.send;
+    else delete process.send;
+  }
+});
+
 test('contraseña incorrecta → 401', async () => {
   const r = await api(pc, '/auth/login', { method: 'POST', body: { ...ADMIN, password: 'mala' } });
   assert.equal(r.status, 401);

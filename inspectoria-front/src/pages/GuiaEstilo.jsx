@@ -16,6 +16,8 @@ import Paginacion from '../components/ui/Paginacion.jsx';
 import BotonOrden from '../components/ui/BotonOrden.jsx';
 import RangoSlider from '../components/ui/RangoSlider.jsx';
 import SinClases from '../components/ui/SinClases.jsx';
+import { TarjetaError } from '../components/ui/PantallaError.jsx';
+import { resumenError } from '../utilidades/errores.js';
 import { ORDENES_ALERTAS } from '../logica/filtrosAuditar.js';
 import { MODOS, PALETAS, useTema } from '../contextos/tema.jsx';
 
@@ -201,6 +203,12 @@ export default function GuiaEstilo() {
         {/* SinClases: día sin clases en Auditoría y Por clase (fin de semana, feriado, vacaciones) */}
         <SinClases fecha="2026-09-18" sinClases={{ tipo: 'feriado', nombre: 'Independencia Nacional' }}
           anterior="2026-09-17" onVer={() => {}} />
+        {/* PantallaError: lo que muestra ErrorBoundary (main.jsx) cuando un componente falla al dibujarse */}
+        <TarjetaError incrustada resumen={resumenError(
+          new TypeError("Cannot read properties of undefined (reading 'map')"),
+          '\n    at ListaAlertas (/assets/index.js:1:2)\n    at Audit (/assets/index.js:3:4)',
+          '/auditar?tab=alertas',
+        )} />
         <section className="card" style={{ display: 'grid', gap: 14 }}>
           <div className="card-cab" style={{ marginBottom: 0 }}><h2>Clases base retocadas</h2></div>
           <div className="row" style={{ flexWrap: 'wrap', justifyContent: 'flex-start' }}>

@@ -20,7 +20,7 @@ export const ERRORES_LOGIN = ['CREDENCIALES_REQUERIDAS', 'LOGIN_RECHAZADO'];
 
 // Ajustes abre el panel de credenciales al recibir este state (ver ExtraccionAutomatica.jsx).
 // En modo 'guardar', al guardarlas se sincroniza solo.
-export const irACredenciales = (navigate, mensaje) => navigate('/ajustes', {
+export const irACredenciales = (navigate, mensaje) => navigate('/ajustes?seccion=sincronizacion', {
   state: { abrirCredenciales: true, accionModal: 'guardar', mensaje },
 });
 
@@ -29,11 +29,28 @@ export const irACredenciales = (navigate, mensaje) => navigate('/ajustes', {
 // sincroniza, lea el resultado en vez de quedarse en "Sincronizando…". Cualquier pantalla que
 // sincronice bien lo actualiza, así Inicio no sigue mostrando un error ya resuelto.
 // Resultado: { estado: 'ok' | 'requiere' | 'error', codigo, mensaje }
-let resultadoSync = null;
+//
+// "Una vez por sesión" también resiste una recarga de la ventana (p. ej. el botón "Recargar" de
+// la pantalla de error): lo que terminó bien se marca en sessionStorage, que dura lo que la
+// ventana y se pierde al cerrar la app. Lo que falló no se marca: al recargar se reintenta.
+export const CLAVE_SYNC_SESION = 'inspectoria.syncAlAbrir';
+export const CLAVE_ANIO_SESION = 'inspectoria.anioCompleto';
+const leerMarca = (clave) => {
+  try { return sessionStorage.getItem(clave) === '1'; } catch { return false; }
+};
+const guardarMarca = (clave) => {
+  try { sessionStorage.setItem(clave, '1'); } catch { /* sin almacenamiento: se repite al recargar */ }
+};
+
+const SYNC_OK = { estado: 'ok', codigo: '', mensaje: 'Datos sincronizados correctamente.' };
+let resultadoSync = leerMarca(CLAVE_SYNC_SESION) ? Promise.resolve(SYNC_OK) : null;
 export const ultimaSync = () => resultadoSync;
-export const registrarSync = (promesa) => { resultadoSync = promesa; return promesa; };
-export const marcarSyncExitosa = () => registrarSync(Promise.resolve(
-  { estado: 'ok', codigo: '', mensaje: 'Datos sincronizados correctamente.' }));
+export const registrarSync = (promesa) => {
+  resultadoSync = promesa;
+  promesa.then((r) => { if (r?.estado === 'ok') guardarMarca(CLAVE_SYNC_SESION); }, () => {});
+  return promesa;
+};
+export const marcarSyncExitosa = () => registrarSync(Promise.resolve(SYNC_OK));
 
 // ---- Teléfono: pedirle la sincronización al PC ----
 // El teléfono no puede abrir el portal ni ingresar credenciales: le pide al PC una tarea en
@@ -251,15 +268,17 @@ export async function sincronizarPortal({ navigate, cuerpo, signal, accion, tare
 // Una vez por sesión; si falló, se vuelve a intentar con la siguiente sincronización completa.
 // Devuelve una promesa que nunca lanza: { estado: 'ok', datos } | { estado: 'error', mensaje },
 // o null si no corresponde (teléfono, de enero a abril, ya hecho o en curso).
-let relleno = null; // { promesa, terminado, ok }
+// Lo ya completado en esta sesión se recuerda en sessionStorage (ver CLAVE_ANIO_SESION).
+const rellenoHecho = () => ({ terminado: true, ok: true, promesa: Promise.resolve({ estado: 'ok', datos: null }) });
+let relleno = leerMarca(CLAVE_ANIO_SESION) ? rellenoHecho() : null; // { promesa, terminado, ok }
 
 export const rellenoEnCurso = () => (relleno && !relleno.terminado ? relleno.promesa : null);
 
 // Tras descargar el año escolar completo a mano (Ajustes) ya no hace falta completarlo
 export function marcarAnioCompleto() {
   if (rellenoEnCurso()) return;
-  const resultado = { estado: 'ok', datos: null };
-  relleno = { terminado: true, ok: true, promesa: Promise.resolve(resultado) };
+  relleno = rellenoHecho();
+  guardarMarca(CLAVE_ANIO_SESION);
 }
 
 export function completarAnio() {
@@ -280,6 +299,7 @@ export function completarAnio() {
     .then((resultado) => {
       estado.ok = resultado.estado === 'ok';
       estado.terminado = true;
+      if (estado.ok) guardarMarca(CLAVE_ANIO_SESION);
       return resultado;
     });
   relleno = estado;

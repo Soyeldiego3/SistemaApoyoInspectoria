@@ -153,6 +153,13 @@ function startBackend() {
     if (message?.type === 'tunel:pid') tunelPid = Number.isInteger(message.pid) ? message.pid : null;
     atenderInicioWindows(proceso, message);
     atenderElegirCarpeta(proceso, message);
+    // "Reiniciar la app" de la pantalla de error del front (POST /api/ajustes/reiniciar).
+    // app.quit() pasa por before-quit (respaldo y limpieza) y relaunch abre la app de nuevo al salir.
+    if (message?.type === 'app:reiniciar') {
+      registrar(`${new Date().toISOString()} Reinicio pedido desde la pantalla de error`);
+      app.relaunch();
+      app.quit();
+    }
   });
   proceso.on('exit', (code, signal) => {
     console.log('Backend terminó con código', code);

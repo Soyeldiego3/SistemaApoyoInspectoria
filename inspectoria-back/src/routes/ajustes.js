@@ -2,6 +2,7 @@ const express = require('express');
 const configuracion = require('../services/configuracion');
 const auditoria = require('../services/auditoria_sistema');
 const inicioWindows = require('../services/inicio_windows');
+const electron = require('../services/electron');
 const { requerirRol } = require('../middleware/roles');
 const { abrirDb } = require('../services/asistencia');
 const demo = require('../services/demo_meses');
@@ -43,6 +44,25 @@ router.put('/navegador', requerirRol('admin'), (req, res) => {
     console.error('Error al guardar ajustes:', error.message);
     res.status(500).json({ error: 'No se pudo guardar el ajuste.' });
   }
+});
+
+// "Reiniciar la app" de la pantalla de error del front (components/ui/PantallaError.jsx).
+// Electron (desktop/main.js) hace app.relaunch() + app.quit(): pasa por el cierre normal
+// (respaldo y limpieza si limpiarAlCerrar) y vuelve a abrir. Fuera de Electron no hay a quién pedirlo.
+router.post('/reiniciar', (req, res) => {
+  if (!electron.disponible()) {
+    return res.status(409).json({ ok: false, codigo: 'SIN_ELECTRON', mensaje: 'Solo la app instalada se puede reiniciar.' });
+  }
+  try {
+    auditoria.registrar('app.reinicio', req.usuario.nombre, { motivo: 'pantalla_error' });
+  } catch (error) {
+    console.error('Auditoría del reinicio:', error.message);
+  }
+  res.json({ ok: true });
+  // Después de responder, para que el front alcance a mostrar "Reiniciando…"
+  setImmediate(() => {
+    try { process.send({ type: 'app:reiniciar' }); } catch (error) { console.error('Reiniciar la app:', error.message); }
+  });
 });
 
 // Abrir la app al iniciar Windows ({ activo: boolean }); responde { inicioWindows: { disponible, activo } }
