@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Download, FileText, X } from 'lucide-react';
 import HojasExcel from './HojasExcel.jsx';
 import { descargar } from '../../servicios/descargas.js';
+import { useBloqueoScroll } from '../../hooks/pantalla.js';
 
 // Vista previa (solo lectura) antes de descargar o imprimir (Fase 4). Muestra una de tres cosas:
 //  - archivo: { blob, nombre } → un PDF dentro de la página (carta de citación, exportar en PDF),
@@ -15,8 +16,8 @@ import { descargar } from '../../servicios/descargas.js';
 // acciones: botones propios del pie en lugar de "Descargar" (p. ej. "Imprimir").
 // Si el dispositivo no muestra PDFs dentro de la página (algunos teléfonos), se avisa y queda
 // solo "Descargar". En la app de escritorio se necesita plugins: true (desktop/main.js).
-// Mientras está abierta se bloquea el scroll del fondo (solo <html>). Escape la cierra solo a ella,
-// no al panel que pueda haber debajo.
+// Mientras está abierta se bloquea el scroll del fondo (useBloqueoScroll: compartido con el panel que
+// pueda haber debajo). Escape la cierra solo a ella, no a ese panel.
 export default function VistaPreviaArchivo({
   abierta, titulo = 'Vista previa', subtitulo, archivo, tabla, avisos = [], cargando = false, error = '',
   textoCargando = 'Generando el archivo…',
@@ -35,17 +36,7 @@ export default function VistaPreviaArchivo({
     return () => URL.revokeObjectURL(enlace);
   }, [archivo]);
 
-  useEffect(() => {
-    if (!abierta) return undefined;
-    const html = document.documentElement;
-    const posicion = window.scrollY;
-    const prev = html.style.overflow;
-    html.style.overflow = 'hidden';
-    return () => {
-      html.style.overflow = prev;
-      window.scrollTo(0, posicion);
-    };
-  }, [abierta]);
+  useBloqueoScroll(abierta);
 
   useEffect(() => {
     if (!abierta) return undefined;

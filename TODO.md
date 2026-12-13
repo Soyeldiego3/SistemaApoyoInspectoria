@@ -10,51 +10,12 @@
 
 - Ayuda de IA para redactar. (PII Masking) "Redacta una citación formal y empática para el apoderado de [ALUMNO_1] del curso [CURSO_1] debido a 4 atrasos injustificados esta semana." y devuele algo similar. "Estimado/a [APODERADO_1], junto con saludar, le informamos que su pupilo/a [ALUMNO_1]..."
 
-- Agregar Asignaturas faltantes al portal institucional.
-    artes visuales
-    biologia
-    biologia celular y molecular
-    biologia de los ecosistemas
-    biologia intesivo IV (Cuartos medio aparentemente)
-    ciencias de la salud
-    ciencias naturales
-    ciencias para la ciudadania
-    comprension historica del presente
-    comprension lectora intensivo III (Terceros medios aparentemente)
-    educacion fisica y salud
-    filosofia
-    filosofia politica (Bloque 2)
-    Fisica
-    Historia, geografica y ciencias sociales
-    idioma extrangero: ingles
-    ingles (ni idea porque hay 2)
-    jefatura
-    lengua y literatura
-    lenguaje artistico
-    lenguaje y comunicacion
-    limites, derivadas e integrales (nopuedeser)
-    matematica
-    musica
-    orientacion
-    PARTICIPACIÓN Y ARGUMENTACIÓN EN DEMOCRACIA (BLOQUE 3)
-    profesor (a) jefe
-    quimica
-    religion
-    taller de literatura
-    teatro
-    tecnologia
-    UCE (unidad de convivencia escolar)
-
-
-
-
-
-
 ## En progreso
 
 
 
 ## Completado
+
 - Ver asistencia diaria en ficha del alumno. por bloques de hora.
 
 - Auditoria solo muestra arriba el numero de pendietes en 30 dias. cambiar dinamicamente segun el filtro aplicado.
@@ -69,6 +30,8 @@
 - Ficha del alumno → pestaña "Por clase": asistencia por bloque de una semana (bloques × lunes a viernes), con ‹ semana ›, resumen (bloques ausente, atrasos, "faltó y volvió") y "Traer la semana" para los días que faltan.
 
 - La barra de scroll ya no mueve el contenido: el espacio de la barra queda reservado siempre (`scrollbar-gutter: stable`), así cambiar de filtro, de pestaña o abrir una hoja no corre la página.
+
+- El scroll ya no queda bloqueado después de abrir un panel sobre otro (Exportar / Importar con vista previa): todos los paneles comparten un solo bloqueo del scroll.
 
 - Pie de página en todas las pantallas con sesión: "Sistema de Apoyo a Inspectoría · v1.0.x" y "Proyecto de título · Inacap", con aire al final de cada página. En el teléfono va centrado sobre el menú fijo.
 

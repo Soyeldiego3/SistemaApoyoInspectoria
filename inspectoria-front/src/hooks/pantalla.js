@@ -44,3 +44,35 @@ export function volverAlInicioSiHaceFalta(el, margen = 0) {
   if (!el || coincide(ESCRITORIO)) return;
   if (el.getBoundingClientRect().top < margen) el.scrollIntoView({ block: 'start' });
 }
+
+// Bloqueo del scroll de la página mientras hay un panel abierto (hojas, vistas previas, búsqueda).
+// Los paneles se cuentan: el primero bloquea y el último en cerrarse libera, en cualquier orden.
+// Antes cada panel guardaba y devolvía el overflow por su cuenta, y con dos abiertos a la vez
+// (Exportar / Importar + su vista previa) el "valor anterior" podía ser hidden: la página quedaba
+// sin scroll hasta reiniciar. Al liberar el último se quita el overflow (nadie más lo usa en <html>).
+// Solo se bloquea <html>: si también se bloquea <body> (que mide 100 % de alto), la página salta al
+// inicio. Al liberar se vuelve a la posición del primer bloqueo, por si el navegador la movió.
+let bloqueos = 0;
+let posicionAlBloquear = 0;
+
+// Devuelve la función que libera este bloqueo (llamarla más de una vez no descuenta de nuevo)
+export function bloquearScroll() {
+  const html = document.documentElement;
+  if (bloqueos === 0) posicionAlBloquear = window.scrollY;
+  bloqueos += 1;
+  html.style.overflow = 'hidden';
+  let liberado = false;
+  return () => {
+    if (liberado) return;
+    liberado = true;
+    bloqueos -= 1;
+    if (bloqueos > 0) return;
+    html.style.overflow = '';
+    window.scrollTo(0, posicionAlBloquear);
+  };
+}
+
+// Bloquea mientras `activo` sea verdadero. Usarlo en todo panel nuevo, nunca tocar style.overflow.
+export function useBloqueoScroll(activo) {
+  useEffect(() => (activo ? bloquearScroll() : undefined), [activo]);
+}

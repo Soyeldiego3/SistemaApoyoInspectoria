@@ -8,6 +8,7 @@ import {
   exportarDocumento, getCursos, getRangoDatos, getVistaExportar, importarRegistro,
 } from '../../servicios/api.js';
 import { descargar } from '../../servicios/descargas.js';
+import { useBloqueoScroll } from '../../hooks/pantalla.js';
 import { fechaCorta, fechaLocal } from '../../utilidades/fechas.js';
 
 const MODOS = [
@@ -132,21 +133,15 @@ export default function ExportarImportarSheet({ abierto, onCerrar, onImportado }
     getRangoDatos().then(setRango).catch(() => setRango(null));
   }, [abierto]);
 
-  // Bloquea el scroll del fondo (solo <html>, para que la página no salte al inicio) y cierra con Escape.
-  // Con la vista previa abierta, Escape la cierra solo a ella.
+  // Bloquea el scroll del fondo (bloqueo compartido con la vista previa de adentro)
+  useBloqueoScroll(abierto);
+
+  // Escape cierra el panel; con la vista previa abierta, Escape la cierra solo a ella
   useEffect(() => {
     if (!abierto) return undefined;
-    const html = document.documentElement;
-    const posicion = window.scrollY;
-    const prev = html.style.overflow;
-    html.style.overflow = 'hidden';
     const alTeclear = (e) => { if (e.key === 'Escape' && !ocupado && !vista.abierta) onCerrar(); };
     window.addEventListener('keydown', alTeclear);
-    return () => {
-      html.style.overflow = prev;
-      window.scrollTo(0, posicion);
-      window.removeEventListener('keydown', alTeclear);
-    };
+    return () => window.removeEventListener('keydown', alTeclear);
   }, [abierto, ocupado, onCerrar, vista.abierta]);
 
   if (!abierto) return null;

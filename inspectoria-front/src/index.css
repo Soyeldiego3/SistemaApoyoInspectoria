@@ -51,7 +51,7 @@
 * { box-sizing: border-box; margin: 0; }
 html, body, #root { height: 100%; }
 /* Reserva siempre el espacio de la barra de scroll: si no, al cambiar de filtro o abrir una hoja
-   (que pone overflow:hidden en <html>) la barra aparece/desaparece y el contenido se corre. */
+   (useBloqueoScroll pone overflow:hidden en <html>) la barra aparece/desaparece y el contenido se corre. */
 html { scrollbar-gutter: stable; }
 /* Tamaño del texto (Ajustes → Apariencia). Todo usa rem, así que escala la app completa. */
 :root[data-texto="grande"] { font-size: 112.5%; }

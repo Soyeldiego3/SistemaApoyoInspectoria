@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Desplegable from '../ui/Desplegable.jsx';
 import SelectorFecha from '../calendario/SelectorFecha.jsx';
 import { crearEntradaBitacora, editarEntradaBitacora } from '../../servicios/api.js';
+import { useBloqueoScroll } from '../../hooks/pantalla.js';
 import { fechaLocal } from '../../utilidades/fechas.js';
 
 // Tipos de entrada de la bitácora (los mismos de services/bitacora.js del back)
@@ -35,18 +36,8 @@ export default function EntradaBitacoraSheet({ abierto, onCerrar, rut, alumno, e
     setError('');
   }, [abierto]);
 
-  // Bloquea el scroll del fondo (solo <html>) mientras está abierto
-  useEffect(() => {
-    if (!abierto) return undefined;
-    const html = document.documentElement;
-    const posicion = window.scrollY;
-    const prev = html.style.overflow;
-    html.style.overflow = 'hidden';
-    return () => {
-      html.style.overflow = prev;
-      window.scrollTo(0, posicion);
-    };
-  }, [abierto]);
+  // Bloquea el scroll del fondo mientras está abierto
+  useBloqueoScroll(abierto);
 
   // Escape cierra (salvo mientras guarda)
   useEffect(() => {

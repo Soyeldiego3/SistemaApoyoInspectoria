@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 // Listas paginadas (src/hooks/pantalla.js): alto que no se achica al pasar de página y scroll al inicio
 // solo bajo 900 px. jsdom no calcula el diseño: el alto se simula con getBoundingClientRect.
+// También el bloqueo del scroll compartido por los paneles (useBloqueoScroll).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createElement, useRef } from 'react';
+import {
+  act, createElement, useEffect, useRef,
+} from 'react';
 import { createRoot } from 'react-dom/client';
-import { act } from 'react-dom/test-utils';
-import { useAltoEstable, volverAlInicioSiHaceFalta } from '../hooks/pantalla.js';
+import {
+  bloquearScroll, useAltoEstable, useBloqueoScroll, volverAlInicioSiHaceFalta,
+} from '../hooks/pantalla.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -76,5 +80,80 @@ describe('volverAlInicioSiHaceFalta', () => {
     const arriba = elemento(-200);
     volverAlInicioSiHaceFalta(arriba, 60);
     expect(arriba.scrollIntoView).not.toHaveBeenCalled();
+  });
+});
+
+// Vista previa de adentro de un panel: bloquea mientras está abierta (como VistaPreviaArchivo)
+function VistaHija({ abierta }) {
+  useBloqueoScroll(abierta);
+  return null;
+}
+// Panel cuyo efecto React vuelve a ejecutar al abrir o cerrar la vista previa de adentro (así era
+// Exportar / Importar: su bloqueo dependía de vista.abierta). Con el bloqueo de antes (cada panel
+// guardaba y devolvía el overflow), el panel guardaba "hidden" y la página quedaba sin scroll.
+function PanelConVista({ abierto, vistaAbierta }) {
+  useEffect(() => (abierto ? bloquearScroll() : undefined), [abierto, vistaAbierta]);
+  if (!abierto) return null;
+  return createElement(VistaHija, { abierta: vistaAbierta });
+}
+
+describe('bloqueo del scroll', () => {
+  const html = document.documentElement;
+  let contenedor;
+  let raiz;
+  const dibujar = (props) => act(() => raiz.render(createElement(PanelConVista, props)));
+
+  beforeEach(() => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    contenedor = document.createElement('div');
+    document.body.appendChild(contenedor);
+    raiz = createRoot(contenedor);
+  });
+  afterEach(() => {
+    act(() => raiz.unmount());
+    contenedor.remove();
+    html.style.overflow = '';
+    window.scrollY = 0;
+    vi.restoreAllMocks();
+  });
+
+  it('libera recién con el último, en cualquier orden', () => {
+    const liberarPrimero = bloquearScroll();
+    const liberarSegundo = bloquearScroll();
+    expect(html.style.overflow).toBe('hidden');
+    liberarPrimero(); // se cierra antes el que se abrió primero
+    expect(html.style.overflow).toBe('hidden');
+    liberarPrimero(); // liberar dos veces no descuenta de nuevo
+    expect(html.style.overflow).toBe('hidden');
+    liberarSegundo();
+    expect(html.style.overflow).toBe('');
+  });
+
+  it('al liberar el último vuelve a la posición del primer bloqueo', () => {
+    window.scrollY = 340;
+    const liberarPrimero = bloquearScroll();
+    window.scrollY = 0; // el navegador la movió mientras estaba bloqueada
+    const liberarSegundo = bloquearScroll();
+    liberarSegundo();
+    expect(window.scrollTo).not.toHaveBeenCalled();
+    liberarPrimero();
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 340);
+  });
+
+  it('panel + vista previa (Exportar / Importar): al cerrar los dos la página vuelve a tener scroll', () => {
+    dibujar({ abierto: true, vistaAbierta: false });
+    expect(html.style.overflow).toBe('hidden');
+    dibujar({ abierto: true, vistaAbierta: true });
+    dibujar({ abierto: true, vistaAbierta: false });
+    expect(html.style.overflow).toBe('hidden'); // el panel sigue abierto
+    dibujar({ abierto: false, vistaAbierta: false });
+    expect(html.style.overflow).toBe('');
+  });
+
+  it('también se libera si el panel y la vista previa se desmontan juntos (al navegar)', () => {
+    dibujar({ abierto: true, vistaAbierta: true });
+    expect(html.style.overflow).toBe('hidden');
+    act(() => raiz.render(null));
+    expect(html.style.overflow).toBe('');
   });
 });

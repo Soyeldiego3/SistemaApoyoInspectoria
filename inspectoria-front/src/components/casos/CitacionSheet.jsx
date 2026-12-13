@@ -7,6 +7,7 @@ import {
   LUGAR_POR_DEFECTO, enDias, fechaHora, horaPropuesta, horariosDisponibles, proximoDiaHabil, useHorasOcupadas,
 } from '../../logica/casos.js';
 import { useFeriados } from '../../hooks/feriados.js';
+import { useBloqueoScroll } from '../../hooks/pantalla.js';
 import { fechaLocal } from '../../utilidades/fechas.js';
 
 // Resultados posibles de una citación (la "agendada" es la de partida)
@@ -58,18 +59,8 @@ export default function CitacionSheet({ abierto, onCerrar, modo = 'nueva', idCas
     if (!fechaTocada && feriados.has(fecha)) setFecha(proximoDiaHabil(feriados));
   }, [feriados]);
 
-  // Bloquea el scroll del fondo (solo <html>) mientras está abierto
-  useEffect(() => {
-    if (!abierto) return undefined;
-    const html = document.documentElement;
-    const posicion = window.scrollY;
-    const prev = html.style.overflow;
-    html.style.overflow = 'hidden';
-    return () => {
-      html.style.overflow = prev;
-      window.scrollTo(0, posicion);
-    };
-  }, [abierto]);
+  // Bloquea el scroll del fondo mientras está abierto
+  useBloqueoScroll(abierto);
 
   // Escape cierra (salvo mientras guarda)
   useEffect(() => {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getInasistenciasDia } from '../../servicios/api.js';
+import { useBloqueoScroll } from '../../hooks/pantalla.js';
 
 const DIAS_SEMANA = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 // "2026-11-03" -> "Lun 03-11" (fecha local, sin desfase de zona horaria)
@@ -30,22 +31,13 @@ export default function InasistenciasDiaSheet({ fecha, curso, onCerrar }) {
     return () => { activo = false; };
   }, [fecha, curso]);
 
-  // Mientras el panel está abierto se bloquea el scroll de la página de fondo y Escape lo cierra.
-  // Solo se bloquea <html>: si también se bloquea <body> (que mide 100% de alto), la página salta al inicio.
-  // Al cerrar se vuelve a la misma posición por si el navegador la movió.
+  // Mientras el panel está abierto se bloquea el scroll de la página de fondo y Escape lo cierra
+  useBloqueoScroll(Boolean(fecha));
   useEffect(() => {
     if (!fecha) return undefined;
-    const html = document.documentElement;
-    const posicion = window.scrollY;
-    const prev = html.style.overflow;
-    html.style.overflow = 'hidden';
     const teclas = (e) => { if (e.key === 'Escape') onCerrar(); };
     document.addEventListener('keydown', teclas);
-    return () => {
-      html.style.overflow = prev;
-      window.scrollTo(0, posicion);
-      document.removeEventListener('keydown', teclas);
-    };
+    return () => document.removeEventListener('keydown', teclas);
   }, [fecha, onCerrar]);
 
   if (!fecha) return null;

@@ -4,6 +4,7 @@ import { SelectorRango } from '../calendario/SelectorFecha.jsx';
 import DocumentoAdjunto from './DocumentoAdjunto.jsx';
 import { fechaCorta } from '../../utilidades/fechas.js';
 import { leerEvidencia } from '../../servicios/api.js';
+import { useBloqueoScroll } from '../../hooks/pantalla.js';
 import { autocompletar, rutValido, TIPO_LICENCIA } from '../../logica/evidencia.js';
 import { prepararArchivo } from '../../utilidades/imagenes.js';
 import { formatearRut } from '../../utilidades/texto.js';
@@ -170,19 +171,8 @@ export default function JustifySheet({
     e.preventDefault();
     elegirArchivo(archivo);
   };
-  // Mientras el panel está abierto se bloquea el scroll de la página de fondo.
-  // Solo se bloquea <html>: si también se bloquea <body> (que mide 100% de alto), la página salta al inicio.
-  useEffect(() => {
-    if (!abierto) return;
-    const html = document.documentElement;
-    const posicion = window.scrollY;
-    const prev = html.style.overflow;
-    html.style.overflow = 'hidden';
-    return () => {
-      html.style.overflow = prev;
-      window.scrollTo(0, posicion);
-    };
-  }, [abierto]);
+  // Mientras el panel está abierto se bloquea el scroll de la página de fondo
+  useBloqueoScroll(abierto);
   if (!abierto) return null;
   const mal = !varios && fechas.desde && fechas.hasta && fechas.hasta < fechas.desde;
   // "No justificado" no lleva documento

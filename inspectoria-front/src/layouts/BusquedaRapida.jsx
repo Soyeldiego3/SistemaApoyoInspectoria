@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { getAlumnos } from '../servicios/api.js';
+import { useBloqueoScroll } from '../hooks/pantalla.js';
 import { coincide, formatearRut, plural } from '../utilidades/texto.js';
 
 // Búsqueda rápida de alumnos (Ctrl+K o ⌘K desde cualquier pantalla, o el botón de la barra superior).
@@ -45,10 +46,13 @@ export default function BusquedaRapida() {
     };
   }, []);
 
-  // Al abrir: pide la lista si falta, enfoca el campo y bloquea el scroll del fondo (solo <html>,
-  // igual que los demás paneles, para que la página no salte al inicio)
+  // Mientras está abierta se bloquea el scroll del fondo (el mismo bloqueo que los demás paneles:
+  // se puede abrir sobre uno de ellos)
+  useBloqueoScroll(abierta);
+
+  // Al abrir: pide la lista si falta y enfoca el campo
   useEffect(() => {
-    if (!abierta) return undefined;
+    if (!abierta) return;
     setQ('');
     setActivo(0);
     setError('');
@@ -57,15 +61,7 @@ export default function BusquedaRapida() {
         .then((datos) => { alumnosGuardados = datos.alumnos || []; setAlumnos(alumnosGuardados); })
         .catch((e) => setError(e instanceof TypeError ? 'No hay conexión con el servidor local.' : e.message));
     }
-    const html = document.documentElement;
-    const posicion = window.scrollY;
-    const prev = html.style.overflow;
-    html.style.overflow = 'hidden';
     requestAnimationFrame(() => campo.current?.focus());
-    return () => {
-      html.style.overflow = prev;
-      window.scrollTo(0, posicion);
-    };
   }, [abierta]);
 
   const cerrar = () => { setAbierta(false); boton.current?.focus(); };

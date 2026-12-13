@@ -10,6 +10,7 @@ import {
   enDias, proximoDiaHabil, useHorasOcupadas,
 } from '../../logica/casos.js';
 import { useFeriados } from '../../hooks/feriados.js';
+import { useBloqueoScroll } from '../../hooks/pantalla.js';
 import { fechaLocal } from '../../utilidades/fechas.js';
 import { coincide, formatearRut } from '../../utilidades/texto.js';
 
@@ -110,18 +111,8 @@ export default function NuevoCasoSheet({ abierto, onCerrar, alumno = null, inici
     else onCerrar();
   };
 
-  // Bloquea el scroll del fondo (solo <html>) mientras está abierto
-  useEffect(() => {
-    if (!abierto) return undefined;
-    const html = document.documentElement;
-    const posicion = window.scrollY;
-    const prev = html.style.overflow;
-    html.style.overflow = 'hidden';
-    return () => {
-      html.style.overflow = prev;
-      window.scrollTo(0, posicion);
-    };
-  }, [abierto]);
+  // Bloquea el scroll del fondo mientras está abierto
+  useBloqueoScroll(abierto);
 
   // Escape cierra (salvo mientras guarda)
   useEffect(() => {
