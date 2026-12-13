@@ -808,6 +808,10 @@ export default function Audit() {
   // "Por clase" mira un solo día (no usa el período): opción de DIAS_CLASE y fecha de "Elegir día…"
   const [diaClase, setDiaClase] = useState(restaurados?.diaClase ?? 'hoy');
   const [fechaClase, setFechaClase] = useState(restaurados?.fechaClase || fechaLocal(new Date()));
+  // Alumno elegido en la semana ({ rut, curso, fecha }): su fila va marcada en la semana y en ese día.
+  // Se recuerda (memoriaAuditar) para que siga marcado al volver de la ficha.
+  const [alumnoClase, setAlumnoClaseEstado] = useState(memoriaAuditar.alumnoClase);
+  const setAlumnoClase = (valor) => { memoriaAuditar.alumnoClase = valor; setAlumnoClaseEstado(valor); };
   // Búsqueda y filtros internos: se aplican en el navegador sobre lo que entrega el back
   const [q, setQ] = useState(restaurados?.q ?? '');
   const [nivel, setNivelEstado] = useState(memoriaAuditar.nivel);
@@ -1242,7 +1246,14 @@ export default function Audit() {
           fecha={SEMANAS_CLASE.includes(diaClase) ? '' : fechaDelDia(diaClase, fechaClase, estadoDatos)}
           semana={SEMANAS_CLASE.includes(diaClase) ? rangoSemanaClase(diaClase) : null}
           rutaRetorno={rutaRetorno} hayFiltros={hayFiltros} onLimpiar={limpiarFiltros}
-          onElegirDia={(dia) => { setFechaClase(dia); setDiaClase('personalizado'); }}
+          destacado={alumnoClase}
+          // Desde la semana: la cabecera abre el día; una celda, además, marca a ese alumno
+          onElegirDia={(dia, alumno) => {
+            setFechaClase(dia);
+            setDiaClase('personalizado');
+            setAlumnoClase(alumno ? { ...alumno, fecha: dia } : null);
+          }}
+          onVerSemana={setDiaClase}
           onActualizado={recargarEstado} />
       ) : !cargando && !tieneDatos ? (
         <section className="card" role="status">

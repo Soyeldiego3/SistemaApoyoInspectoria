@@ -16,6 +16,8 @@ export const memoriaAuditar = {
   paginaPrioridad: { clave: '', pagina: 1 },
   // "Por clase", todos los cursos: Set de cursos abiertos; null = solo el primero
   clasesAbiertas: null,
+  // "Por clase": alumno elegido en la semana ({ rut, curso, fecha }), marcado en la semana y en ese día
+  alumnoClase: null,
   // "Alertas": nuevas | gestionadas | todas
   filtroAlertas: 'nuevas',
   // "Alertas" (chip elegido): todos | asistencia_riesgo | mismo_dia | fin_de_semana | licencias | caida | falta_bloque | anotaciones

@@ -25,8 +25,9 @@ const esTactil = () => typeof window !== 'undefined' && !!window.matchMedia?.('(
 // Un clic elige un día para justificar; arrastrando (o Shift+clic) se eligen varios seguidos.
 // onElegir(claves): alterna los registros de un día (un día puede tener varios atrasos).
 // onSeleccionar(nueva): reemplaza la selección de la vista (arrastre).
+// destacada: el día que se abrió desde Auditoría → Por clase (?fecha=), con un borde punteado.
 export default function CalendarioAlumno({
-  vista, registros, fechasRegistradas = [], mes, onCambiarMes, seleccion, onElegir, onSeleccionar,
+  vista, registros, fechasRegistradas = [], mes, onCambiarMes, seleccion, onElegir, onSeleccionar, destacada = '',
 }) {
   const meses = mesesConDatos(registros, fechasRegistradas);
   // Feriados y vacaciones de los meses con datos (se marcan con su nombre; no cuentan en la asistencia)
@@ -61,7 +62,7 @@ export default function CalendarioAlumno({
     : (delMes.length === 1 ? 'inasistencia' : 'inasistencias');
   const haySeleccionables = [...seleccionables.keys()].some((iso) => iso.startsWith(actual));
 
-  const renderDia = (iso, { etiqueta }) => {
+  const renderDiaBase = (iso, { etiqueta }) => {
     const delDia = porFecha.get(iso);
     if (!delDia) {
       if (registradas.has(iso)) return { clase: 'presente', titulo: `${etiqueta}: ${esAtraso ? 'sin atrasos' : 'presente'}` };
@@ -89,6 +90,12 @@ export default function CalendarioAlumno({
       titulo,
       contenido,
     };
+  };
+  // El día abierto desde Auditoría lleva además la clase `destacada` (solo si tiene datos: si no, la
+  // ficha muestra un aviso)
+  const renderDia = (iso, info) => {
+    const dia = renderDiaBase(iso, info);
+    return dia && iso === destacada ? { ...dia, clase: `${dia.clase} destacada` } : dia;
   };
 
   return (

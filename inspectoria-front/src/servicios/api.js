@@ -529,6 +529,29 @@ export function getTareaSync(id) {
   return request(id ? `/sync/tarea/${encodeURIComponent(id)}` : '/sync/tarea');
 }
 
+// ---------- Observaciones del libro de clases: se escriben EN EL PORTAL ----------
+// Es la única escritura de la app en el portal. Abre el portal (unos segundos), guarda con su
+// formulario y relee las observaciones del alumno. Responde { ok, accion, advertencias }.
+// Con segundoPlano (el teléfono) el PC responde { tarea } y el resultado se consulta con getTareaSync.
+// datos: { rut, fecha, ingresadaPor, asignatura, tipo, etapa, revisado, texto }. Al editar, sin rut ni
+// ingresadaPor y con `original` ({ fecha, fecha_ingreso, texto } de la ficha): el back comprueba que el
+// id siga siendo esa observación (los ids cambian al releer del portal).
+const conSegundoPlano = (cuerpo, segundoPlano) => JSON.stringify(segundoPlano ? { ...cuerpo, segundoPlano: true } : cuerpo);
+
+export function ingresarObservacion(datos, { segundoPlano = false } = {}) {
+  return request('/sync/observaciones', { method: 'POST', body: conSegundoPlano(datos, segundoPlano) });
+}
+
+export function editarObservacion(id, datos, { segundoPlano = false } = {}) {
+  return request(`/sync/observaciones/${encodeURIComponent(id)}`, { method: 'PUT', body: conSegundoPlano(datos, segundoPlano) });
+}
+
+export function eliminarObservacion(id, original, { segundoPlano = false } = {}) {
+  return request(`/sync/observaciones/${encodeURIComponent(id)}/eliminar`, {
+    method: 'POST', body: conSegundoPlano({ original }, segundoPlano),
+  });
+}
+
 export function getCredencialesPortal() {
   return request('/portal/credenciales');
 }

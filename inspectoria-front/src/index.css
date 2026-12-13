@@ -154,6 +154,13 @@ a { color: inherit; text-decoration: none; }
 @media (prefers-reduced-motion: no-preference) { .skeleton { background-size: 200% 100%; animation: sh 1.6s infinite; } @keyframes sh { to { background-position: -200% 0; } } }
 .rowbtn { width: 100%; border: 0; text-align: left; cursor: pointer; }
 .rowbtn.sel { outline: 2px solid var(--accent); }
+/* Ficha: el día abierto desde Auditoría → Por clase (?fecha=): fondo de acento con una barra a la
+   izquierda (distinto del contorno de .sel) y dos destellos al llegar */
+/* (mezcla con --card y no --accent-soft, que es claro también en modo oscuro y el texto no se leería) */
+.item.fila-destacada { background: color-mix(in srgb, var(--accent) 14%, var(--card)); border-color: var(--accent);
+  box-shadow: inset 4px 0 0 var(--accent); }
+@keyframes fila-destacada { 50% { background: color-mix(in srgb, var(--accent) 32%, var(--card)); } }
+@media (prefers-reduced-motion: no-preference) { .item.fila-destacada { animation: fila-destacada .9s ease-in-out 2; } }
 .tags { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
 .tags.start { justify-content: flex-start; }
 .tag svg { vertical-align: -2px; margin-right: 4px; }
@@ -215,6 +222,24 @@ a { color: inherit; text-decoration: none; }
 .selector-list li.sel::before { content: '✓'; position: absolute; left: 12px; color: var(--accent); font-weight: 700; }
 .selector-list li.off { opacity: .45; cursor: not-allowed; }
 .selector-list li.off.act { background: none; }
+/* CampoSugerencias: campo de texto con su lista de sugerencias (mismo aspecto que Desplegable) */
+.campo-sugerencias-input { display: block; width: 100%; padding-right: 42px; }
+.campo-sugerencias-input[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.campo-sugerencias-boton { position: absolute; top: 50%; right: 5px; transform: translateY(-50%); width: 32px; height: 32px;
+  display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.campo-sugerencias-boton svg { transition: transform .15s; }
+.campo-sugerencias-boton[aria-expanded="true"] { color: var(--text); }
+.campo-sugerencias-boton[aria-expanded="true"] svg { transform: rotate(180deg); }
+.campo-sugerencias-boton:disabled { opacity: .5; cursor: default; }
+@media (hover: hover) { .campo-sugerencias-boton:not(:disabled):hover { background: var(--hover); color: var(--text); } }
+.campo-sugerencias-lista { max-height: 320px; }
+.selector-list li.campo-sugerencias-grupo { padding: 0; cursor: default; }
+.campo-sugerencias-grupo + .campo-sugerencias-grupo { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.campo-sugerencias-grupo > ul { list-style: none; margin: 0; padding: 0; }
+.campo-sugerencias-titulo { display: block; padding: 6px 12px 4px; font-size: .72rem; font-weight: 700; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--muted); }
+.campo-sugerencias-detalle { display: block; margin-top: 1px; font-size: .78rem; font-weight: 400; color: var(--muted); }
+.selector-list li.campo-sugerencias-vacio { padding: 10px 12px; cursor: default; color: var(--muted); }
 .grab { width: 40px; height: 4px; border-radius: 4px; background: var(--line); justify-self: center; }
 .actionbar { position: fixed; bottom: calc(68px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; padding: 0 16px; z-index: 5; }
 
@@ -696,26 +721,48 @@ button.calendario-dia:hover { outline: 2px solid var(--text); outline-offset: -2
 .clase-tabla tfoot td.total-A { color: var(--bad); }
 .clase-tabla tfoot td.total-T { color: var(--warn); }
 .clase-tabla tfoot tr + tr > * { border-top: 0; padding-top: 0; }
-/* Semana: un cuadrito por bloque (verde P, rojo A, amarillo T) */
-.clase-cuadros { display: inline-flex; flex-wrap: nowrap; gap: 2px; vertical-align: middle; }
-.clase-cuadro { display: inline-block; width: 9px; height: 14px; border-radius: 2px; background: var(--line); }
-.clase-cuadro.estado-P { background: var(--ok); opacity: .55; }
-.clase-cuadro.estado-A { background: var(--bad); }
-.clase-cuadro.estado-T { background: var(--warn); }
-@media (hover: hover) {
-  .clase-cuadro { transition: transform .12s ease, opacity .12s ease, box-shadow .12s ease; }
-  .clase-cuadros .clase-cuadro:hover { transform: scale(1.3); opacity: 1; box-shadow: 0 0 0 1px var(--text); }
-}
-@media (prefers-reduced-motion: reduce) { .clase-cuadro { transition: none; } }
-.clase-leyenda .clase-cuadro { margin-right: 4px; vertical-align: -2px; }
+/* Semana: un resumen en texto por día (resumenDia). Presente en verde y sin negrita, para que
+   destaquen las faltas; Ausente (todo el día) con fondo rojo suave, como en la vista por día */
+.clase-tabla td.clase-resumen-celda { font-size: .8rem; line-height: 1.25; overflow-wrap: anywhere; }
+.clase-resumen-presente, .clase-tabla td.clase-resumen-presente { color: var(--ok); font-weight: 500; }
+.clase-resumen-ausente, .clase-tabla td.clase-resumen-ausente,
+.clase-resumen-parcial, .clase-tabla td.clase-resumen-parcial { color: var(--bad); font-weight: 700; }
+.clase-tabla td.clase-resumen-ausente { background: var(--bad-soft); }
+.clase-resumen-atraso, .clase-tabla td.clase-resumen-atraso { color: var(--warn); font-weight: 700; }
+.clase-tabla td.clase-resumen-sin-datos { color: var(--muted); font-size: .75rem; font-weight: 500; }
+.clase-resumen-extra { display: block; margin-top: 2px; font-size: .72rem; font-weight: 600; color: var(--warn); }
 .clase-dia-btn { border: 0; background: none; padding: 2px 6px; border-radius: 6px; font: inherit; color: var(--accent);
   font-weight: 600; cursor: pointer; white-space: nowrap; }
 .clase-dia-btn:hover, .clase-dia-btn:focus-visible { background: var(--accent-soft); }
 .clase-dia-fuera { opacity: .45; }
 .clase-tabla td.clase-dia-fuera { background: var(--card-2); }
+/* Semana: cada día es un botón que abre la vista de ese día (toda la celda responde; ver MatrizSemana) */
+.clase-tabla td.clase-resumen-celda button { display: block; width: 100%; padding: 0; border: 0; background: none;
+  font: inherit; color: inherit; cursor: pointer; }
+.clase-tabla td.clase-resumen-celda button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+@media (hover: hover) {
+  .clase-tabla td.clase-resumen-celda:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+  .clase-tabla td.clase-resumen-celda:hover button { text-decoration: underline; text-underline-offset: 3px; }
+}
+/* Alumno elegido en la semana (Audit → alumnoClase), en la semana y en ese día: tinte de acento por
+   encima del fondo de cada celda (no tapa el rojo de las ausencias) y líneas arriba y abajo. Con
+   color-mix y no --accent-soft, que es claro también en modo oscuro */
+.clase-tabla tr.clase-fila-destacada > * {
+  background-image: linear-gradient(color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--accent) 16%, transparent));
+  box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+.clase-tabla tr.clase-fila-destacada > th {
+  box-shadow: inset 4px 0 0 var(--accent), inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent), inset -1px 0 0 var(--line); }
+/* Fecha de la vista + "Ver esta semana" */
+.clase-fecha-linea { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 
 /* ── Ficha del alumno → "Por clase" (components/alumnos/ClaseAlumno.jsx): bloques × lunes a viernes ── */
-.ficha-clase { display: grid; gap: 12px; min-width: 0; }
+.ficha-clase { display: grid; gap: 12px; min-width: 0; scroll-margin-top: 140px; }
+/* Día abierto desde Auditoría (?fecha=): la columna va enmarcada con el acento */
+.ficha-clase-tabla thead th.ficha-clase-destacada { color: var(--text); background: color-mix(in srgb, var(--accent) 16%, var(--card));
+  box-shadow: inset 2px 0 0 var(--accent), inset -2px 0 0 var(--accent), inset 0 2px 0 var(--accent); }
+.ficha-clase-tabla td.ficha-clase-destacada { box-shadow: inset 2px 0 0 var(--accent), inset -2px 0 0 var(--accent); }
+.ficha-clase-tabla tbody tr:last-child td.ficha-clase-destacada {
+  box-shadow: inset 2px 0 0 var(--accent), inset -2px 0 0 var(--accent), inset 0 -2px 0 var(--accent); }
 .ficha-clase-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .ficha-clase-semana { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
 .ficha-clase-semana .iconbtn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; background: none; }
@@ -777,6 +824,10 @@ button.calendario-dia:hover { outline: 2px solid var(--text); outline-offset: -2
 .calendario-dia.inasistencia.justificada, .calendario-dia.atraso.justificada {
   background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
 .calendario-dia.inasistencia > span, .calendario-dia.atraso > span { color: inherit; opacity: .9; font-weight: 600; }
+/* Día abierto desde Auditoría → Por clase (?fecha=): borde punteado (antes de .sel: si también está
+   elegido, manda el de la selección) */
+.calendario-dia.destacada { outline: 2px dashed var(--text); outline-offset: 2px; }
+.calendario-alumno { scroll-margin-top: 140px; }
 .calendario-dia.sel { outline: 3px solid var(--accent); outline-offset: 1px; }
 button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 1px; }
 /* Arrastre para quitar: los días que saldrán de la selección se atenúan */
@@ -962,6 +1013,18 @@ button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 
 .subsecciones button { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; cursor: pointer;
   padding: 10px 12px; font-size: .9rem; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; border-radius: 8px 8px 0 0; }
 .subsecciones button.on { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+/* Subsecciones y Chips (desplegableSiNoCaben) miden una copia invisible de sus opciones
+   (useCabenTodos): si no caben, muestran un Desplegable a todo el ancho */
+/* La caja tiene el ancho disponible y recorta: así la copia (de ancho natural, max-content) no
+   ensancha la página aunque sea más ancha que la pantalla */
+.medida-oculta { position: absolute; top: 0; left: 0; width: 100%; height: 0; overflow: hidden;
+  visibility: hidden; pointer-events: none; }
+.medida-oculta > * { width: max-content; }
+.subsecciones-marco, .chips-marco { position: relative; min-width: 0; }
+.subsecciones.subsecciones-medida { border: 0; }
+.subsecciones-select, .chips-select { width: 100%; }
+/* Junto a un botón (ej. "Nueva observación"): los chips o el desplegable usan todo el espacio que queda */
+.vista-controles .chips-marco { flex: 1 1 0; }
 .subsecciones-cantidad { font-size: .72rem; padding: 1px 7px; border-radius: 10px; background: var(--card-2); color: var(--muted); }
 @media (hover: hover) { .subsecciones button:not(.on):hover { color: var(--text); background: var(--hover); } }
 
@@ -1389,6 +1452,20 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 .cal.bad span, .cal.ok span { color: inherit; }
 .observacion-texto { line-height: 1.45; white-space: pre-line; }
 .observacion-pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; font-size: .85rem; }
+.observacion-etiquetas { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+/* Menú ⋮ (Editar / Eliminar en el portal) a la derecha del encabezado de la tarjeta */
+.item.observacion .fila-fecha .menu-acciones { margin-left: auto; margin-block: -6px; }
+.item.observacion.ocupada { opacity: .6; }
+/* Panel "Nueva observación" (ObservacionSheet.jsx): el fieldset solo agrupa para deshabilitar al guardar */
+.observacion-campos { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 14px; }
+.observacion-aviso-dia { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.observacion-aviso-dia .linkbtn, .aviso-fecha .linkbtn { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 2px 0; }
+.observacion-revisado { justify-self: start; }
+.observacion-etiqueta { font-size: .85rem; color: var(--muted); }
+.observacion-autor { min-height: 42px; display: flex; align-items: center; }
+@media (max-width: 420px) {
+  .observacion-campos .grid2 { grid-template-columns: 1fr; }
+}
 /* "Incluir bitácora" en el pie de la vista previa de impresión, a la izquierda de los botones */
 .vista-previa-check { order: -1; margin-right: auto; }
 /* Selector de curso del informe mensual (Charts.jsx), en el mismo lugar del pie */
@@ -1470,7 +1547,7 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 .hojas-selectores { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .hojas-selectores .selector { flex: 1 1 220px; max-width: 420px; }
 .hojas-selectores .selector-btn { padding: 8px 12px; font-size: .88rem; }
-.hojas-selectores .subsecciones { flex: 1 1 100%; }
+.hojas-selectores .subsecciones-marco { flex: 1 1 100%; }
 .hojas-tabla-caja { flex: 1; min-height: 0; overflow: auto; background: var(--card); border: 1px solid var(--borde); border-radius: 8px; }
 .hojas-tabla { border-collapse: separate; border-spacing: 0; font-size: .78rem; font-variant-numeric: tabular-nums; }
 .hojas-tabla th, .hojas-tabla td { padding: 4px 8px; border-right: 1px solid var(--borde); border-bottom: 1px solid var(--borde);

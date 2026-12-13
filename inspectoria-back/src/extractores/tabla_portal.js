@@ -48,6 +48,23 @@ async function esperarActualizacion(page, selector, firma, antes, { limite = 150
   return false;
 }
 
+/** ¿Ya no queda nada marcado con marcarTabla? (el portal redibujó: hay elementos nuevos, sin la marca) */
+const redibujada = (page, selector) => page.locator(selector)
+  .evaluateAll((elementos, marca) => elementos.length > 0 && elementos.every((e) => !e.hasAttribute(marca)), MARCA);
+
+/**
+ * Espera a que el portal redibuje lo marcado con marcarTabla (sirve aunque la tabla pase a ser un
+ * "No hay registros"). Devuelve false si vence `limite`: quien llama decide si eso es un error.
+ */
+async function esperarRedibujo(page, selector, { limite = 3000, intervalo = 50 } = {}) {
+  const inicio = Date.now();
+  while (Date.now() - inicio < limite) {
+    if (await redibujada(page, selector)) return true;
+    await page.waitForTimeout(intervalo);
+  }
+  return false;
+}
+
 const deshabilitado = (boton) => boton.evaluate((el) => el.disabled || el.getAttribute('aria-disabled') === 'true'
   || Boolean(el.closest('.disabled, [disabled]')));
 
@@ -75,5 +92,6 @@ async function leerTablaPaginada(page, { tabla, siguiente, total, alAvanzar }) {
 }
 
 module.exports = {
-  leerTabla, leerTablaPaginada, textoDe, marcarTabla, esperarActualizacion,
+  leerTabla, leerTablaPaginada, textoDe, marcarTabla, esperarActualizacion, redibujada, esperarRedibujo, deshabilitado,
+  MAX_PAGINAS,
 };

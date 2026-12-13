@@ -75,4 +75,23 @@ describe('ClaseAlumno', () => {
     // Semana anterior: se puede volver a la actual
     expect(contenedor.querySelector('[aria-label="Semana siguiente"]').disabled).toBe(false);
   });
+
+  it('con ?fecha= (desde Auditoría) abre la semana de ese día, marca su columna y la lleva a la vista', async () => {
+    const llevar = vi.fn();
+    Element.prototype.scrollIntoView = llevar;
+    await act(async () => {
+      raiz.render(createElement(MemoryRouter, { initialEntries: [`/alumnos/11111111-1?vista=clase&fecha=${mar}`] },
+        createElement(ClaseAlumno, { rut: '11111111-1', curso: '7°A' })));
+    });
+    // Sin ?semana=: la semana sale de la fecha
+    expect(api.getAsistenciaClaseSemana).toHaveBeenCalledWith({ curso: '7°A', desde, hasta, rut: '11111111-1' });
+    const cabeceras = [...contenedor.querySelectorAll('thead th')];
+    expect(cabeceras.filter((th) => th.classList.contains('ficha-clase-destacada')).map((th) => th.textContent))
+      .toEqual([cabeceras[2].textContent]); // Bloque, Lun, Mar…
+    // Toda la columna del martes, y nada más
+    const marcadas = [...contenedor.querySelectorAll('tbody td.ficha-clase-destacada')].map((td) => td.textContent);
+    expect(marcadas).toEqual(['A', 'P']);
+    expect(llevar).toHaveBeenCalledTimes(1);
+    delete Element.prototype.scrollIntoView;
+  });
 });

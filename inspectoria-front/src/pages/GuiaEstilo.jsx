@@ -8,6 +8,7 @@ import MiniBarras from '../components/graficos/MiniBarras.jsx';
 import MiniLinea from '../components/graficos/MiniLinea.jsx';
 import BarraSegmentada from '../components/graficos/BarraSegmentada.jsx';
 import Desplegable from '../components/ui/Desplegable.jsx';
+import CampoSugerencias from '../components/ui/CampoSugerencias.jsx';
 import Interruptor from '../components/ui/Interruptor.jsx';
 import LeyendaSeries from '../components/graficos/LeyendaSeries.jsx';
 import TablaGestion from '../components/ui/TablaGestion.jsx';
@@ -19,6 +20,7 @@ import SinClases from '../components/ui/SinClases.jsx';
 import { TarjetaError } from '../components/ui/PantallaError.jsx';
 import { resumenError } from '../utilidades/errores.js';
 import { ORDENES_ALERTAS } from '../logica/filtrosAuditar.js';
+import { gruposAsignatura } from '../logica/observaciones.js';
 import { MODOS, PALETAS, useTema } from '../contextos/tema.jsx';
 
 // Guía de estilo (Fase 1 del rediseño): muestra los componentes del sistema de diseño con
@@ -60,6 +62,7 @@ export default function GuiaEstilo() {
   const [orden, setOrden] = useState('alta');
   const [aviso, setAviso] = useState('');
   const [rango, setRango] = useState({ desde: 2, hasta: 9 });
+  const [asignatura, setAsignatura] = useState('');
   const accion = (texto) => () => setAviso(`Acción de ejemplo: ${texto}`);
 
   return (
@@ -219,6 +222,9 @@ export default function GuiaEstilo() {
             <button type="button" className="btn" style={{ width: 'auto' }} disabled>Deshabilitado</button>
           </div>
           <input className="input" placeholder="Campo de texto (al enfocarlo se ve el halo)" aria-label="Campo de ejemplo" />
+          {/* CampoSugerencias: texto libre + lista propia agrupada (Asignatura de una observación) */}
+          <CampoSugerencias id="guia-asignatura" valor={asignatura} onChange={setAsignatura} grupos={gruposAsignatura()}
+            etiqueta="Asignaturas" placeholder="Campo con sugerencias: escribe o elige una asignatura" />
           <div className="chips">
             <button type="button" className="chip on">Activo</button>
             <button type="button" className="chip">Inactivo</button>

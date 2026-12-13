@@ -12,7 +12,10 @@
 ## En progreso
 
 
+
 ## Completado
+
+- Ingresar, editar y eliminar observaciones del libro de clases desde la ficha del alumno (pedido del cliente). Es la única escritura en el portal: Playwright llena el mismo formulario "Ingresar nueva observación" (y los botones Editar/Eliminar de cada fila), relee las observaciones del alumno y deja la ficha igual que el portal. Valida antes de abrir el portal (día de clases, tipo, etapa, largos), sin reintentos para no duplicar, y editar/eliminar buscan la observación tal como la vio el usuario (los ids locales no son estables). Desde el teléfono se le pide al PC. Pendiente aparte: reescribir el párrafo 3.8 del informe ("solo lectura") y, si llega a producción, cambiar los selectores del formulario por los del portal real.
 
 - Quitar código sin uso: clases CSS antiguas. Se borraron .card.blue, .kpi, .btn.dark, .center, .filters, .audit-header, .audit-herramientas, .dos-columnas, .clase-grupo-cab, .inicio-acciones e .inicio-fila (.kpis.ficha ya no existía). .alumnos-exportar sí se usaba en Por clase: se renombró a .clase-actualizar. (KpiCard.jsx ya se borró)
 

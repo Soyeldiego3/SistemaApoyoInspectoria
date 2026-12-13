@@ -5,14 +5,15 @@ import { diaSemana, fechaCorta, partesFecha } from '../../utilidades/fechas.js';
 // y a la derecha la hora (atrasos), el estado de justificación y el check de selección.
 // Si está justificada con un motivo, la etiqueta verde muestra el motivo (ej. "✓ Licencia médica").
 // adjunto: el día tiene un documento adjunto (evidencia) → clip.
+// destacada: el día que se abrió desde Auditoría → Por clase (?fecha=): fondo y borde de acento.
 export default function AttendanceRow({
   fecha, motivo, hora, justificado, textoJustificado = 'Justificado', adjunto = false,
-  seleccionable, seleccionado, onClick,
+  seleccionable, seleccionado, destacada = false, onClick,
 }) {
   const { dia, mesCorto } = partesFecha(fecha);
   const detalle = fechaCorta(fecha);
   return (
-    <button type="button" className={`item rowbtn${seleccionado ? ' sel' : ''}`} onClick={onClick}
+    <button type="button" className={`item rowbtn${seleccionado ? ' sel' : ''}${destacada ? ' fila-destacada' : ''}`} onClick={onClick}
       aria-pressed={seleccionable ? seleccionado : undefined}>
       <div className="fila-fecha">
         <div className={`cal${justificado ? '' : ' pendiente'}`} aria-hidden="true">

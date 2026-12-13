@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronDown, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronLeft, RefreshCw } from 'lucide-react';
 import Contador from '../ui/Contador.jsx';
 import { EmptyState } from '../ui/Skeleton.jsx';
 import SinClases from '../ui/SinClases.jsx';
@@ -11,19 +11,26 @@ import {
   MENSAJES_PORTAL, esPc, esperarTarea, sincronizarPortal, tareaEnCurso,
 } from '../../servicios/portal.js';
 import { useDetalleSync } from '../../hooks/detalleSync.js';
+import { llevarALaVista } from '../../hooks/pantalla.js';
 import { diaSemana, fechaCorta } from '../../utilidades/fechas.js';
+import { rangoSemanaClase } from '../../utilidades/periodos.js';
 import { useDiaEscolar } from '../../hooks/feriados.js';
 import { memoriaAuditar } from '../../logica/filtrosAuditar.js';
 import {
-  ESTADOS_CLASE, bloquesPerdidos, diasHabiles, etiquetaBloque,
+  ESTADOS_CLASE, VISTAS_FICHA_DIA, bloquesPerdidos, detalleDia, diasHabiles, etiquetaBloque, resumenDia, vistaFichaDia,
 } from '../../logica/claseAlumno.js';
 import { coincide, plural } from '../../utilidades/texto.js';
 
 // Pestaña "Por clase" de Auditoría: asistencia por bloque horario ("Asistencia por clase" del portal).
 // Usa los filtros de Auditoría: curso, tipo (faltas/atrasos), búsqueda y un día o una semana.
 // - Un día con un curso: tabla alumno × bloque, con los ausentes y atrasos de cada bloque al final.
+//   Tocar una fila abre la ficha del alumno en ese día (?vista=…&fecha=; la pestaña la elige
+//   vistaFichaDia); el nombre, la ficha tal cual.
 // - Un día con "Todos los cursos": una tarjeta plegable por curso con esa tabla.
-// - Una semana (`semana`): por curso, alumno × día (lunes a viernes) con un cuadrito por bloque.
+// - Una semana (`semana`): por curso, alumno × día (lunes a viernes) con un resumen en texto de cada
+//   día (Presente / Ausente / Faltó 2 de 13 / Atraso; el title dice qué bloques). Tocar un día abre la
+//   vista de ese día con el alumno marcado (`destacado`, lo guarda Audit) y a la vista; desde el día,
+//   "Ver esta semana" vuelve. Así se ve el detalle de "Faltó 1 de 13 · 1 atraso" con todo el curso.
 // Lee lo guardado en la BD. "Actualizar" (día) trae del portal todos los cursos del día y
 // "Traer la semana" solo los días que faltan, con un solo inicio de sesión.
 
@@ -81,16 +88,33 @@ const pasaTipo = (a, tipo) => (
       : true
 );
 
-// Clic en cualquier parte de la fila (menos en un enlace o botón propio) → ficha del alumno
-const alClicFila = (abrir, rut) => (e) => {
-  if (!e.target.closest('a, button')) abrir(rut);
+// Clic en la fila (menos en un enlace o botón propio) → ficha del alumno. Con `enDia` (vista del día:
+// { vista, fecha }), los bloques abren la ficha en ese día y el nombre, la ficha tal cual.
+const alClicFila = (abrir, rut, enDia) => (e) => {
+  if (e.target.closest('a, button')) return;
+  if (enDia && !e.target.closest('th')) abrir(rut, enDia);
+  else abrir(rut);
 };
 
-const filtrarFilas = (filas, { visible, tipo, soloParciales }) => filas.filter((a) => visible(a)
-  && pasaTipo(a, tipo) && (!soloParciales || a.parcial));
+// Bloques de un alumno en un día ({ hora_inicio, hora_fin, estado }), sin los que no tienen registro
+const bloquesDe = (a, bloques) => bloques
+  .map((b, i) => ({ hora_inicio: b.hora_inicio, hora_fin: b.hora_fin, estado: a.estados[i] }))
+  .filter((b) => b.estado);
 
+// El alumno marcado (`destacado`: rut elegido en la semana) se muestra aunque el tipo o "solo quienes
+// faltaron y volvieron" lo escondan en ese día; la búsqueda sí aplica
+const filtrarFilas = (filas, {
+  visible, tipo, soloParciales, destacado,
+}) => filas.filter((a) => visible(a)
+  && (a.rut === destacado || (pasaTipo(a, tipo) && (!soloParciales || a.parcial))));
+
+const AYUDA_DIA = 'Toca una fila para ver ese día en la ficha del alumno; el nombre abre la ficha completa.';
+
+// destacado: { rut, curso, fecha } del alumno elegido en la semana (o null)
+// onElegirDia(dia, alumno?): abre ese día (con alumno = { rut, curso }, marcado) · onVerSemana(id)
 export default function PorClase({
-  curso, fecha, semana, q, tipo, rutaRetorno, hayFiltros, onLimpiar, onElegirDia, onActualizado,
+  curso, fecha, semana, q, tipo, rutaRetorno, hayFiltros, onLimpiar, onElegirDia, onVerSemana, onActualizado,
+  destacado = null,
 }) {
   const navigate = useNavigate();
   const semanaDesde = semana?.desde || '';
@@ -111,13 +135,14 @@ export default function PorClase({
   const detalle = useDetalleSync(extrayendo && modo === 'semana');
   // Un día sin clases (fin de semana, feriado, vacaciones) no se pide al portal
   const diaEscolar = useDiaEscolar(modo === 'dia' ? fecha : '');
-  const ficha = (rut) => ({
-    to: `/alumnos/${encodeURIComponent(rut)}`,
+  // params: { vista, fecha } para abrir la ficha en una pestaña y un día (vista del día)
+  const ficha = (rut, params) => ({
+    to: `/alumnos/${encodeURIComponent(rut)}${params ? `?${new URLSearchParams(params)}` : ''}`,
     state: { returnTo: rutaRetorno, returnLabel: 'Auditoría' },
   });
   // Toda la fila abre la ficha (el nombre sigue siendo el enlace para el teclado)
-  const abrirFicha = (rut) => {
-    const { to, state } = ficha(rut);
+  const abrirFicha = (rut, params) => {
+    const { to, state } = ficha(rut, params);
     navigate(to, { state });
   };
 
@@ -216,6 +241,31 @@ export default function PorClase({
   const sinDatos = modo === 'semana' ? !vigentes?.cursos?.length
     : curso ? !vigentes?.bloques?.length : !vigentes?.cursos?.length;
 
+  // Alumno marcado: en la semana que contiene su día, o en ese mismo día
+  const enRango = destacado && (modo === 'semana'
+    ? destacado.fecha >= semanaDesde && destacado.fecha <= semanaHasta
+    : destacado.fecha === fecha);
+  const marcado = enRango ? { rut: destacado.rut, curso: destacado.curso } : null;
+  // Su fila se lleva a la vista la primera vez que aparece (ref de la fila: aparece también cuando su
+  // curso se despliega), una vez por vista; al volver de la ficha, otra vez
+  const llevada = useRef('');
+  const claveMarcado = marcado ? `${modo}|${fecha || semanaDesde}|${marcado.rut}` : '';
+  const llevarFila = (fila) => {
+    if (!fila || !claveMarcado || llevada.current === claveMarcado) return;
+    llevada.current = claveMarcado;
+    llevarALaVista(fila);
+  };
+  // Un día de esta semana o de la anterior: "Ver esta semana" / "Ver la semana anterior"
+  const semanaDelDia = modo === 'dia' && fecha && onVerSemana
+    ? ['semana', 'semanaAnterior'].find((id) => {
+      const r = rangoSemanaClase(id);
+      return fecha >= r.desde && fecha <= r.hasta;
+    })
+    : null;
+  const comunes = {
+    tipo, soloParciales, ficha, abrir: abrirFicha, hayFiltros, onLimpiar, marcado, llevarFila,
+  };
+
   let contenido;
   if (!fecha && !semanaDesde) {
     contenido = <p className="muted">Elige un día.</p>;
@@ -256,30 +306,31 @@ export default function PorClase({
       </section>
     );
   } else if (modo === 'semana') {
-    contenido = (
-      <SemanaCursos datos={vigentes} q={q} tipo={tipo} soloParciales={soloParciales} visible={visible}
-        ficha={ficha} abrir={abrirFicha} hayFiltros={hayFiltros} onLimpiar={onLimpiar} onElegirDia={onElegirDia} />
-    );
+    contenido = <SemanaCursos {...comunes} datos={vigentes} q={q} visible={visible} onElegirDia={onElegirDia} />;
   } else if (!curso) {
-    contenido = (
-      <ResumenCursos cursos={vigentes.cursos} q={q} tipo={tipo} soloParciales={soloParciales} visible={visible}
-        ficha={ficha} abrir={abrirFicha} hayFiltros={hayFiltros} onLimpiar={onLimpiar} />
-    );
+    contenido = <ResumenCursos {...comunes} cursos={vigentes.cursos} fecha={fecha} q={q} visible={visible} />;
   } else {
     contenido = (
-      <TablaCurso bloques={vigentes.bloques} tipo={tipo} soloParciales={soloParciales}
-        visible={(a) => visible(a, curso)} ficha={ficha} abrir={abrirFicha} hayFiltros={hayFiltros} onLimpiar={onLimpiar} />
+      <TablaCurso {...comunes} bloques={vigentes.bloques} fecha={fecha} visible={(a) => visible(a, curso)} />
     );
   }
 
   return (
     <>
       <div className="row">
-        <p className="muted" style={{ margin: 0 }}>
-          {modo === 'semana'
-            ? `Semana del ${fechaCorta(semanaDesde)} al ${fechaCorta(semanaHasta)}`
-            : fecha ? `${diaSemana(fecha)} ${fechaCorta(fecha)}` : ''}
-        </p>
+        <div className="clase-fecha-linea">
+          <p className="muted" style={{ margin: 0 }}>
+            {modo === 'semana'
+              ? `Semana del ${fechaCorta(semanaDesde)} al ${fechaCorta(semanaHasta)}`
+              : fecha ? `${diaSemana(fecha)} ${fechaCorta(fecha)}` : ''}
+          </p>
+          {semanaDelDia && (
+            <button type="button" className="linkbtn" onClick={() => onVerSemana(semanaDelDia)}>
+              <ChevronLeft size={16} aria-hidden="true" />
+              {semanaDelDia === 'semana' ? 'Ver esta semana' : 'Ver la semana anterior'}
+            </button>
+          )}
+        </div>
         {modo === 'dia' && vigentes && !sinDatos && botonTraer('btn ghost clase-actualizar', 'Actualizar')}
       </div>
       {error && <p className="msg error" role="alert">{error}</p>}
@@ -310,13 +361,15 @@ function TextoParciales({ cantidad }) {
   );
 }
 
-export function Leyenda() {
+// ayuda: texto opcional al final (Auditoría; la ficha → "Por clase" también usa esta leyenda, sin él)
+export function Leyenda({ ayuda }) {
   return (
     <p className="legend clase-leyenda" style={{ margin: 0 }}>
       <span><b className="estado-P">P</b> Presente</span>
       <span><b className="estado-A">A</b> Ausente</span>
       <span><b className="estado-T">T</b> Atraso</span>
       <span><b>–</b> Sin registro</span>
+      {ayuda && <span>{ayuda}</span>}
     </p>
   );
 }
@@ -324,17 +377,22 @@ export function Leyenda() {
 function LeyendaSemana() {
   return (
     <p className="legend clase-leyenda" style={{ margin: 0 }}>
-      <span><i className="clase-cuadro estado-P" aria-hidden="true" /> Presente</span>
-      <span><i className="clase-cuadro estado-A" aria-hidden="true" /> Ausente</span>
-      <span><i className="clase-cuadro estado-T" aria-hidden="true" /> Atraso</span>
-      <span><b>·</b> Sin datos</span>
-      <span>Un cuadrito por bloque. Toca un día para verlo completo.</span>
+      <span className="clase-resumen-presente">Presente</span>
+      <span><span className="clase-resumen-ausente">Ausente</span> todo el día</span>
+      <span><span className="clase-resumen-parcial">Faltó</span> a algunos bloques</span>
+      <span className="clase-resumen-atraso">Atraso</span>
+      <span>Toca una celda para ver ese día por bloque, con todo el curso (pasa el cursor para ver qué bloques); el nombre abre la ficha.</span>
     </p>
   );
 }
 
-// Tabla alumno × bloque con P / A / T y, al final, los ausentes y atrasos de cada bloque
-function Matriz({ bloques, filas, ficha, abrir }) {
+// Tabla alumno × bloque con P / A / T y, al final, los ausentes y atrasos de cada bloque.
+// Tocar los bloques de un alumno abre su ficha en ese día (`fecha`): todo ausente → Inasistencias,
+// solo atrasos → Atrasos y el resto → Por clase (vistaFichaDia); el nombre abre la ficha tal cual.
+// marcado: alumno elegido en la semana (fila marcada; llevarFila la lleva a la vista).
+function Matriz({
+  bloques, filas, fecha, ficha, abrir, marcado, llevarFila,
+}) {
   const totales = totalesPorBloque(bloques);
   return (
     <div className="card clase-tabla-caja">
@@ -350,23 +408,29 @@ function Matriz({ bloques, filas, ficha, abrir }) {
           </tr>
         </thead>
         <tbody>
-          {filas.map((a) => (
-            <tr key={a.rut} className="clase-fila" onClick={alClicFila(abrir, a.rut)}>
-              <th scope="row">
-                {/* Nombre y aviso en una línea; si no caben, el aviso baja (flex-wrap) */}
-                <span className="clase-alumno">
-                  <Link {...ficha(a.rut)}>{a.apellidos}, {a.nombres}</Link>
-                  {a.parcial && <span className="tag bad clase-parcial">Faltó a {plural(a.ausencias, 'bloque')}</span>}
-                </span>
-              </th>
-              {a.estados.map((estado, i) => (
-                <td key={bloques[i].hora_inicio} className={estado ? `estado-${estado}` : undefined}
-                  title={estado ? `${etiquetaBloque(bloques[i])}: ${ESTADOS[estado]?.texto || estado}` : 'Sin registro'}>
-                  {estado || '–'}
-                </td>
-              ))}
-            </tr>
-          ))}
+          {filas.map((a) => {
+            const enDia = fecha ? { vista: vistaFichaDia(resumenDia(bloquesDe(a, bloques)).estado), fecha } : null;
+            const pista = enDia ? `\nToca para ver este día en la ficha (${VISTAS_FICHA_DIA[enDia.vista]})` : '';
+            const esMarcado = a.rut === marcado?.rut;
+            return (
+              <tr key={a.rut} className={`clase-fila${esMarcado ? ' clase-fila-destacada' : ''}`}
+                ref={esMarcado ? llevarFila : undefined} onClick={alClicFila(abrir, a.rut, enDia)}>
+                <th scope="row">
+                  {/* Nombre y aviso en una línea; si no caben, el aviso baja (flex-wrap) */}
+                  <span className="clase-alumno">
+                    <Link {...ficha(a.rut)}>{a.apellidos}, {a.nombres}</Link>
+                    {a.parcial && <span className="tag bad clase-parcial">Faltó a {plural(a.ausencias, 'bloque')}</span>}
+                  </span>
+                </th>
+                {a.estados.map((estado, i) => (
+                  <td key={bloques[i].hora_inicio} className={estado ? `estado-${estado}` : undefined}
+                    title={`${estado ? `${etiquetaBloque(bloques[i])}: ${ESTADOS[estado]?.texto || estado}` : 'Sin registro'}${pista}`}>
+                    {estado || '–'}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
         </tbody>
         <tfoot>
           <tr>
@@ -392,8 +456,14 @@ function Matriz({ bloques, filas, ficha, abrir }) {
   );
 }
 
-// Tabla alumno × día (lunes a viernes): en cada día un cuadrito de color por bloque
-function MatrizSemana({ columnas, cuenta, filas, ficha, abrir, onElegirDia }) {
+// Tabla alumno × día (lunes a viernes): en cada día un resumen en texto (resumenDia), con qué
+// bloques en el title. En texto y no un cuadrito por bloque: con 13 bloques no cabían en la columna.
+// Cada día abre la vista de ese día con el alumno marcado (onElegirDia(dia, { rut, curso })): ahí se ve
+// el detalle por bloque con todo el curso. Toda la celda responde, no solo el texto; el nombre abre la
+// ficha tal cual.
+function MatrizSemana({
+  columnas, cuenta, filas, curso, ficha, abrir, onElegirDia, marcado, llevarFila,
+}) {
   return (
     <div className="card clase-tabla-caja">
       <table className="clase-tabla clase-semana" style={{ minWidth: 240 + columnas.length * 96 }}>
@@ -419,32 +489,38 @@ function MatrizSemana({ columnas, cuenta, filas, ficha, abrir, onElegirDia }) {
           </tr>
         </thead>
         <tbody>
-          {filas.map((a) => (
-            <tr key={a.rut} className="clase-fila" onClick={alClicFila(abrir, a.rut)}>
-              <th scope="row">
-                <Link {...ficha(a.rut)}>{a.apellidos}, {a.nombres}</Link>
-                {a.parcial && <span className="tag bad clase-parcial">Faltó y volvió {plural(a.diasPerdidos, 'día')}</span>}
-              </th>
-              {columnas.map((d) => {
-                if (!cuenta.has(d)) return <td key={d} className="clase-dia-fuera" />;
-                const bloques = a.dias[d];
-                if (!bloques) return <td key={d} title="Sin datos">·</td>;
-                const faltas = bloques.filter((b) => b.estado === 'A').length;
-                const atrasos = bloques.filter((b) => b.estado === 'T').length;
-                return (
-                  <td key={d}>
-                    <span className="clase-cuadros" role="img"
-                      aria-label={`${diaCorto(d)}: ${plural(faltas, 'ausencia')}, ${plural(atrasos, 'atraso')} en ${plural(bloques.length, 'bloque')}`}>
-                      {bloques.map((b) => (
-                        <i key={b.hora_inicio} className={`clase-cuadro estado-${b.estado}`}
-                          title={`${diaCorto(d)} · ${etiquetaBloque(b)}: ${ESTADOS[b.estado]?.texto || b.estado}`} />
-                      ))}
-                    </span>
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
+          {filas.map((a) => {
+            const esMarcado = a.rut === marcado?.rut;
+            return (
+              <tr key={a.rut} className={`clase-fila${esMarcado ? ' clase-fila-destacada' : ''}`}
+                ref={esMarcado ? llevarFila : undefined} onClick={alClicFila(abrir, a.rut)}>
+                <th scope="row">
+                  <Link {...ficha(a.rut)}>{a.apellidos}, {a.nombres}</Link>
+                  {a.parcial && <span className="tag bad clase-parcial">Faltó y volvió {plural(a.diasPerdidos, 'día')}</span>}
+                </th>
+                {columnas.map((d) => {
+                  if (!cuenta.has(d)) return <td key={d} className="clase-dia-fuera" />;
+                  const resumen = resumenDia(a.dias[d]);
+                  const verDia = () => onElegirDia(d, { rut: a.rut, curso });
+                  // Clic en el relleno de la celda: lo mismo que el botón (y no la ficha de la fila)
+                  const alClic = (e) => {
+                    e.stopPropagation();
+                    if (!e.target.closest('button')) verDia();
+                  };
+                  return (
+                    <td key={d} className={`clase-resumen-celda clase-resumen-${resumen.estado}`} onClick={alClic}
+                      title={`${detalleDia(diaCorto(d), a.dias[d])}\nToca para ver ese día por bloque`}>
+                      <button type="button" onClick={verDia}
+                        aria-label={`${resumen.texto.replace(/ /g, ' ')}${resumen.extra ? `, ${resumen.extra}` : ''} el ${diaSemana(d).toLowerCase()} ${fechaCorta(d)}: ver el día por bloque (${a.nombres} ${a.apellidos})`}>
+                        {resumen.texto}
+                        {resumen.extra && <span className="clase-resumen-extra">{resumen.extra}</span>}
+                      </button>
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       {!filas.length && <p className="muted" style={{ textAlign: 'center' }}>Nadie coincide con los filtros.</p>}
@@ -456,8 +532,9 @@ function MatrizSemana({ columnas, cuenta, filas, ficha, abrir, onElegirDia }) {
 // único) y lo abierto a mano se recuerda (memoriaAuditar.clasesAbiertas); con búsqueda o "Solo los
 // que faltaron a una clase y volvieron" se abren todos los que tienen coincidencias.
 // grupos: [{ curso, parciales, filas }]; cuerpo(g): el contenido de un curso abierto.
+// abrirCurso: el del alumno marcado (elegido en la semana): se despliega solo al aparecer.
 function CursosPlegables({
-  grupos, q, tipo, soloParciales, hayFiltros, onLimpiar, leyenda, cuerpo,
+  grupos, q, tipo, soloParciales, hayFiltros, onLimpiar, leyenda, cuerpo, abrirCurso = '',
 }) {
   const [guardados, setGuardados] = useState(memoriaAuditar.clasesAbiertas);
   const [conFiltro, setConFiltro] = useState({ clave: '', abiertos: null });
@@ -483,6 +560,12 @@ function CursosPlegables({
     if (nuevos.has(curso)) nuevos.delete(curso); else nuevos.add(curso);
     fijar(nuevos);
   };
+  // Una vez por alumno marcado (o al volver a esta vista): después lo abre o cierra el usuario
+  useEffect(() => {
+    if (abrirCurso && conFilas.some((g) => g.curso === abrirCurso) && !abiertos.has(abrirCurso)) {
+      fijar(new Set([...abiertos, abrirCurso]));
+    }
+  }, [abrirCurso]);
   const todosAbiertos = conFilas.every((g) => abiertos.has(g.curso));
   const abrirTodos = conFilas.length > 1 && (
     <button type="button" className="linkbtn"
@@ -524,7 +607,7 @@ function CursosPlegables({
 
 // Un día, todos los cursos
 function ResumenCursos({
-  cursos, q, tipo, soloParciales, visible, ficha, abrir, hayFiltros, onLimpiar,
+  cursos, fecha, q, tipo, soloParciales, visible, ficha, abrir, hayFiltros, onLimpiar, marcado, llevarFila,
 }) {
   const grupos = cursos.map(({ curso, bloques }) => {
     const matriz = alumnosPorBloque(bloques);
@@ -532,19 +615,24 @@ function ResumenCursos({
       curso,
       bloques,
       parciales: matriz.filter((a) => a.parcial).length,
-      filas: filtrarFilas(matriz, { visible: (a) => visible(a, curso), tipo, soloParciales }),
+      filas: filtrarFilas(matriz, {
+        visible: (a) => visible(a, curso), tipo, soloParciales, destacado: marcado?.rut,
+      }),
     };
   });
   return (
     <CursosPlegables grupos={grupos} q={q} tipo={tipo} soloParciales={soloParciales}
-      hayFiltros={hayFiltros} onLimpiar={onLimpiar} leyenda={<Leyenda />}
-      cuerpo={(g) => <Matriz bloques={g.bloques} filas={g.filas} ficha={ficha} abrir={abrir} />} />
+      hayFiltros={hayFiltros} onLimpiar={onLimpiar} leyenda={<Leyenda ayuda={AYUDA_DIA} />} abrirCurso={marcado?.curso}
+      cuerpo={(g) => (
+        <Matriz bloques={g.bloques} filas={g.filas} fecha={fecha} ficha={ficha} abrir={abrir}
+          marcado={marcado} llevarFila={llevarFila} />
+      )} />
   );
 }
 
 // Una semana: uno o todos los cursos
 function SemanaCursos({
-  datos, q, tipo, soloParciales, visible, ficha, abrir, hayFiltros, onLimpiar, onElegirDia,
+  datos, q, tipo, soloParciales, visible, ficha, abrir, hayFiltros, onLimpiar, onElegirDia, marcado, llevarFila,
 }) {
   const columnas = diasHabiles(datos.desde, datos.hasta);
   const cuenta = new Set(datos.dias);
@@ -553,30 +641,36 @@ function SemanaCursos({
     return {
       curso,
       parciales: filas.filter((a) => a.parcial).length,
-      filas: filtrarFilas(filas, { visible: (a) => visible(a, curso), tipo, soloParciales }),
+      filas: filtrarFilas(filas, {
+        visible: (a) => visible(a, curso), tipo, soloParciales, destacado: marcado?.rut,
+      }),
     };
   });
   return (
     <CursosPlegables grupos={grupos} q={q} tipo={tipo} soloParciales={soloParciales}
-      hayFiltros={hayFiltros} onLimpiar={onLimpiar} leyenda={<LeyendaSemana />}
+      hayFiltros={hayFiltros} onLimpiar={onLimpiar} leyenda={<LeyendaSemana />} abrirCurso={marcado?.curso}
       cuerpo={(g) => (
-        <MatrizSemana columnas={columnas} cuenta={cuenta} filas={g.filas} ficha={ficha} abrir={abrir} onElegirDia={onElegirDia} />
+        <MatrizSemana columnas={columnas} cuenta={cuenta} filas={g.filas} curso={g.curso} ficha={ficha} abrir={abrir}
+          onElegirDia={onElegirDia} marcado={marcado} llevarFila={llevarFila} />
       )} />
   );
 }
 
 // Un día, un curso
 function TablaCurso({
-  bloques, tipo, soloParciales, visible, ficha, abrir, hayFiltros, onLimpiar,
+  bloques, fecha, tipo, soloParciales, visible, ficha, abrir, hayFiltros, onLimpiar, marcado, llevarFila,
 }) {
   const matriz = alumnosPorBloque(bloques);
-  const filas = filtrarFilas(matriz, { visible, tipo, soloParciales });
+  const filas = filtrarFilas(matriz, {
+    visible, tipo, soloParciales, destacado: marcado?.rut,
+  });
   return (
     <>
       <p className="muted" style={{ margin: 0 }}><TextoParciales cantidad={matriz.filter((a) => a.parcial).length} /></p>
       <Contador cantidad={filas.length} singular="alumno" hayFiltros={hayFiltros} onLimpiar={onLimpiar} />
-      <Leyenda />
-      <Matriz bloques={bloques} filas={filas} ficha={ficha} abrir={abrir} />
+      <Leyenda ayuda={AYUDA_DIA} />
+      <Matriz bloques={bloques} filas={filas} fecha={fecha} ficha={ficha} abrir={abrir}
+        marcado={marcado} llevarFila={llevarFila} />
     </>
   );
 }

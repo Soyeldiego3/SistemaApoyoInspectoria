@@ -43,6 +43,15 @@ export function rangoSemana(desplazamiento = 0, ahora = new Date()) {
   return { desde: fechaLocal(lunes), hasta: fechaLocal(viernes) };
 }
 
+// La semana de `fecha` ('YYYY-MM-DD') como el desplazamiento de rangoSemana (0 = la de `ahora`, -1 la
+// anterior…). La ficha → "Por clase" la usa con ?fecha= (un día abierto desde Auditoría → Por clase).
+// Se redondea: con el cambio de horario una semana no mide justo 7 × 24 h.
+export function semanaDeFecha(fecha, ahora = new Date()) {
+  const [a, m, d] = fecha.split('-').map(Number);
+  const lunes = (f) => new Date(f.getFullYear(), f.getMonth(), f.getDate() - ((f.getDay() + 6) % 7));
+  return Math.round((lunes(new Date(a, m - 1, d)) - lunes(ahora)) / (7 * 24 * 3600 * 1000));
+}
+
 // 1 de marzo del año escolar de `ahora` (en enero y febrero, el del año anterior): la ficha →
 // "Por clase" no retrocede a semanas que terminan antes
 export function inicioAnioEscolar(ahora = new Date()) {

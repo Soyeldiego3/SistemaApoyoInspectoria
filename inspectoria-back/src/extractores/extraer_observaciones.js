@@ -26,4 +26,4 @@ async function extraerObservaciones(page, { alAvanzar } = {}) {
   return { headers, filas, totalDeclarado };
 }
 
-module.exports = { extraerObservaciones, SELECTORES };
+module.exports = { extraerObservaciones, SELECTORES, TOTAL };

@@ -12,17 +12,22 @@ import {
 } from '../../logica/claseAlumno.js';
 import { etiquetaPeriodo } from '../../logica/calendarioEscolar.js';
 import { diaSemana, fechaCorta, fechaLocal } from '../../utilidades/fechas.js';
-import { inicioAnioEscolar, rangoSemana } from '../../utilidades/periodos.js';
+import { inicioAnioEscolar, rangoSemana, semanaDeFecha } from '../../utilidades/periodos.js';
 import { plural } from '../../utilidades/texto.js';
+import { llevarALaVista } from '../../hooks/pantalla.js';
 
 // Pestaña "Por clase" de la ficha: asistencia por bloque horario del alumno en una semana
-// (bloques × lunes a viernes). La semana va en la URL (?semana=0 esta, -1 la anterior…).
+// (bloques × lunes a viernes). La semana va en la URL (?semana=0 esta, -1 la anterior…). Con
+// ?fecha= (un día abierto desde Auditoría → Por clase, semana) y sin ?semana=, se abre la semana de
+// ese día, con su columna marcada y a la vista; al cambiar de semana se quita la fecha.
 // Por bloque solo hay lo que se trajo del portal (hoy en la sincronización completa y las semanas
 // traídas a mano), y se borra al cerrar la app si "limpiar al cerrar" está activo: los días sin
 // datos muestran "·" y "Traer la semana" descarga los que faltan (todos los cursos, como en
 // Auditoría → Por clase; en el teléfono se le pide al PC).
 
 const diaCorto = (fecha) => `${diaSemana(fecha).slice(0, 3)} ${fecha.slice(8)}`;
+
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
 // ?semana=: 0 o negativo (no se mira el futuro)
 const leerSemana = (valor) => {
@@ -34,12 +39,17 @@ export default function ClaseAlumno({ rut, curso }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const semana = leerSemana(searchParams.get('semana'));
+  const fechaUrl = searchParams.get('fecha') || '';
+  const fecha = FECHA.test(fechaUrl) ? fechaUrl : '';
+  const semana = searchParams.has('semana') || !fecha
+    ? leerSemana(searchParams.get('semana'))
+    : Math.min(0, semanaDeFecha(fecha));
   const { desde, hasta } = rangoSemana(semana);
   // No se retrocede a semanas que terminan antes del inicio del año escolar (marzo)
   const hayAnterior = rangoSemana(semana - 1).hasta >= inicioAnioEscolar();
   const cambiarSemana = (n) => {
     const params = new URLSearchParams(searchParams);
+    params.delete('fecha');
     if (n === 0) params.delete('semana'); else params.set('semana', String(n));
     setSearchParams(params, { replace: true, state: location.state });
   };
@@ -115,6 +125,25 @@ export default function ClaseAlumno({ rut, curso }) {
   const resumen = resumenSemanaAlumno(dias);
   const hoy = fechaLocal(new Date());
 
+  // El día abierto desde Auditoría (?fecha=), si está en la semana que se ve: su columna va marcada
+  const destacada = fecha && columnas.includes(fecha) ? fecha : '';
+  const conDestacada = (clase, d) => [clase, d === destacada && 'ficha-clase-destacada'].filter(Boolean).join(' ') || undefined;
+  const panel = useRef(null);
+  const columnaDestacada = useRef(null);
+  const llevada = useRef('');
+  // Una vez cargada la semana, la tabla queda a la vista y, si se desplaza a lo ancho (teléfono),
+  // con la columna del día al centro
+  useEffect(() => {
+    if (!destacada || !vigentes || llevada.current === destacada) return;
+    llevada.current = destacada;
+    const th = columnaDestacada.current;
+    const caja = th?.closest('.clase-tabla-caja');
+    if (caja && caja.scrollWidth > caja.clientWidth) {
+      caja.scrollLeft = th.offsetLeft + (th.offsetWidth - caja.clientWidth) / 2;
+    }
+    llevarALaVista(panel.current, { block: 'start' });
+  }, [destacada, vigentes]);
+
   // Por qué un día no tiene clases (cabecera atenuada)
   const motivoSinClases = (d) => {
     if (feriados.has(d)) return `Feriado: ${feriados.get(d)}`;
@@ -164,7 +193,8 @@ export default function ClaseAlumno({ rut, curso }) {
             <tr>
               <th>Bloque</th>
               {columnas.map((d) => (
-                <th key={d} className={deClases.has(d) ? undefined : 'clase-dia-fuera'}
+                <th key={d} className={conDestacada(deClases.has(d) ? '' : 'clase-dia-fuera', d)}
+                  ref={d === destacada ? columnaDestacada : undefined}
                   title={deClases.has(d) ? `${diaSemana(d)} ${fechaCorta(d)}` : motivoSinClases(d)}>
                   {diaCorto(d)}
                   {regresos.has(d) && (
@@ -181,10 +211,10 @@ export default function ClaseAlumno({ rut, curso }) {
                 <th scope="row">{f.hora_inicio}<span className="muted"> – {f.hora_fin}</span></th>
                 {f.celdas.map((estado, i) => {
                   const d = columnas[i];
-                  if (!deClases.has(d)) return <td key={d} className="clase-dia-fuera" />;
-                  if (!dias[d]) return <td key={d} title="Sin datos de este día">·</td>;
+                  if (!deClases.has(d)) return <td key={d} className={conDestacada('clase-dia-fuera', d)} />;
+                  if (!dias[d]) return <td key={d} className={conDestacada('', d)} title="Sin datos de este día">·</td>;
                   return (
-                    <td key={d} className={estado ? `estado-${estado}` : undefined}
+                    <td key={d} className={conDestacada(estado ? `estado-${estado}` : '', d)}
                       title={`${diaCorto(d)} · ${etiquetaBloque(f)}: ${estado ? ESTADOS_CLASE[estado]?.texto || estado : 'Sin registro'}`}>
                       {estado || '–'}
                     </td>
@@ -199,7 +229,7 @@ export default function ClaseAlumno({ rut, curso }) {
   }
 
   return (
-    <div className="ficha-clase" role="tabpanel">
+    <div className="ficha-clase" role="tabpanel" ref={panel}>
       <div className="ficha-clase-cab">
         <div className="ficha-clase-semana" role="group" aria-label="Semana">
           <button type="button" className="iconbtn" aria-label="Semana anterior" disabled={!hayAnterior}

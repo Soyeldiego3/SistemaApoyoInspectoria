@@ -114,9 +114,13 @@ export async function esperarTarea(id, { signal, intervalo = 2000 } = {}) {
   }
 }
 
-// Mismos parámetros de extracción (lo que el PC muestra en la tarea; nunca credenciales)
+// Mismos parámetros de extracción (lo que el PC muestra en la tarea; nunca credenciales).
+// Una escritura en el portal (observación) nunca es "la misma": la de otra persona no guarda la
+// propia, así que se espera a que termine y después se pide la suya.
 const CLAVES_TAREA = ['fecha', 'periodo', 'desde', 'hasta', 'soloFaltantes'];
-const mismaTarea = (tarea, { tipo, parametros = {} }) => tarea.tipo === tipo
+export const TAREAS_ESCRITURA = ['observacion'];
+export const mismaTarea = (tarea, { tipo, parametros = {} }) => tarea.tipo === tipo
+  && !TAREAS_ESCRITURA.includes(tipo)
   && CLAVES_TAREA.every((clave) => (tarea.parametros?.[clave] ?? null) === (parametros[clave] ?? null));
 
 // Le pide al PC una tarea { tipo, parametros, iniciar } y espera su resultado.

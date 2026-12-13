@@ -6,10 +6,18 @@ const { extraerTablaAtrasos } = require('../extractores/extraer_atrasos');
 const { extraerCursos } = require('../extractores/extraer_cursos');
 const { extraerAsistenciaClaseDia } = require('../extractores/extraer_asistencia_clase');
 const { extraerObservaciones } = require('../extractores/extraer_observaciones');
-const { parsearAsistencia, abrirDb, guardar, transaccion } = require('../services/asistencia');
+const {
+  parsearAsistencia, abrirDb, guardar, transaccion, normalizarRut,
+} = require('../services/asistencia');
 const { parsearAtrasos, guardarAtrasos } = require('../services/atrasos');
 const { parsearAsistenciaClase, guardarAsistenciaClase } = require('../services/asistencia_clase');
-const { parsearObservaciones, guardarObservaciones } = require('../services/observaciones');
+const {
+  ingresarObservacion, editarObservacion, eliminarObservacion, leerObservacionesAlumno,
+} = require('../extractores/observacion_portal');
+const {
+  parsearObservaciones, guardarObservaciones, guardarObservacionesAlumno, obtenerObservacion, cursoDeAlumno,
+  coincideObservacion, validarObservacion, ErrorObservacion,
+} = require('../services/observaciones');
 const credencialesPortal = require('../services/credenciales_portal');
 const configuracion = require('../services/configuracion');
 const tareas = require('../services/tareas_sync');
@@ -545,6 +553,189 @@ router.post('/asistencia-clase', (req, res) => {
   // Un día sin clases (fin de semana, feriado, vacaciones o futuro) no se pide al portal
   return correrTarea(req, res, { tipo: 'clase', parametros: { fecha } },
     () => traerAsistenciaClase(req.body, diasDeClase(fecha, fecha)));
+});
+
+// ---- Escritura en el portal: observaciones del libro de clases ----
+// Es la ÚNICA escritura de la app en el portal (todo lo demás es solo lectura). Ingresa, edita o
+// elimina con el mismo formulario que usa el inspector (extractores/observacion_portal.js). Corre
+// como tarea, con el mismo candado que la sincronización (un navegador a la vez), y desde el
+// teléfono en segundo plano con las credenciales del PC. Después relee las observaciones del
+// alumno: comprueba que el cambio quedó y reemplaza solo las suyas en la BD local.
+// No se reintenta: repetir una escritura podría duplicar la observación.
+// La tarea solo lleva { accion } y la respuesta no trae RUT ni texto (GET /tarea la ve cualquier sesión).
+
+const ACCIONES_OBSERVACION = {
+  ingresar: { evento: 'observacion.ingresada', hecho: 'ingresada', avance: 'Guardando la observación en el portal…' },
+  editar: { evento: 'observacion.editada', hecho: 'editada', avance: 'Guardando los cambios en el portal…' },
+  eliminar: { evento: 'observacion.eliminada', hecho: 'eliminada', avance: 'Eliminando la observación del portal…' },
+};
+const ERRORES_OBSERVACION = {
+  PORTAL_RECHAZO: { estado: 422 }, // el mensaje es el del portal
+  ALUMNO_NO_EN_PORTAL: { estado: 422, mensaje: 'El alumno no aparece en el portal; no se pudo ingresar la observación.' },
+  OBSERVACION_NO_ENCONTRADA: { estado: 409, mensaje: 'La observación cambió o ya no está en el portal.' },
+  OBSERVACION_AMBIGUA: { estado: 409, mensaje: 'Hay más de una observación igual en el portal; cámbiala directamente allí.' },
+};
+// La observación ya no es la que tenía la app: igual se relee al alumno para dejar la ficha al día
+const DESACTUALIZADA = ['OBSERVACION_NO_ENCONTRADA', 'OBSERVACION_AMBIGUA'];
+const SIN_CONFIRMAR = {
+  ok: false,
+  codigo: 'PORTAL_SIN_CONFIRMAR',
+  mensaje: 'El portal no confirmó el cambio. Revisa la ficha después de sincronizar antes de volver a intentarlo.',
+};
+
+// ¿La lista releída del portal muestra el cambio?
+function cambioConfirmado(accion, lista, { rut, original, datos }) {
+  if (accion === 'eliminar') return !lista.some((o) => coincideObservacion(o, original));
+  const buscada = { rut, fecha: datos.fecha, texto: datos.texto };
+  // Al editar, la fecha de ingreso no cambia: distingue la editada de otra con el mismo texto
+  if (accion === 'editar') buscada.fecha_ingreso = original.fecha_ingreso;
+  return lista.some((o) => coincideObservacion(o, buscada));
+}
+
+// Escribe en el portal y relee. Devuelve { estado, datos } como las demás tareas.
+async function escribirObservacion(body, {
+  accion, rut, curso, original, datos, usuario,
+}) {
+  const resuelto = resolverCredenciales(body);
+  if (resuelto.error) return { estado: 400, datos: resuelto.error };
+  const { evento, hecho, avance } = ACCIONES_OBSERVACION[accion];
+  const advertencias = [];
+  let sesion;
+  try {
+    tareas.actualizarDetalle('Abriendo el portal…');
+    sesion = await abrirSesion(resuelto.credenciales);
+    credencialesPortal.registrarExito(resuelto.credenciales);
+
+    tareas.actualizarDetalle(avance);
+    let incierto = false; // el portal no respondió: no se sabe si guardó, se comprueba releyendo
+    let desactualizada = null; // cambió en el portal: no se escribió nada, pero se relee igual
+    try {
+      if (accion === 'ingresar') await ingresarObservacion(sesion.page, { ...datos, rut, curso });
+      else if (accion === 'editar') await editarObservacion(sesion.page, original, datos);
+      else await eliminarObservacion(sesion.page, original);
+    } catch (error) {
+      if (error.code === 'PORTAL_SIN_RESPUESTA') incierto = true;
+      else if (DESACTUALIZADA.includes(error.code)) desactualizada = error;
+      else throw error;
+    }
+
+    tareas.actualizarDetalle('Actualizando las observaciones del alumno…');
+    let lista = null;
+    try {
+      lista = parsearObservaciones(await leerObservacionesAlumno(sesion.page, rut))
+        .filter((o) => o.rut.toUpperCase() === rut.toUpperCase());
+    } catch (error) {
+      console.error('Observaciones del alumno:', error.cause?.message || error.message);
+      if (desactualizada) throw desactualizada;
+      if (incierto) return { estado: 504, datos: SIN_CONFIRMAR };
+      advertencias.push(`Quedó ${hecho} en el portal, pero la ficha se actualizará con la próxima sincronización.`);
+    }
+    if (lista) {
+      // Lo releído es lo que hay en el portal: se guarda aunque no se vea el cambio
+      guardarObservacionesAlumno(obtenerDbWritable(), rut, lista);
+      if (desactualizada) throw Object.assign(desactualizada, { releida: true });
+      if (!cambioConfirmado(accion, lista, { rut, original, datos })) return { estado: 502, datos: SIN_CONFIRMAR };
+    }
+
+    try {
+      const { tipo, fecha } = datos || original;
+      auditoriaSistema.registrar(evento, usuario, { rut, tipo, fecha });
+    } catch { /* sin log */ }
+    return { estado: 200, datos: { ok: true, accion: hecho, advertencias } };
+  } catch (error) {
+    const conocido = ERRORES_OBSERVACION[error.code];
+    if (conocido) {
+      let mensaje = conocido.mensaje || error.message;
+      if (DESACTUALIZADA.includes(error.code)) {
+        mensaje += error.releida
+          ? ' La ficha quedó con lo que hay ahora en el portal: revísala antes de volver a intentarlo.'
+          : ' Sincroniza y revisa la ficha antes de volver a intentarlo.';
+      }
+      return { estado: conocido.estado, datos: { ok: false, codigo: error.code, mensaje } };
+    }
+    const portal = errorPortal(error);
+    if (portal) return portal;
+    console.error('Observación en el portal:', error.cause?.message || error.message);
+    return {
+      estado: 502,
+      datos: { ok: false, codigo: 'SYNC_FAILED', mensaje: 'No se pudo completar la operación en el portal.' },
+    };
+  } finally {
+    await sesion?.cerrar();
+  }
+}
+
+// Los datos se validan ANTES de abrir el portal (y sin tomar el candado)
+function errorDeDatos(res, error) {
+  if (!(error instanceof ErrorObservacion)) throw error;
+  return res.status(error.status).json({ ok: false, codigo: error.codigo, mensaje: error.message });
+}
+
+// La observación guardada con ese id, siempre que sea la que el usuario vio en la ficha (`vista`:
+// { fecha, fecha_ingreso, texto }). Los ids no son estables: al releer al alumno o sincronizar se
+// vuelven a insertar y SQLite puede dar el mismo id a OTRA observación; sin esta comprobación se
+// editaría o eliminaría otra en el portal.
+function observacionGuardada(id, vista) {
+  const numero = Number(id);
+  const original = Number.isInteger(numero) && numero > 0 ? obtenerObservacion(obtenerDbWritable(), numero) : null;
+  if (!original) {
+    throw new ErrorObservacion(404, 'La observación ya no está en la ficha; actualízala y vuelve a intentarlo.',
+      'OBSERVACION_NO_ENCONTRADA');
+  }
+  if (!vista || typeof vista !== 'object' || typeof vista.texto !== 'string') {
+    throw new ErrorObservacion(400, 'Falta la observación que se quiere cambiar.');
+  }
+  if (!coincideObservacion(original, { ...vista, rut: original.rut })) {
+    throw new ErrorObservacion(409, 'La observación cambió en la ficha (se actualizó desde el portal). Vuelve a abrirla.',
+      'OBSERVACION_NO_ENCONTRADA');
+  }
+  return original;
+}
+
+const tareaObservacion = (req, res, accion, opciones) => correrTarea(req, res, {
+  tipo: 'observacion', parametros: { accion },
+}, () => escribirObservacion(req.body, { accion, usuario: req.usuario?.nombre || null, ...opciones }));
+
+// Body: { rut, fecha, ingresadaPor, asignatura, tipo, etapa, revisado, texto } + segundoPlano opcional
+router.post('/observaciones', (req, res) => {
+  let rut;
+  let curso;
+  let datos;
+  try {
+    rut = typeof req.body?.rut === 'string' ? normalizarRut(req.body.rut) : '';
+    curso = rut ? cursoDeAlumno(obtenerDbWritable(), rut) : null;
+    if (!curso) throw new ErrorObservacion(404, 'El alumno no está en los datos sincronizados.', 'ALUMNO_NO_ENCONTRADO');
+    datos = validarObservacion(req.body, { nueva: true });
+  } catch (error) {
+    return errorDeDatos(res, error);
+  }
+  return tareaObservacion(req, res, 'ingresar', { rut, curso, datos });
+});
+
+// Body: { original: { fecha, fecha_ingreso, texto } (la que se vio en la ficha), fecha, asignatura,
+// tipo, etapa, revisado, texto }. El alumno y quién la ingresó no cambian.
+router.put('/observaciones/:id', (req, res) => {
+  let original;
+  let datos;
+  try {
+    original = observacionGuardada(req.params.id, req.body?.original);
+    datos = validarObservacion(req.body, { nueva: false });
+  } catch (error) {
+    return errorDeDatos(res, error);
+  }
+  return tareaObservacion(req, res, 'editar', { rut: original.rut, original, datos });
+});
+
+// Body: { original: { fecha, fecha_ingreso, texto } }. POST y no DELETE: así el cuerpo llega igual
+// por el túnel y la red local
+router.post('/observaciones/:id/eliminar', (req, res) => {
+  let original;
+  try {
+    original = observacionGuardada(req.params.id, req.body?.original);
+  } catch (error) {
+    return errorDeDatos(res, error);
+  }
+  return tareaObservacion(req, res, 'eliminar', { rut: original.rut, original });
 });
 
 module.exports = router;

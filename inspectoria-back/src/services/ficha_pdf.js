@@ -4,6 +4,8 @@
 const PDFDocument = require('pdfkit');
 // Nombres cortos de los motivos ("Licencia médica"…), los mismos de la ficha en pantalla
 const { motivoCorto } = require('./justificativos');
+// '25990754-3' → '25.990.754-3' (vive en asistencia.js; se reexporta para documentos_caso.js)
+const { formatearRut } = require('./asistencia');
 
 const MARGEN = 48;
 const ALTO_FILA = 16;
@@ -20,13 +22,6 @@ const diaSemana = (iso) => {
   const [a, m, d] = iso.split('-').map(Number);
   return DIAS[new Date(a, m - 1, d).getDay()];
 };
-// '25990754-3' → '25.990.754-3' (igual que formatearRut del front)
-function formatearRut(rut) {
-  const [cuerpo, dv] = String(rut).split('-');
-  if (!dv || !/^\d+$/.test(cuerpo)) return rut;
-  return `${cuerpo.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}-${dv}`;
-}
-
 // Tabla con encabezado gris y bordes; si no cabe, sigue en otra página repitiendo el encabezado.
 // columnas: [{ titulo, ancho }]; filas: [[texto | { texto, negrita }]]
 function tabla(doc, columnas, filas) {

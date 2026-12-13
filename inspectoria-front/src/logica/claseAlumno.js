@@ -1,5 +1,6 @@
 // Asistencia por clase (bloques horarios): reglas compartidas por Auditoría → Por clase y la
 // pestaña "Por clase" de la ficha del alumno (components/alumnos/ClaseAlumno.jsx). Puro.
+import { plural } from '../utilidades/texto.js';
 
 export const ESTADOS_CLASE = {
   P: { texto: 'Presente', clase: 'ok' },
@@ -8,6 +9,46 @@ export const ESTADOS_CLASE = {
 };
 
 export const etiquetaBloque = (b) => `${b.hora_inicio}–${b.hora_fin}`;
+
+// Un día de un alumno en la vista semanal de Auditoría → Por clase, en texto (así el ancho de la celda
+// no depende de cuántos bloques tenga el día). bloques: [{ hora_inicio, hora_fin, estado }], o
+// undefined si ese día no hay datos. extra: los atrasos, cuando además faltó a algún bloque.
+export function resumenDia(bloques) {
+  const lista = bloques || [];
+  const total = lista.length;
+  const faltas = lista.filter((b) => b.estado === 'A').length;
+  const atrasos = lista.filter((b) => b.estado === 'T').length;
+  const base = { faltas, atrasos, total, extra: '' };
+  if (!total) return { ...base, estado: 'sin-datos', texto: 'Sin datos' };
+  if (faltas === total) return { ...base, estado: 'ausente', texto: 'Ausente' };
+  if (faltas) {
+    // "3 de 13" sin cortes: en una columna angosta baja entero a la línea siguiente
+    return { ...base, estado: 'parcial', texto: `Faltó ${faltas}\u00a0de\u00a0${total}`, extra: atrasos ? plural(atrasos, 'atraso') : '' };
+  }
+  if (atrasos) return { ...base, estado: 'atraso', texto: atrasos === 1 ? 'Atraso' : plural(atrasos, 'atraso') };
+  return { ...base, estado: 'presente', texto: 'Presente' };
+}
+
+// Vista semanal → ficha del alumno: la pestaña que muestra mejor ese día (con ?fecha=). Ausente todo el
+// día → Inasistencias; solo atrasos → Atrasos; presente, faltó a algunos bloques o sin datos → Por clase
+// (faltar a algunos bloques no es una inasistencia del día: eso se ve por bloque).
+export const VISTAS_FICHA_DIA = { inasistencias: 'Inasistencias', atrasos: 'Atrasos', clase: 'Por clase' };
+export function vistaFichaDia(estado) {
+  if (estado === 'ausente') return 'inasistencias';
+  if (estado === 'atraso') return 'atrasos';
+  return 'clase';
+}
+
+// Qué bloques (para el title de la celda): "Mié 09 · Ausente: 10:05–10:50, 10:50–11:30 · Atraso: 11:45–12:25"
+export function detalleDia(dia, bloques) {
+  const r = resumenDia(bloques);
+  if (r.estado === 'sin-datos') return `${dia} · Sin datos`;
+  if (r.estado === 'presente') return `${dia} · Presente en ${plural(r.total, 'bloque')}`;
+  if (r.estado === 'ausente') return `${dia} · Ausente en ${r.total === 1 ? 'el único bloque' : `los ${r.total} bloques`}`;
+  const ordenados = [...bloques].sort((x, y) => x.hora_inicio.localeCompare(y.hora_inicio));
+  const de = (estado) => ordenados.filter((b) => b.estado === estado).map(etiquetaBloque).join(', ');
+  return [dia, r.faltas && `Ausente: ${de('A')}`, r.atrasos && `Atraso: ${de('T')}`].filter(Boolean).join(' · ');
+}
 
 // Bloques en que faltó y volvió: ausente en un bloque y presente o atrasado en uno posterior
 // (misma regla que la alerta de Auditoría; no cuenta un retiro anticipado)

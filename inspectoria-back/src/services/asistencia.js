@@ -9,6 +9,12 @@ const MESES = { enero:1, febrero:2, marzo:3, abril:4, mayo:5, junio:6, julio:7,
 // Helpers compartidos con atrasos.js: ambas fuentes deben normalizar IGUAL
 const normalizarRut = r => String(r).replace(/\./g, '').replace(/\s/g, '').trim(); // 25.534.846-9 -> 25534846-9
 const normalizarCurso = c => String(c).replace(/\s+/g, ' ').trim();
+// '25990754-3' → '25.990.754-3' (igual que formatearRut del front; así lo muestra el portal)
+function formatearRut(rut) {
+  const [cuerpo, dv] = String(rut).split('-');
+  if (!dv || !/^\d+$/.test(cuerpo)) return rut;
+  return `${cuerpo.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}-${dv}`;
+}
 function separarNombre(n) {                                              // "Aravena Ruiz, Trinidad"
   const [apellidos, ...resto] = String(n).split(',');
   return { apellidos: apellidos.trim(), nombres: resto.join(',').trim() };
@@ -401,5 +407,5 @@ function guardar(db, data, { transaccionar = true } = {}) {
 
 module.exports = {
   parsearAsistencia, abrirDb, guardar, transaccion, preparadorMatricula, normalizarRut, normalizarCurso, separarNombre,
-  normalizarTexto, columnasPorNombre,
+  normalizarTexto, columnasPorNombre, formatearRut,
 };

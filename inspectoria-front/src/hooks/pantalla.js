@@ -1,5 +1,29 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+// ¿Caben todas las opciones a lo ancho? Compara una copia invisible de las opciones (ref `medida`,
+// dentro de una caja .medida-oculta que la esconde y la recorta para que no ensanche la página; la
+// copia conserva su ancho natural) con el ancho disponible (ref `marco`). Se vuelve a medir si cambia cualquiera de los dos (ventana, tamaño del texto, cantidades).
+// Lo usan Subsecciones y Chips (desplegableSiNoCaben) para pasar a un Desplegable cuando no caben.
+// activo: false = no mide (caben siempre). Sin ResizeObserver (pruebas en jsdom) también caben.
+export function useCabenTodos(activo = true) {
+  const marco = useRef(null);
+  const medida = useRef(null);
+  const [caben, setCaben] = useState(true);
+  useLayoutEffect(() => {
+    const contenedor = marco.current;
+    const copia = medida.current;
+    if (!activo || !contenedor || !copia || typeof ResizeObserver === 'undefined') return undefined;
+    // 1 px de tolerancia por los anchos con decimales
+    const medir = () => setCaben(copia.scrollWidth <= contenedor.clientWidth + 1);
+    medir();
+    const observador = new ResizeObserver(medir);
+    observador.observe(contenedor);
+    observador.observe(copia);
+    return () => observador.disconnect();
+  }, [activo]);
+  return { marco, medida, caben: activo ? caben : true };
+}
+
 // Mismo corte de escritorio que index.css (min-width: 900px)
 const ESCRITORIO = '(min-width: 900px)';
 
@@ -43,6 +67,15 @@ export function useAltoEstable(ref, clave, activa = true) {
 export function volverAlInicioSiHaceFalta(el, margen = 0) {
   if (!el || coincide(ESCRITORIO)) return;
   if (el.getBoundingClientRect().top < margen) el.scrollIntoView({ block: 'start' });
+}
+
+// Lleva a la vista un elemento (la ficha abierta en un día desde Auditoría → Por clase): suave, salvo
+// con "reducir movimiento". `opciones` = las de scrollIntoView (por defecto, centrado).
+export function llevarALaVista(el, opciones = {}) {
+  if (!el?.scrollIntoView) return;
+  el.scrollIntoView({
+    block: 'center', ...opciones, behavior: coincide('(prefers-reduced-motion: reduce)') ? 'auto' : 'smooth',
+  });
 }
 
 // Bloqueo del scroll de la página mientras hay un panel abierto (hojas, vistas previas, búsqueda).

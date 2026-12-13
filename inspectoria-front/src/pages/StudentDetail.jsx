@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, FileDown, List, Printer,
@@ -8,6 +8,7 @@ import BitacoraAlumno from '../components/alumnos/BitacoraAlumno.jsx';
 import ClaseAlumno from '../components/alumnos/ClaseAlumno.jsx';
 import MesPlegable from '../components/alumnos/MesPlegable.jsx';
 import ObservacionesAlumno from '../components/alumnos/ObservacionesAlumno.jsx';
+import ObservacionSheet from '../components/alumnos/ObservacionSheet.jsx';
 import EntradaBitacoraSheet from '../components/alumnos/EntradaBitacoraSheet.jsx';
 import CitarApoderado from '../components/casos/CitarApoderado.jsx';
 import DocumentosAlumno from '../components/alumnos/DocumentosAlumno.jsx';
@@ -21,17 +22,22 @@ import Subsecciones from '../components/ui/Subsecciones.jsx';
 import TarjetaKpi from '../components/ui/TarjetaKpi.jsx';
 import { EmptyState } from '../components/ui/Skeleton.jsx';
 import {
-  crearJustificativo, eliminarEntradaBitacora, eliminarEvidencia, getAlumno, getArchivoEvidencia, getBitacora, getCasos,
-  getEvidencias, getFichaPdf, subirEvidencia,
+  crearJustificativo, eliminarEntradaBitacora, eliminarEvidencia, eliminarObservacion, getAlumno, getArchivoEvidencia,
+  getBitacora, getCasos, getEvidencias, getFichaPdf, subirEvidencia,
 } from '../servicios/api.js';
+import { sincronizarPortal } from '../servicios/portal.js';
+import { avisoObservacion, observacionVista } from '../logica/observaciones.js';
 import { rangoDocumento } from '../logica/evidencia.js';
 import { useAvisos } from '../contextos/avisos.jsx';
 import { descargar } from '../servicios/descargas.js';
 import {
   ESTADOS_CASO, etiquetaMotivo, fechaDeIso, fechaHora, propuestaSegunFaltas,
 } from '../logica/casos.js';
-import { agruparPorMes, fechaCorta, mesesAbiertosPorDefecto } from '../utilidades/fechas.js';
+import {
+  agruparPorMes, diaSemana, fechaCorta, mesesAbiertosPorDefecto,
+} from '../utilidades/fechas.js';
 import { formatearRut, textoJustificadas, textoRecuperar } from '../utilidades/texto.js';
+import { llevarALaVista } from '../hooks/pantalla.js';
 
 const mayuscula = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
 import { memoriaAuditar } from '../logica/filtrosAuditar.js';
@@ -57,12 +63,14 @@ function tramosDe(elegidas, todas) {
   return tramos;
 }
 
-// 'observaciones': libro de clases del portal (ObservacionesAlumno.jsx)
+// 'observaciones': libro de clases del portal (ObservacionesAlumno.jsx); se ingresan, editan y eliminan
+//   en el portal con ObservacionSheet.jsx
 // 'bitacora': entradas escritas y línea de tiempo del alumno (components/alumnos/BitacoraAlumno.jsx)
 // 'clase': asistencia por bloque de una semana (components/alumnos/ClaseAlumno.jsx, ?semana=)
 const VISTAS = ['inasistencias', 'atrasos', 'clase', 'observaciones', 'bitacora'];
 const VISTAS_REGISTROS = ['inasistencias', 'atrasos'];
 const FILTROS_VER = ['pendientes', 'todas'];
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const APLICA_A = { inasistencias: 'inasistencia', atrasos: 'atraso' };
 const SIN_SELECCION = { inasistencias: [], atrasos: [] };
 
@@ -301,6 +309,38 @@ export default function StudentDetail() {
     cargarBitacora();
   };
 
+  // Observaciones del libro de clases: se ingresan, editan y eliminan EN EL PORTAL (unos segundos).
+  // Después de cada intento se recarga la ficha: el back relee las del alumno aunque falle.
+  const [panelObservacion, setPanelObservacion] = useState(null); // { observacion: null (nueva) | la de la ficha }
+  const [eliminandoObservacion, setEliminandoObservacion] = useState(null); // id
+  const avisarObservacion = (respuesta) => avisar({
+    tipo: respuesta?.advertencias?.length ? 'info' : 'ok', texto: avisoObservacion(respuesta),
+  });
+  const observacionGuardada = (respuesta) => {
+    avisarObservacion(respuesta);
+    setPanelObservacion(null);
+  };
+  const borrarObservacion = async (o) => {
+    if (!window.confirm(`¿Eliminar del libro de clases del portal la observación del ${fechaCorta(o.fecha)} (${o.tipo})? No se puede deshacer.`)) return;
+    setEliminandoObservacion(o.id);
+    const vista = observacionVista(o);
+    try {
+      const respuesta = await sincronizarPortal({
+        navigate,
+        accion: () => eliminarObservacion(o.id, vista),
+        tareaTelefono: {
+          tipo: 'observacion', parametros: { accion: 'eliminar' }, iniciar: () => eliminarObservacion(o.id, vista, { segundoPlano: true }),
+        },
+      });
+      if (respuesta) avisarObservacion(respuesta);
+    } catch (err) {
+      avisar({ tipo: 'error', texto: err.message || 'No se pudo eliminar la observación.', duracion: 8000 });
+    } finally {
+      setEliminandoObservacion(null);
+      cargar();
+    }
+  };
+
   const cambiarModo = (m) => {
     setModo(m);
     try { localStorage.setItem(MODO_STORAGE_KEY, m); } catch { /* sin almacenamiento: solo no se recuerda */ }
@@ -324,7 +364,7 @@ export default function StudentDetail() {
 
   useEffect(() => {
     setSel(SIN_SELECCION); setMensaje(''); setMesesManual({}); setMesCal(null); setEvidencias([]);
-    setBitacora(null); setErrorBitacora(''); setPanelBitacora(null);
+    setBitacora(null); setErrorBitacora(''); setPanelBitacora(null); setPanelObservacion(null);
     cargar();
     cargarEvidencias();
     cargarBitacora();
@@ -363,14 +403,23 @@ export default function StudentDetail() {
     setSearchParams(params, { replace: true, state: location.state });
     setMensaje('');
   };
-  // Al cambiar de pestaña, el filtro vuelve a su valor por defecto para esa pestaña
-  const cambiarVista = (v) => cambiarParams({ vista: v, ver: null });
+  // Al cambiar de pestaña, el filtro vuelve a su valor por defecto para esa pestaña y se quita el día marcado
+  const cambiarVista = (v) => cambiarParams({ vista: v, ver: null, fecha: null });
 
   // Registros de la pestaña actual y filtro "Sin justificar / Todas" (?ver=)
   const registros = vista === 'atrasos' ? atrasos : inasistencias;
   const pendientesVista = registros.filter((r) => !r.justificado).length;
+  // ?fecha=: un día abierto desde Auditoría → Por clase (semana). Va marcado, con su mes abierto y a la
+  // vista; si está justificado, el filtro parte en "Todas" para que se vea. En "Por clase" lo lee ClaseAlumno.
+  const fechaUrl = searchParams.get('fecha') || '';
+  const destacada = VISTAS_REGISTROS.includes(vista) && FECHA.test(fechaUrl) ? fechaUrl : '';
+  const delDestacado = destacada ? registros.filter((r) => r.fecha === destacada) : [];
   const verUrl = searchParams.get('ver');
-  const ver = FILTROS_VER.includes(verUrl) ? verUrl : pendientesVista > 0 ? 'pendientes' : 'todas';
+  const ver = FILTROS_VER.includes(verUrl) ? verUrl
+    : delDestacado.length && delDestacado.every((r) => r.justificado) ? 'todas'
+      : pendientesVista > 0 ? 'pendientes' : 'todas';
+  // Si ese día no figura (la asistencia por bloque y la diaria no siempre coinciden), se avisa
+  const avisoFecha = Boolean(destacada) && !cargando && !error && Boolean(alumno) && !delDestacado.length;
   const cambiarVer = (v) => {
     cambiarParams({ ver: v });
     setSel((s) => ({ ...s, [vista]: [] }));
@@ -386,8 +435,11 @@ export default function StudentDetail() {
     t.total += 1;
     if (!r.justificado) t.pendientes += 1;
   }
-  // Abiertos por defecto: el mes actual y el anterior (fechas.js); lo que se abre o cierra a mano manda
-  const abiertosPorDefecto = mesesAbiertosPorDefecto(meses.map((m) => m.clave));
+  // Abiertos por defecto: el mes actual y el anterior (fechas.js), y el del día marcado (?fecha=);
+  // lo que se abre o cierra a mano manda
+  const abiertosPorDefecto = new Set([
+    ...mesesAbiertosPorDefecto(meses.map((m) => m.clave)), ...(destacada ? [destacada.slice(0, 7)] : []),
+  ]);
   const mesAbierto = (clave) => {
     const k = `${vista}:${clave}`;
     if (k in mesesManual) return mesesManual[k];
@@ -482,16 +534,30 @@ export default function StudentDetail() {
         justificado={Boolean(r.justificado)} motivo={motivoCorto(r.motivo)} adjunto={Boolean(r.adjunto)}
         textoJustificado={r.justificado_portal ? 'Justificado (portal)' : 'Justificado'}
         seleccionable={!r.justificado_portal /* lo justificado en el portal no se cambia aquí */}
-        seleccionado={seleccion.includes(r.id_atraso)}
+        seleccionado={seleccion.includes(r.id_atraso)} destacada={r.fecha === destacada}
         onClick={() => !r.justificado_portal && alternar(r.id_atraso)} />
     )
     : (
       <AttendanceRow key={r.fecha} fecha={r.fecha}
         justificado={Boolean(r.justificado)} motivo={motivoCorto(r.motivo)} adjunto={Boolean(r.adjunto)}
         seleccionable
-        seleccionado={seleccion.includes(r.fecha)}
+        seleccionado={seleccion.includes(r.fecha)} destacada={r.fecha === destacada}
         onClick={() => alternar(r.fecha)} />
     ));
+
+  // ?fecha=: una vez cargada la ficha, lleva a la vista ese día (o el aviso, si no figura). Una sola
+  // vez por alumno, pestaña y día: después la página se mueve solo cuando el usuario quiere.
+  const fechaLlevada = useRef('');
+  useEffect(() => {
+    if (!destacada || cargando) return;
+    const clave = `${rut}|${vista}|${destacada}`;
+    if (fechaLlevada.current === clave) return;
+    const el = document.querySelector('.aviso-fecha')
+      || document.querySelector(modo === 'calendario' ? '.calendario-alumno' : '.fila-destacada');
+    if (!el) return;
+    fechaLlevada.current = clave;
+    llevarALaVista(el, modo === 'calendario' ? { block: 'start' } : {});
+  });
 
   const filtrosVer = [
     { id: 'pendientes', label: `Sin justificar (${pendientesVista})` },
@@ -581,17 +647,33 @@ export default function StudentDetail() {
 
       {error && <p className="msg" role="alert" style={{ color: 'var(--bad)' }}>{error}</p>}
       {mensaje && <p className="msg" role="status">{mensaje}</p>}
+      {avisoFecha && (
+        <div className="msg aviso aviso-fecha" role="status">
+          <p>
+            El {diaSemana(destacada).toLowerCase()} {fechaCorta(destacada)} no figura como
+            {vista === 'atrasos'
+              ? ' atraso de llegada en lo que se trajo del portal: pudo llegar tarde solo a algún bloque.'
+              : ' inasistencia del día en lo que se trajo del portal: pudo faltar solo a algunos bloques.'}
+          </p>
+          <button type="button" className="linkbtn" onClick={() => cambiarParams({ vista: 'clase', ver: null })}>
+            Ver ese día por clase
+          </button>
+        </div>
+      )}
       {vista === 'clase' ? (
         alumno ? <ClaseAlumno key={rut} rut={alumno.rut} curso={alumno.curso} /> : <EmptyState texto="Cargando…" filas={3} />
       ) : vista === 'observaciones' ? (
-        <ObservacionesAlumno key={rut} observaciones={observaciones} cargando={cargando} />
+        <ObservacionesAlumno key={rut} observaciones={observaciones} cargando={cargando} ocupada={eliminandoObservacion}
+          onNueva={() => setPanelObservacion({ observacion: null })}
+          onEditar={(o) => setPanelObservacion({ observacion: o })} onEliminar={borrarObservacion} />
       ) : vista === 'bitacora' ? (
         <BitacoraAlumno linea={bitacora} error={errorBitacora} retorno={`${location.pathname}${location.search}`}
           onNueva={() => setPanelBitacora({ entrada: null })} onEditar={(h) => setPanelBitacora({ entrada: h })}
           onBorrar={borrarEntrada} />
       ) : modo === 'calendario' && (registros.length > 0 || fechasRegistradas.length > 0) ? (
         <CalendarioAlumno vista={vista} registros={registros} fechasRegistradas={fechasRegistradas}
-          mes={mesCal} onCambiarMes={setMesCal} seleccion={seleccion} onElegir={elegirVarios}
+          mes={mesCal ?? (destacada ? destacada.slice(0, 7) : null)} destacada={destacada}
+          onCambiarMes={setMesCal} seleccion={seleccion} onElegir={elegirVarios}
           onSeleccionar={(nueva) => setSel((s) => ({ ...s, [vista]: nueva }))} />
       ) : vacio || (
         <div className="meses" role="tabpanel">
@@ -649,6 +731,11 @@ export default function StudentDetail() {
 
       <CitarApoderado solicitud={solicitudCita} onCerrar={() => setSolicitudCita(null)}
         onCreado={() => { setRecargaCasos((n) => n + 1); cargarBitacora(); }} />
+
+      <ObservacionSheet abierto={Boolean(panelObservacion)} onCerrar={() => setPanelObservacion(null)}
+        rut={alumno?.rut || decodeURIComponent(rut)} observacion={panelObservacion?.observacion || null}
+        observaciones={observaciones} alumno={alumno ? `${alumno.nombres} ${alumno.apellidos}` : undefined}
+        onGuardado={observacionGuardada} onIntentado={cargar} />
 
       <EntradaBitacoraSheet abierto={Boolean(panelBitacora)} onCerrar={() => setPanelBitacora(null)}
         rut={alumno?.rut || decodeURIComponent(rut)} entrada={panelBitacora?.entrada || null}
