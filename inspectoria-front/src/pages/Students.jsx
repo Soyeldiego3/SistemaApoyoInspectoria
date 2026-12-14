@@ -74,7 +74,7 @@ const POR_PAGINA = 30;
 
 // El 2.º semestre no se ofrece hasta que empieza (semestreIniciado)
 const periodosAlumnos = () => PERIODOS.filter((o) => (
-  ['mes', 'mesAnterior', '30dias', 'semestre1', 'semestre2', 'personalizado'].includes(o.id) && semestreIniciado(o.id)));
+  ['mes', 'mesAnterior', '30dias', 'semestre1', 'semestre2', 'anio', 'personalizado'].includes(o.id) && semestreIniciado(o.id)));
 const PERIODO_INICIAL = 'mes';
 // ['2026-03', '2026-07'] → 'marzo a julio' (aviso de meses sin descargar)
 function describirMeses(meses = []) {

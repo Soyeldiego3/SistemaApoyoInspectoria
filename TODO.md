@@ -5,7 +5,6 @@
 
 - Limpiar Pruebas (tests) dejar solo lo mas necesario y essencial.
 
-- Ayuda de IA para redactar. (PII Masking) "Redacta una citación formal y empática para el apoderado de [ALUMNO_1] del curso [CURSO_1] debido a 4 atrasos injustificados esta semana." y devuele algo similar. "Estimado/a [APODERADO_1], junto con saludar, le informamos que su pupilo/a [ALUMNO_1]..."
 
 ## En progreso
 
@@ -215,3 +214,5 @@
 - Eliminación automática anual de los documentos adjuntos (opcional): por ahora se borran a mano desde la ficha. Evaluar si conviene borrarlos al cerrar el año escolar o dejarlos hasta que el colegio decida.
 
 - Mapa visual interactivo con burbujas que agrupe estudiantes y cursos. y cresca segun la cantidad de faltas e inasistencias acumuladas.
+
+- Ayuda de IA para redactar. (PII Masking) "Redacta una citación formal y empática para el apoderado de [ALUMNO_1] del curso [CURSO_1] debido a 4 atrasos injustificados esta semana." y devuele algo similar. "Estimado/a [APODERADO_1], junto con saludar, le informamos que su pupilo/a [ALUMNO_1]..."
