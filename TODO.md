@@ -5,8 +5,20 @@
 
 - Limpiar Pruebas (tests) dejar solo lo mas necesario y essencial.
 
+- Al citar a un Apoderado mostar automaticamente la ventana para imprimir o enviar por correo la carta de citacion.
+
+- Cargar al portal datos de justificaciones actualizados desde el sistema.
+
+- Mostrar acceso directo para ver e imprimir carta de citacion en casos.
+
 
 ## En progreso
+
+- Quitar de auditoria a "A quien citar".
+
+- Agregar mas atrasos en el portal falso.
+
+- Mostrar usuarios conectados desde el telefono. poder desconectar manualmente.
 
 
 ## Completado
