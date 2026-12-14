@@ -10,6 +10,7 @@ export const PERIODOS = [
   { id: 'mesAnterior', label: 'Mes anterior' },
   { id: 'semestre1', label: '1.er semestre' },
   { id: 'semestre2', label: '2.º semestre' },
+  { id: 'anio', label: 'Año escolar' }, // solo Alumnos (y su Exportar / Importar)
   { id: 'personalizado', label: 'Elegir fechas…' },
 ];
 
@@ -141,6 +142,10 @@ export function rangoPeriodo(periodo, personalizadoDesde = '', personalizadoHast
     // El semestre de este año, hasta hoy si está en curso
     const semestre = semestresDe(hoy.getFullYear())[numeroSemestre(periodo) - 1];
     return { desde: semestre.desde, hasta: semestre.hasta < fin ? semestre.hasta : fin };
+  }
+  if (periodo === 'anio') {
+    // Desde el 1 de marzo (en enero y febrero, el del año escolar anterior) hasta hoy
+    return { desde: inicioAnioEscolar(hoy), hasta: fin };
   }
   if (periodo === 'personalizado') {
     return { desde: personalizadoDesde, hasta: personalizadoHasta };

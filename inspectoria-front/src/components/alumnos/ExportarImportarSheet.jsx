@@ -32,6 +32,7 @@ const PERIODOS = [
   { id: 'mesAnterior', label: 'Mes anterior' },
   { id: 'semestre1', label: '1.er semestre' },
   { id: 'semestre2', label: '2.º semestre' },
+  { id: 'anio', label: 'Año escolar' },
   { id: 'personalizado', label: 'Personalizado…' },
 ];
 
@@ -51,7 +52,7 @@ function rangoPeriodo(periodo, desde, hasta) {
     };
   }
   if (periodo === 'personalizado') return { desde, hasta };
-  if (numeroSemestre(periodo)) return rangoDelPeriodo(periodo);
+  if (numeroSemestre(periodo) || periodo === 'anio') return rangoDelPeriodo(periodo);
   return { desde: '', hasta: '' };
 }
 

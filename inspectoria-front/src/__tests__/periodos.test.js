@@ -50,6 +50,10 @@ describe('rangoPeriodo (hoy = miércoles 13 de mayo de 2026)', () => {
     expect(semestreIniciado('mes')).toBe(true);
   });
 
+  it('año escolar: desde el 1 de marzo hasta hoy', () => {
+    expect(rangoPeriodo('anio')).toEqual({ desde: '2026-03-01', hasta: '2026-05-13' });
+  });
+
   it('un mes puntual (mes:YYYY-MM): completo, o hasta hoy si es el mes en curso', () => {
     expect(rangoPeriodo('mes:2026-03')).toEqual({ desde: '2026-03-01', hasta: '2026-03-31' });
     expect(rangoPeriodo('mes:2026-05')).toEqual({ desde: '2026-05-01', hasta: '2026-05-13' });
