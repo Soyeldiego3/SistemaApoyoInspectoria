@@ -47,6 +47,12 @@ export function semestreIniciado(periodo, ahora = new Date()) {
   if (!numero) return true;
   return fechaLocal(ahora) >= semestresDe(ahora.getFullYear())[numero - 1].desde;
 }
+// Semestre en curso ('semestre1' | 'semestre2'); en las vacaciones de invierno sigue el 1.º (el 2.º
+// no ha empezado) y en el verano, antes del 1.º, null. Lo usa Inicio (% y prioridad del semestre).
+export function semestreActual(ahora = new Date()) {
+  if (semestreIniciado('semestre2', ahora)) return 'semestre2';
+  return fechaLocal(ahora) >= semestresDe(ahora.getFullYear())[0].desde ? 'semestre1' : null;
+}
 
 // Fase 2 de la sincronización al iniciar (portal.js → completarAnio): de marzo hasta dos meses
 // atrás, porque el mes anterior y el actual ya los trae la sincronización normal. Primero el semestre

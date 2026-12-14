@@ -16,11 +16,12 @@ import {
 import {
   AVISO_SIN_ALUMNO, ETIQUETA_SIN_ALUMNO, enDias, etiquetaDia, propuestaSegunFaltas, textoReincide,
 } from '../logica/casos.js';
-import { diaSemana, fechaCorta } from '../utilidades/fechas.js';
+import { diaConMes, fechaCorta } from '../utilidades/fechas.js';
 import { filasQueCaben } from '../utilidades/filasAuto.js';
 import { useEscritorio } from '../hooks/pantalla.js';
+import { useSemestres } from '../hooks/feriados.js';
 import { memoriaAuditar } from '../logica/filtrosAuditar.js';
-import { rangoPeriodo } from '../utilidades/periodos.js';
+import { numeroSemestre, rangoPeriodo, semestreActual } from '../utilidades/periodos.js';
 import { formatearRut, plural, textoRecuperar } from '../utilidades/texto.js';
 
 // Inicio como bandeja de trabajo: cómo va el día, a quién atender, qué falta justificar este mes
@@ -70,11 +71,15 @@ const margenCorto = (a) => (a.nivel === 'bajo'
   ? textoRecuperar(a, { corto: true })
   : `baja con ${plural(a.margen + 1, 'falta más', 'faltas más')}`);
 
-function RiesgoAsistencia({ riesgo, onVerTodos }) {
+// nombreSemestre: '2.º semestre' (el % es de ese semestre) o null (del año, en el verano)
+function RiesgoAsistencia({ riesgo, nombreSemestre, onVerTodos }) {
   return (
     <section className="card inicio-riesgo">
       <div className="card-cab">
-        <div><h2>Riesgo por asistencia</h2><p className="muted">Asistencia del año · mínimo 85 %</p></div>
+        <div>
+          <h2>Riesgo por asistencia</h2>
+          <p className="muted">Asistencia {nombreSemestre ? `del ${nombreSemestre}` : 'del año'} · mínimo 85 %</p>
+        </div>
         <button type="button" className="linkbtn" onClick={onVerTodos}>Ver en Auditoría <ArrowRight size={14} /></button>
       </div>
       {!riesgo ? <p className="muted">Cargando…</p> : (
@@ -95,7 +100,7 @@ function RiesgoAsistencia({ riesgo, onVerTodos }) {
                 </li>
               ))}
             </ul>
-          ) : <p className="muted">Ningún alumno bajo el 90 % de asistencia.</p>}
+          ) : <p className="muted">Ningún alumno bajo el 90 % de asistencia{nombreSemestre ? ' este semestre' : ''}.</p>}
           {riesgo.alumnos.length > MAX_RIESGO && (
             <p className="muted">Y {plural(riesgo.alumnos.length - MAX_RIESGO, 'alumno más', 'alumnos más')}.</p>
           )}
@@ -161,6 +166,8 @@ function ProximasCitaciones({ citas }) {
 // "Requiere atención" bajo 900 px: filas (tarjetas) por página con "Auto"
 const FILAS_AUTO_TELEFONO = 5;
 
+const NOMBRE_SEMESTRE = { 1: '1.er semestre', 2: '2.º semestre' };
+
 // Escritorio: cuántas filas de "Requiere atención" caben hasta el alto de la columna derecha (mínimo
 // 10). null en el teléfono (una columna) o mientras no hay filas que medir (la tabla usa 10).
 // Solo se observa la columna derecha: la tarjeta cambia de alto con las filas y entraría en un ciclo.
@@ -211,6 +218,14 @@ export default function Dashboard() {
   const [citas, setCitas] = useState(null);
   const [recargaCasos, setRecargaCasos] = useState(0);
   const [solicitudCita, setSolicitudCita] = useState(null);
+  // Fechas de los semestres de Ajustes → Año escolar (rangoPeriodo las usa al llegar)
+  const versionSemestres = useSemestres();
+  // Semestre en curso ('semestre2'). "Requiere atención" es una vista rápida del semestre: faltas,
+  // atrasos, % y prioridad del semestre. En el verano (null) queda este mes con el % del año.
+  const semestre = semestreActual();
+  const numSemestre = numeroSemestre(semestre);
+  const nombreSemestre = numSemestre ? NOMBRE_SEMESTRE[numSemestre] : null;
+  const periodoAtencion = semestre || 'mes';
 
   useEffect(() => {
     let activo = true;
@@ -233,22 +248,36 @@ export default function Dashboard() {
     getDashboard()
       .then((respuesta) => { if (activo) setDatos(respuesta); })
       .catch((e) => { if (activo) setError(e.message || 'No se pudieron cargar los datos de Inicio.'); });
-    // "Requiere atención": el mismo cálculo de Auditoría → A quién citar, de este mes
-    getAuditoriaPrioridad({ tipo: 'ambos', ...rangoPeriodo('mes') })
+    return () => { activo = false; };
+  }, []);
+
+  // "Requiere atención": el mismo cálculo de Auditoría → A quién citar, del semestre en curso.
+  // versionSemestres: al llegar las fechas de Ajustes se recalcula el rango.
+  useEffect(() => {
+    let activo = true;
+    setPrioridad(null);
+    getAuditoriaPrioridad({
+      tipo: 'ambos', ...rangoPeriodo(periodoAtencion), ...(numSemestre ? { semestre: numSemestre } : {}),
+    })
       .then((respuesta) => { if (activo) setPrioridad(respuesta); })
       .catch(() => { if (activo) setPrioridad({ alumnos: [] }); });
-    // Si falla, la tarjeta queda vacía sin afectar al resto de Inicio
-    getRiesgoAsistencia()
+    return () => { activo = false; };
+  }, [periodoAtencion, numSemestre, versionSemestres]);
+
+  // Riesgo por asistencia, con el % del semestre. Si falla, la tarjeta queda vacía sin afectar al resto
+  useEffect(() => {
+    let activo = true;
+    getRiesgoAsistencia(numSemestre ? { semestre: numSemestre } : {})
       .then((respuesta) => { if (activo) setRiesgo(respuesta); })
       .catch(() => { if (activo) setRiesgo({ alumnos: [], resumen: { bajo: 0, riesgo: 0 }, cobertura: {} }); });
     return () => { activo = false; };
-  }, []);
+  }, [numSemestre]);
 
   // "Ver en Auditoría" de la tarjeta de riesgo: Alertas con solo este tipo, atendidas incluidas
   const verRiesgoEnAuditoria = () => {
     memoriaAuditar.filtroAlertas = 'todas';
     memoriaAuditar.tipoAlerta = 'asistencia_riesgo';
-    navigate('/auditar?tab=alertas&periodo=30dias');
+    navigate(`/auditar?tab=alertas&periodo=${semestre || '30dias'}`);
   };
 
   // "Ver patrones": Auditoría → Alertas con todas las alertas del alumno (igual que en la ficha)
@@ -264,7 +293,7 @@ export default function Dashboard() {
   const sinClases = datos?.sinClasesHoy;
   const motivoHoy = !sinClases ? '' : sinClases.tipo === 'fin_de_semana' ? `Hoy es ${sinClases.nombre}`
     : sinClases.tipo === 'feriado' ? `Hoy es feriado (${sinClases.nombre})` : `Hoy no hay clases (${sinClases.nombre})`;
-  const diaHoy = hoy && `${diaSemana(hoy.fecha)} ${fechaCorta(hoy.fecha).slice(0, 5)}`;
+  const diaHoy = hoy && diaConMes(hoy.fecha);
   const tituloHoy = !hoy ? motivoHoy || 'Hoy'
     : hoy.esHoy ? `Hoy · ${diaHoy}`
       : motivoHoy ? `${motivoHoy} · Último día con datos: ${diaHoy}`
@@ -314,8 +343,13 @@ export default function Dashboard() {
         {/* ── A quién atender (mismo cálculo que Auditoría → A quién citar) ── */}
         <section className="card inicio-atencion" ref={refAtencion}>
           <div className="card-cab">
-            <div><h2>Requiere atención</h2><p className="muted">Este mes · ordenados por prioridad</p></div>
-            <Link to="/auditar?tab=prioridad" className="linkbtn">Ver en Auditoría <ArrowRight size={14} /></Link>
+            <div>
+              <h2>Requiere atención</h2>
+              <p className="muted">{nombreSemestre || 'Este mes'} · ordenados por prioridad</p>
+            </div>
+            <Link to={`/auditar?tab=prioridad&periodo=${periodoAtencion}`} className="linkbtn">
+              Ver en Auditoría <ArrowRight size={14} />
+            </Link>
           </div>
           <TablaGestion
             etiqueta="Alumnos que requieren atención"
@@ -324,7 +358,7 @@ export default function Dashboard() {
             clave={(a) => a.rut}
             buscar
             placeholder="Buscar alumno o curso"
-            vacio={prioridad ? 'Nadie requiere atención este mes.' : 'Cargando…'}
+            vacio={prioridad ? `Nadie requiere atención ${semestre ? 'este semestre' : 'este mes'}.` : 'Cargando…'}
             pestanas={[
               { id: 'todos', label: 'Todos' },
               { id: 'alta', label: 'Alta', filtro: (a) => a.nivel === 'alta' },
@@ -363,7 +397,8 @@ export default function Dashboard() {
               { id: 'inas', titulo: 'Inasist. s/j', ordenable: true, alinear: 'derecha', valor: (a) => a.componentes.inasistenciasSinJustificar },
               { id: 'atr', titulo: 'Atrasos s/j', ordenable: true, alinear: 'derecha', valor: (a) => a.componentes.atrasosSinJustificar },
               {
-                id: 'pct', titulo: 'Asist. año', ordenable: true, alinear: 'derecha', valor: (a) => a.porcentajeAsistencia ?? -1,
+                // % del semestre (del año en el verano): el que define la prioridad
+                id: 'pct', titulo: numSemestre ? 'Asist. sem.' : 'Asist. año', ordenable: true, alinear: 'derecha', valor: (a) => a.porcentajeAsistencia ?? -1,
                 render: (a) => (a.porcentajeAsistencia == null ? '—'
                   : <span className={a.porcentajeAsistencia < 85 ? 'tag bad' : undefined}>{a.porcentajeAsistencia}%</span>),
               },
@@ -376,14 +411,14 @@ export default function Dashboard() {
               },
               { id: 'patrones', label: 'Ver patrones', Icono: ClipboardCheck, onClick: () => verPatrones(a.rut) },
               {
-                // Motivo y descripción según lo que tiene sin justificar este mes
+                // Motivo y descripción según lo que tiene sin justificar en el semestre
                 id: 'citar', label: 'Citar apoderado', Icono: CalendarPlus,
                 onClick: () => setSolicitudCita({
                   alumno: { rut: a.rut, nombres: a.nombres, apellidos: a.apellidos, curso: a.curso },
                   inicial: propuestaSegunFaltas({
                     inasistencias: a.componentes.inasistenciasSinJustificar,
                     atrasos: a.componentes.atrasosSinJustificar,
-                  }, 'Este mes: '),
+                  }, semestre ? 'Este semestre: ' : 'Este mes: '),
                 }),
               },
             ]}
@@ -407,7 +442,7 @@ export default function Dashboard() {
           </section>
 
           {/* ── Alerta temprana de asistencia (85 %) ── */}
-          <RiesgoAsistencia riesgo={riesgo} onVerTodos={verRiesgoEnAuditoria} />
+          <RiesgoAsistencia riesgo={riesgo} nombreSemestre={nombreSemestre} onVerTodos={verRiesgoEnAuditoria} />
 
           {/* ── Casos y citaciones (Fase 4) ── */}
           <ProximasCitaciones citas={citas} />

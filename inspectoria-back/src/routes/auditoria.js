@@ -473,15 +473,22 @@ router.get('/alertas/conteo', (req, res) => {
 // Alerta temprana para Inicio: alumnos bajo el 85 % (nivel 'bajo') o en riesgo, 85–90 % (nivel
 // 'riesgo'), con la asistencia del año hasta hoy, del % más bajo al más alto.
 // cobertura: desde qué fecha hay asistencia del año y si falta descargar algún mes.
+// Con ?semestre=1|2 (Inicio), el % es del semestre de este año (Ajustes → Año escolar) y los días que
+// quedan para recuperarlo se cuentan hasta su fin. base: 'semestre' | 'anio'.
 router.get('/riesgo-asistencia', (req, res) => {
   try {
     const ahora = new Date();
     const hoy = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`;
     const curso = typeof req.query.curso === 'string' && req.query.curso.length <= 40 ? req.query.curso : undefined;
-    const { alumnos, faltanMeses } = asistenciaEnRiesgo(db, { hasta: hoy, curso });
+    const semestre = semestrePedido({ semestre: req.query.semestre, hasta: hoy });
+    const { alumnos, faltanMeses } = asistenciaEnRiesgo(db, {
+      hasta: hoy, curso, inicio: semestre?.desde, fin: semestre?.hasta,
+    });
     const desde = db.prepare('SELECT MIN(fecha) AS fecha FROM asistencia WHERE fecha >= ?')
-      .get(`${hoy.slice(0, 4)}-01-01`)?.fecha || null;
+      .get(semestre ? semestre.desde : `${hoy.slice(0, 4)}-01-01`)?.fecha || null;
     res.json({
+      base: semestre ? 'semestre' : 'anio',
+      semestre: semestre?.numero ?? null,
       alumnos: alumnos.map(({ fechasFaltas, riesgo, ...alumno }) => ({ ...alumno, ...riesgo })),
       resumen: {
         bajo: alumnos.filter((a) => a.riesgo.nivel === 'bajo').length,

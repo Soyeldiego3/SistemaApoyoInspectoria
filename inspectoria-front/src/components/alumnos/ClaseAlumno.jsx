@@ -11,7 +11,7 @@ import {
   ESTADOS_CLASE, diasConRegreso, diasHabiles, etiquetaBloque, grillaAlumno, resumenSemanaAlumno,
 } from '../../logica/claseAlumno.js';
 import { etiquetaPeriodo } from '../../logica/calendarioEscolar.js';
-import { diaSemana, fechaCorta, fechaLocal } from '../../utilidades/fechas.js';
+import { diaConMes, diaSemana, fechaCorta, fechaLocal } from '../../utilidades/fechas.js';
 import { inicioAnioEscolar, rangoSemana, semanaDeFecha } from '../../utilidades/periodos.js';
 import { plural } from '../../utilidades/texto.js';
 import { llevarALaVista } from '../../hooks/pantalla.js';
@@ -195,7 +195,7 @@ export default function ClaseAlumno({ rut, curso }) {
               {columnas.map((d) => (
                 <th key={d} className={conDestacada(deClases.has(d) ? '' : 'clase-dia-fuera', d)}
                   ref={d === destacada ? columnaDestacada : undefined}
-                  title={deClases.has(d) ? `${diaSemana(d)} ${fechaCorta(d)}` : motivoSinClases(d)}>
+                  title={deClases.has(d) ? diaConMes(d) : motivoSinClases(d)}>
                   {diaCorto(d)}
                   {regresos.has(d) && (
                     <span className="tag bad clase-parcial ficha-clase-regreso"

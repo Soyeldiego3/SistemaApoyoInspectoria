@@ -22,6 +22,17 @@ export const partesFecha = (fecha) => {
   return { dia, mes, mesCorto: mes.slice(0, 3).toUpperCase(), anio };
 };
 
+// '2026-12-11' → 'Viernes 11 Dic': un día puntual con el mes en palabras, que se lee mejor que
+// '11-12' (puede confundirse con mes-día). corto: 'Vie 11 Dic'; minuscula: 'viernes 11 Dic' (en medio
+// de una frase: "Ver el viernes 11 Dic"). El año va solo si no es el de `hoy`: 'Viernes 18 Dic 2026'.
+export const diaConMes = (fecha, { corto = false, minuscula = false, hoy = fechaLocal(new Date()) } = {}) => {
+  const { dia, mes, anio } = partesFecha(fecha);
+  let semana = diaSemana(fecha);
+  if (corto) semana = semana.slice(0, 3);
+  if (minuscula) semana = semana.toLowerCase();
+  return `${semana} ${dia} ${mes.slice(0, 3)}${String(anio) === hoy.slice(0, 4) ? '' : ` ${anio}`}`;
+};
+
 // '2026-11' (o '2026-11-25') → 'Noviembre 2026'
 export const tituloMes = (fecha) => {
   const [anio, m] = fecha.split('-').map(Number);

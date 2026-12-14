@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   getAgendaCasos, getContenidoActa, getContenidoCarta, getContenidoFichaCaso,
 } from '../servicios/api.js';
-import { diaSemana, fechaCorta, fechaLocal } from '../utilidades/fechas.js';
+import { diaConMes, fechaCorta, fechaLocal } from '../utilidades/fechas.js';
 
 export const MOTIVOS = [
   { valor: 'inasistencias', label: 'Inasistencias' },
@@ -104,11 +104,11 @@ export function useHorasOcupadas(fecha, activo) {
   return ocupadas;
 }
 
-// 'YYYY-MM-DD' → "Hoy" | "Mañana" | "Lun 07-12"
+// 'YYYY-MM-DD' → "Hoy" | "Mañana" | "Lun 7 Dic"
 export const etiquetaDia = (fecha) => {
   if (fecha === enDias(0)) return 'Hoy';
   if (fecha === enDias(1)) return 'Mañana';
-  return `${diaSemana(fecha).slice(0, 3)} ${fechaCorta(fecha).slice(0, 5)}`;
+  return diaConMes(fecha, { corto: true });
 };
 
 // Fecha ISO completa (creado_en, cerrado_en) → '25-11-2026'

@@ -1,7 +1,7 @@
 // Períodos de los filtros de fecha (src/utilidades/periodos.js). El año escolar parte en marzo.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  esPeriodoMes, fijarSemestres, rangoPeriodo, rangoRelleno, rangoSemanaClase, semestreIniciado, semestresDe,
+  esPeriodoMes, fijarSemestres, rangoPeriodo, rangoRelleno, rangoSemanaClase, semestreActual, semestreIniciado, semestresDe,
 } from '../utilidades/periodos.js';
 
 describe('semestres (Ajustes → Año escolar; sin datos del back, la regla general)', () => {
@@ -21,6 +21,16 @@ describe('semestres (Ajustes → Año escolar; sin datos del back, la regla gene
     expect(rangoPeriodo('semestre2')).toEqual({ desde: '2026-07-06', hasta: '2026-12-13' });
     fijarSemestres(2027, [{ numero: 1, desde: '2027-03-01', hasta: '2027-07-02' }, { numero: 2, desde: '2027-07-19', hasta: '2027-12-17' }]);
     expect(semestresDe(2027)[1].desde).toBe('2027-07-19');
+  });
+
+  it('semestreActual: el 1.º hasta que empieza el 2.º (también en invierno) y null en el verano', () => {
+    // 2026 con la regla general: 1.º del 01-03 al 19-06, 2.º desde el 06-07
+    expect(semestreActual(new Date(2026, 5, 10, 10, 0))).toBe('semestre1');
+    expect(semestreActual(new Date(2026, 5, 29, 10, 0))).toBe('semestre1'); // vacaciones de invierno
+    expect(semestreActual(new Date(2026, 6, 6, 10, 0))).toBe('semestre2');
+    expect(semestreActual(new Date(2026, 11, 14, 10, 0))).toBe('semestre2');
+    expect(semestreActual(new Date(2026, 1, 20, 10, 0))).toBeNull(); // febrero
+    expect(semestreActual(new Date(2026, 2, 1, 10, 0))).toBe('semestre1');
   });
 });
 

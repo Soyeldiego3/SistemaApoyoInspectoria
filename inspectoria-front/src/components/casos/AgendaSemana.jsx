@@ -7,7 +7,7 @@ import { etiquetaPeriodo } from '../../logica/calendarioEscolar.js';
 import { etiquetaMotivo } from '../../logica/casos.js';
 import { ESTADOS_AGENDA, estadoCitacion, grillaAgenda } from '../../logica/agenda.js';
 import { diasHabiles } from '../../logica/claseAlumno.js';
-import { diaSemana, fechaCorta, fechaLocal } from '../../utilidades/fechas.js';
+import { diaConMes, diaSemana, fechaCorta, fechaLocal } from '../../utilidades/fechas.js';
 import { plural } from '../../utilidades/texto.js';
 
 // Casos → Agenda como calendario: bloques de 30 min (08:00 a 17:30) × lunes a viernes de una
@@ -79,7 +79,7 @@ export default function AgendaSemana({ desde, hasta, recarga = 0, rutaRetorno })
                 const motivo = sinClases(d);
                 return (
                   <th key={d} className={[motivo && 'agenda-sin-clases', d === hoy && 'agenda-hoy'].filter(Boolean).join(' ') || undefined}
-                    title={motivo || `${diaSemana(d)} ${fechaCorta(d)}`} aria-current={d === hoy ? 'date' : undefined}>
+                    title={motivo || diaConMes(d)} aria-current={d === hoy ? 'date' : undefined}>
                     {diaCorto(d)}
                     {motivo && <span className="agenda-semana-motivo">{motivo}</span>}
                   </th>
@@ -103,7 +103,7 @@ export default function AgendaSemana({ desde, hasta, recarga = 0, rutaRetorno })
                           <Link key={cit.id_citacion} to={`/casos/${cit.id_caso}`}
                             state={{ returnTo: rutaRetorno, returnLabel: 'Agenda' }}
                             className={`agenda-cita estado-${estado}`}
-                            title={`${diaSemana(d)} ${fechaCorta(d)}, ${cit.hora} · ${cit.apellidos}, ${cit.nombres} · ${detalle}`
+                            title={`${diaConMes(d)}, ${cit.hora} · ${cit.apellidos}, ${cit.nombres} · ${detalle}`
                               + ` · ${cit.lugar}\n${ESTADOS_AGENDA[estado]?.label || estado} · Toca para abrir el caso`}>
                             <b>{cit.apellidos}, {cit.nombres}</b>
                             <span>{estado === 'agendada' ? detalle : `${cit.curso} · ${ESTADOS_AGENDA[estado]?.label || estado}`}</span>

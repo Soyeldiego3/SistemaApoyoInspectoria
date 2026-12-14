@@ -30,7 +30,7 @@ import {
   AVISO_SIN_ALUMNO, ESTADOS_CASO, ETIQUETA_SIN_ALUMNO, enDias, etiquetaMotivo, fechaDeIso, fechaHora, textoReincide,
   useVistaCarta,
 } from '../logica/casos.js';
-import { diaSemana, fechaCorta } from '../utilidades/fechas.js';
+import { diaConMes, fechaCorta } from '../utilidades/fechas.js';
 import { formatearRut } from '../utilidades/texto.js';
 
 // Casos y citaciones (Fase 4): Abiertos (tabla), Agenda (citaciones por día) y Cerrados.
@@ -81,7 +81,7 @@ function ItemAgenda({ cit, conFecha, onCarta, onResultado }) {
     <div className="item agenda-item">
       <div className="agenda-hora">
         <b>{cit.hora}</b>
-        {conFecha && <span className="muted">{diaSemana(cit.fecha).slice(0, 3)} {fechaCorta(cit.fecha)}</span>}
+        {conFecha && <span className="muted">{diaConMes(cit.fecha, { corto: true })}</span>}
       </div>
       <div className="agenda-datos">
         <EnlaceCaso fila={cit} idCaso={cit.id_caso} />

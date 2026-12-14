@@ -12,7 +12,7 @@ import {
 } from '../../servicios/portal.js';
 import { useDetalleSync } from '../../hooks/detalleSync.js';
 import { llevarALaVista } from '../../hooks/pantalla.js';
-import { diaSemana, fechaCorta } from '../../utilidades/fechas.js';
+import { diaConMes, diaSemana, fechaCorta } from '../../utilidades/fechas.js';
 import { rangoSemanaClase } from '../../utilidades/periodos.js';
 import { useDiaEscolar } from '../../hooks/feriados.js';
 import { memoriaAuditar } from '../../logica/filtrosAuditar.js';
@@ -322,7 +322,7 @@ export default function PorClase({
           <p className="muted" style={{ margin: 0 }}>
             {modo === 'semana'
               ? `Semana del ${fechaCorta(semanaDesde)} al ${fechaCorta(semanaHasta)}`
-              : fecha ? `${diaSemana(fecha)} ${fechaCorta(fecha)}` : ''}
+              : fecha ? diaConMes(fecha) : ''}
           </p>
           {semanaDelDia && (
             <button type="button" className="linkbtn" onClick={() => onVerSemana(semanaDelDia)}>
@@ -478,7 +478,7 @@ function MatrizSemana({
               <th key={d}>
                 {cuenta.has(d) ? (
                   <button type="button" className="clase-dia-btn" onClick={() => onElegirDia(d)}
-                    title={`Ver el ${diaSemana(d).toLowerCase()} ${fechaCorta(d)} por bloque`}>
+                    title={`Ver el ${diaConMes(d, { minuscula: true })} por bloque`}>
                     {diaCorto(d)}
                   </button>
                 ) : (
@@ -511,7 +511,7 @@ function MatrizSemana({
                     <td key={d} className={`clase-resumen-celda clase-resumen-${resumen.estado}`} onClick={alClic}
                       title={`${detalleDia(diaCorto(d), a.dias[d])}\nToca para ver ese día por bloque`}>
                       <button type="button" onClick={verDia}
-                        aria-label={`${resumen.texto.replace(/ /g, ' ')}${resumen.extra ? `, ${resumen.extra}` : ''} el ${diaSemana(d).toLowerCase()} ${fechaCorta(d)}: ver el día por bloque (${a.nombres} ${a.apellidos})`}>
+                        aria-label={`${resumen.texto.replace(/ /g, ' ')}${resumen.extra ? `, ${resumen.extra}` : ''} el ${diaConMes(d, { minuscula: true })}: ver el día por bloque (${a.nombres} ${a.apellidos})`}>
                         {resumen.texto}
                         {resumen.extra && <span className="clase-resumen-extra">{resumen.extra}</span>}
                       </button>

@@ -1,7 +1,7 @@
 // Fechas 'YYYY-MM-DD' sin desfase de zona horaria (src/utilidades/fechas.js)
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  agruparPorMes, diaSemana, fechaCorta, fechaLocal, haceCuanto, leerFecha, mesesAbiertosPorDefecto, partesFecha, tituloMes,
+  agruparPorMes, diaConMes, diaSemana, fechaCorta, fechaLocal, haceCuanto, leerFecha, mesesAbiertosPorDefecto, partesFecha, tituloMes,
 } from '../utilidades/fechas.js';
 
 describe('leerFecha (fecha escrita en el selector de fecha)', () => {
@@ -98,5 +98,19 @@ describe('mesesAbiertosPorDefecto (ficha del alumno)', () => {
   it('sin meses recientes abre el más reciente, para que la lista no quede toda cerrada', () => {
     expect([...mesesAbiertosPorDefecto(['2026-09', '2026-05'], hoy)]).toEqual(['2026-09']);
     expect([...mesesAbiertosPorDefecto([], hoy)]).toEqual([]);
+  });
+});
+
+describe('diaConMes (título de Inicio)', () => {
+  const hoy = '2026-12-14';
+  it('día de la semana, día sin cero y mes abreviado', () => {
+    expect(diaConMes('2026-12-11', { hoy })).toBe('Viernes 11 Dic');
+    expect(diaConMes('2026-03-02', { hoy })).toBe('Lunes 2 Mar');
+    expect(diaConMes('2026-09-30', { hoy })).toBe('Miércoles 30 Sep');
+  });
+  it('corto, en minúscula y con el año solo si no es el de hoy', () => {
+    expect(diaConMes('2026-12-14', { hoy, corto: true })).toBe('Lun 14 Dic');
+    expect(diaConMes('2026-12-11', { hoy, minuscula: true })).toBe('viernes 11 Dic');
+    expect(diaConMes('2026-12-18', { hoy: '2027-03-01', minuscula: true })).toBe('viernes 18 Dic 2026');
   });
 });

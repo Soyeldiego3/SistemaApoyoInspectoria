@@ -10,7 +10,7 @@ import { useDiaEscolar } from '../../hooks/feriados.js';
 import { useDetalleSync } from '../../hooks/detalleSync.js';
 import { editarObservacion, ingresarObservacion } from '../../servicios/api.js';
 import { sincronizarPortal } from '../../servicios/portal.js';
-import { diaSemana, fechaCorta, fechaLocal } from '../../utilidades/fechas.js';
+import { diaConMes, fechaLocal } from '../../utilidades/fechas.js';
 import {
   ETAPAS_OBSERVACION, MAX_OBSERVACION, TIPOS_OBSERVACION, autorPorDefecto, cuerpoObservacion, gruposAsignatura,
   formularioInicial, problemaObservacion, recordarAutor,
@@ -126,7 +126,7 @@ export default function ObservacionSheet({
               {avisoDia}
               {anterior && (
                 <button type="button" className="linkbtn" onClick={() => { cambiar('fecha')(anterior); setError(''); }}>
-                  Usar el {diaSemana(anterior).toLowerCase()} {fechaCorta(anterior)}
+                  Usar el {diaConMes(anterior, { minuscula: true })}
                 </button>
               )}
             </p>

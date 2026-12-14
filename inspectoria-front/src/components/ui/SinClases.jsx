@@ -1,4 +1,4 @@
-import { diaSemana, fechaCorta, fechaLocal } from '../../utilidades/fechas.js';
+import { diaConMes, fechaLocal } from '../../utilidades/fechas.js';
 import { etiquetaPeriodo } from '../../logica/calendarioEscolar.js';
 
 const TITULOS = {
@@ -11,11 +11,11 @@ export function tituloSinClases({ tipo, periodo }) {
   return TITULOS[tipo] || 'Sin clases';
 }
 
-// Texto de por qué ese día no hay clases ("Hoy es sábado (12-12-2026): no hay clases.")
+// Texto de por qué ese día no hay clases ("Hoy es sábado 12 Dic: no hay clases.")
 export function textoSinClases(fecha, { tipo, nombre }, hoy = fechaLocal(new Date())) {
   const esHoy = fecha === hoy;
-  const dia = `${diaSemana(fecha).toLowerCase()} ${fechaCorta(fecha)}`;
-  if (tipo === 'fin_de_semana') return esHoy ? `Hoy es ${nombre} (${fechaCorta(fecha)}): no hay clases.` : `El ${dia} no hay clases.`;
+  const dia = diaConMes(fecha, { minuscula: true, hoy });
+  if (tipo === 'fin_de_semana') return esHoy ? `Hoy es ${dia}: no hay clases.` : `El ${dia} no hay clases.`;
   if (tipo === 'feriado') return `${esHoy ? 'Hoy' : `El ${dia}`} es feriado (${nombre}): no hay clases.`;
   if (tipo === 'vacaciones') return `${esHoy ? 'Hoy' : `El ${dia}`} no hay clases: ${nombre} (Ajustes → Año escolar).`;
   return `El ${dia} todavía no ocurre.`;
@@ -30,7 +30,7 @@ export default function SinClases({ fecha, sinClases, anterior, onVer }) {
       <p className="muted" style={{ margin: `8px 0 ${anterior ? 14 : 0}px` }}>{textoSinClases(fecha, sinClases)}</p>
       {anterior && (
         <button className="btn" type="button" onClick={() => onVer(anterior)}>
-          Ver el {diaSemana(anterior).toLowerCase()} {fechaCorta(anterior)}
+          Ver el {diaConMes(anterior, { minuscula: true })}
         </button>
       )}
     </section>

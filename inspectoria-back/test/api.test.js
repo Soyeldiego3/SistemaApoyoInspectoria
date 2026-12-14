@@ -230,6 +230,20 @@ test('días sin clases: se informan con el día de clases anterior y no se piden
   assert.deepEqual(traer.datos.fechas, []);
 });
 
+test('riesgo por asistencia: del año por defecto o del semestre con ?semestre=1|2 (Inicio)', async () => {
+  const anual = await api(pc, '/auditoria/riesgo-asistencia', { token: tokenPc });
+  assert.equal(anual.status, 200, JSON.stringify(anual.datos));
+  assert.equal(anual.datos.base, 'anio');
+  assert.equal(anual.datos.semestre, null);
+  const semestral = await api(pc, '/auditoria/riesgo-asistencia?semestre=2', { token: tokenPc });
+  assert.equal(semestral.status, 200, JSON.stringify(semestral.datos));
+  assert.equal(semestral.datos.base, 'semestre');
+  assert.equal(semestral.datos.semestre, 2);
+  assert.ok(Array.isArray(semestral.datos.alumnos));
+  // Un semestre que no existe se ignora: queda el del año
+  assert.equal((await api(pc, '/auditoria/riesgo-asistencia?semestre=3', { token: tokenPc })).datos.base, 'anio');
+});
+
 test('la ficha del alumno trae sus observaciones, de la más reciente a la más antigua', async () => {
   const { abrirDb } = require('../src/services/asistencia');
   const { guardarObservaciones } = require('../src/services/observaciones');

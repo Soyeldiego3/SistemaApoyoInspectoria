@@ -32,7 +32,7 @@ import {
 } from '../servicios/api.js';
 import { useAvisos } from '../contextos/avisos.jsx';
 import { descargar } from '../servicios/descargas.js';
-import { diaSemana, fechaCorta, fechaLocal, tituloMes } from '../utilidades/fechas.js';
+import { diaConMes, fechaCorta, fechaLocal, tituloMes } from '../utilidades/fechas.js';
 import {
   ORDENES_ALERTAS, PERIODOS_ALERTAS, agruparPorAlumno, fechasDelPeriodo, memoriaAuditar, opcionesOrdenPrioridad,
   ordenarAlertas, ordenarPrioridad, paginar,
@@ -1245,9 +1245,9 @@ export default function Audit() {
       {avisoRango && <p className="msg" role="status">{avisoRango}</p>}
       {tab !== 'clase' && ultimoDia && periodo === 'hoy' && diaEscolar !== undefined && !sinClases && (
         <div className="msg aviso" role="status">
-          <p>Todavía no hay datos de hoy ({fechaCorta(fechaLocal(new Date()))}).</p>
+          <p>Todavía no hay datos de hoy ({diaConMes(fechaLocal(new Date()), { minuscula: true })}).</p>
           <button className="btn" type="button" onClick={() => verDia(ultimoDia)}>
-            Ver el {fechaCorta(ultimoDia)}, último día con datos
+            Ver el {diaConMes(ultimoDia, { minuscula: true })}, último día con datos
           </button>
         </div>
       )}
