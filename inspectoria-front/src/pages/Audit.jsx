@@ -14,7 +14,7 @@ import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
 import MenuAcciones from '../components/ui/MenuAcciones.jsx';
 import Paginacion from '../components/ui/Paginacion.jsx';
 import ListaEstable from '../components/ui/ListaEstable.jsx';
-import { volverAlInicioSiHaceFalta } from '../hooks/pantalla.js';
+import { useQuitarAlTocarFuera, volverAlInicioSiHaceFalta } from '../hooks/pantalla.js';
 import PorClase from '../components/auditoria/PorClase.jsx';
 import SinClases from '../components/ui/SinClases.jsx';
 import { useDiaEscolar } from '../hooks/feriados.js';
@@ -53,6 +53,9 @@ const TABS = [
 
 // Listas { id, label } → opciones del Desplegable { valor, label }
 const aOpciones = (lista) => lista.map(({ id, label }) => ({ valor: id, label }));
+// Por clase: tocar dentro de esto no quita la marca del alumno elegido (las tablas de los cursos, con
+// sus encabezados plegables, y "Ver esta semana"); tocar en cualquier otra parte, sí
+const ZONA_ALUMNO_CLASE = '.clase-tabla-caja, .clase-grupo, .clase-fecha-linea';
 
 const TIPOS = [
   { id: 'ambos', label: 'Faltas y atrasos' },
@@ -809,9 +812,10 @@ export default function Audit() {
   const [diaClase, setDiaClase] = useState(restaurados?.diaClase ?? 'hoy');
   const [fechaClase, setFechaClase] = useState(restaurados?.fechaClase || fechaLocal(new Date()));
   // Alumno elegido en la semana ({ rut, curso, fecha }): su fila va marcada en la semana y en ese día.
-  // Se recuerda (memoriaAuditar) para que siga marcado al volver de la ficha.
-  const [alumnoClase, setAlumnoClaseEstado] = useState(memoriaAuditar.alumnoClase);
-  const setAlumnoClase = (valor) => { memoriaAuditar.alumnoClase = valor; setAlumnoClaseEstado(valor); };
+  // Es solo de esta visita: al volver de la ficha ya no está marcado. Se quita al tocar fuera de las
+  // tablas de Por clase (y de "Ver esta semana") o con Escape.
+  const [alumnoClase, setAlumnoClase] = useState(null);
+  useQuitarAlTocarFuera(Boolean(alumnoClase), ZONA_ALUMNO_CLASE, () => setAlumnoClase(null));
   // Búsqueda y filtros internos: se aplican en el navegador sobre lo que entrega el back
   const [q, setQ] = useState(restaurados?.q ?? '');
   const [nivel, setNivelEstado] = useState(memoriaAuditar.nivel);

@@ -22,6 +22,11 @@ const TIPOS_JUSTIFICATIVO = [
   'EL ALUMNO(A) INGRESA TARDE AL ESTABLECIMIENTO',
   'SUSPENDIDO COMO ACCIÓN DISCIPLINARIA',
 ];
+// "Otro": el tipo se escribe a mano y se guarda ese texto (en MAYÚSCULAS, como los demás). En el
+// Master de registro es el código 7: el texto va en la columna OBS (services/registroMaster.js).
+export const TIPO_OTRO = 'OTRO';
+export const MAX_TIPO_OTRO = 80;
+export const tipoOtroParaGuardar = (texto) => texto.trim().replace(/\s+/g, ' ').toUpperCase();
 
 // Texto corto para mostrar el motivo en las filas de la ficha
 const MOTIVOS_CORTOS = {
@@ -50,7 +55,8 @@ const SOLO_PARA = { [TIPO_ATRASO]: 'atraso', [TIPO_SUSPENSION]: 'inasistencia' }
 const opcionesTipo = (aplicaA, soloDocumento = false) => TIPOS_JUSTIFICATIVO
   .filter((tipo) => !SOLO_PARA[tipo] || !aplicaA || SOLO_PARA[tipo] === aplicaA)
   .filter((tipo) => !soloDocumento || tipo !== SIN_JUSTIFICAR)
-  .map((tipo) => ({ valor: tipo, label: tipo }));
+  .map((tipo) => ({ valor: tipo, label: tipo }))
+  .concat({ valor: TIPO_OTRO, label: 'OTRO' });
 
 // { desde, hasta } → "03-11" o "03-11 al 05-11"
 const textoTramo = ({ desde, hasta }) => (desde === hasta
@@ -71,6 +77,7 @@ export default function JustifySheet({
 }) {
   const tipoInicial = quitar && !soloDocumento ? SIN_JUSTIFICAR : aplicaA === 'atraso' ? TIPO_ATRASO : TIPO_INASISTENCIA;
   const [tipo, setTipo] = useState(tipoInicial);
+  const [otro, setOtro] = useState('');
   const varios = tramos.length > 1;
   const [fechas, setFechas] = useState(tramos[0] || { desde: '', hasta: '' });
   const inicioRegistro = useRef(null);
@@ -113,6 +120,7 @@ export default function JustifySheet({
     setErrorDoc('');
     setMedico({ nombre: '', rut: '' });
     setGuardando(false);
+    setOtro('');
   }, [abierto]);
 
   const quitarDocumento = () => {
@@ -179,8 +187,10 @@ export default function JustifySheet({
   const soloSinDocumento = tipo === SIN_JUSTIFICAR;
   const conDocumento = Boolean(documento) && !soloSinDocumento;
   const rutMedicoInvalido = conDocumento && tipo === TIPO_LICENCIA && Boolean(medico.rut.trim()) && !rutValido(medico.rut);
+  const esOtro = tipo === TIPO_OTRO;
   const ok = (varios || (fechas.desde && fechas.hasta && !mal))
-    && !leyendo && !guardando && !rutMedicoInvalido && (!soloDocumento || conDocumento);
+    && !leyendo && !guardando && !rutMedicoInvalido && (!soloDocumento || conDocumento)
+    && (!esOtro || Boolean(otro.trim()));
 
   return (
     <div className="overlay" onClick={onCerrar}>
@@ -196,7 +206,7 @@ export default function JustifySheet({
           setGuardando(true);
           try {
             await onGuardar?.({
-              tipo,
+              tipo: esOtro ? tipoOtroParaGuardar(otro) : tipo,
               rangos: varios ? tramos : [fechas],
               duracionMs,
               aplicaA,
@@ -214,6 +224,12 @@ export default function JustifySheet({
         <div className="field"><label htmlFor="tipo">Tipo</label>
           <Desplegable id="tipo" valor={tipo} opciones={opcionesTipo(aplicaA, soloDocumento)} multilinea
             onChange={(valor) => { editados.current.tipo = true; setTipo(valor); }} /></div>
+        {esOtro && (
+          <div className="field">
+            <input id="tipo-otro" className="input" maxLength={MAX_TIPO_OTRO} value={otro} autoFocus required
+              placeholder="Ej.: trámite en el Registro Civil" onChange={(e) => setOtro(e.target.value)} />
+          </div>
+        )}
         {varios ? (
           // Días no seguidos: se justifican solo estos (las faltas entre medio no elegidas quedan igual)
           <div className="field">

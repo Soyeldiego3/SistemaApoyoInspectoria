@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, FileDown, List, Printer,
+  CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, FileDown, Printer,
 } from 'lucide-react';
 import AttendanceRow from '../components/alumnos/AttendanceRow.jsx';
 import BitacoraAlumno from '../components/alumnos/BitacoraAlumno.jsx';
@@ -17,6 +17,7 @@ import VistaPreviaArchivo from '../components/ui/VistaPreviaArchivo.jsx';
 import CalendarioAlumno from '../components/calendario/CalendarioAlumno.jsx';
 import JustifySheet, { SIN_JUSTIFICAR, motivoCorto } from '../components/alumnos/JustifySheet.jsx';
 import Chips from '../components/ui/Chips.jsx';
+import ModoVista from '../components/ui/ModoVista.jsx';
 import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
 import Subsecciones from '../components/ui/Subsecciones.jsx';
 import TarjetaKpi from '../components/ui/TarjetaKpi.jsx';
@@ -76,26 +77,9 @@ const SIN_SELECCION = { inasistencias: [], atrasos: [] };
 
 // Tipo de visualización (lista o calendario), recordado entre sesiones como en una tienda
 const MODO_STORAGE_KEY = 'inspectoria.alumno.modo';
-const MODOS = [
-  { id: 'lista', label: 'Ver como lista', Icono: List },
-  { id: 'calendario', label: 'Ver como calendario', Icono: CalendarDays },
-];
 const leerModo = () => {
   try { return localStorage.getItem(MODO_STORAGE_KEY) === 'calendario' ? 'calendario' : 'lista'; } catch { return 'lista'; }
 };
-
-function ModoVista({ valor, onChange }) {
-  return (
-    <div className="modo-vista" role="group" aria-label="Tipo de vista">
-      {MODOS.map(({ id, label, Icono }) => (
-        <button key={id} type="button" className={valor === id ? 'on' : ''} aria-pressed={valor === id}
-          title={label} aria-label={label} onClick={() => onChange(id)}>
-          <Icono size={18} />
-        </button>
-      ))}
-    </div>
-  );
-}
 
 // Casos del alumno (Fase 4): los abiertos primero; cada fila abre el caso y "Ficha" en sus migas vuelve aquí
 function CasosAlumno({ casos, retorno }) {

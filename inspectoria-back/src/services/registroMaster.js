@@ -4,14 +4,15 @@
 //   MASTER  D1 = días trabajados, E1 = "Registrado al …", B2 = "Nombre Alumnos <curso>",
 //           filas 4..43 = alumnos (A = Nº, B = "APELLIDOS, NOMBRES"; C..L son fórmulas).
 //   HojaN   una por alumno (N = Nº). A1 = =MASTER!B{N+3}. Filas 3..152: B = fecha,
-//           C = código 1..6, D = fórmula con el texto, O = observación.
+//           C = código 1..7, D = fórmula con el texto, O = observación (con el código 7, "Otro",
+//           primero el tipo escrito a mano y luego " — observación").
 // Solo inasistencias: los atrasos no forman parte de este formato.
 const path = require('path');
 // exceljs se carga recién al usarlo (es pesado y alarga el arranque del backend)
 const ExcelJS = { get Workbook() { return require('exceljs').Workbook; } };
 const XLSX = require('xlsx');
 const {
-  CODIGOS, sinTildes, codigoDeTipo, sqlUltimoTipo, recortarSuperpuestos,
+  CODIGOS, CODIGO_OTRO, TIPO_OTRO, SIN_JUSTIFICAR, sinTildes, codigoDeTipo, textoOtro, sqlUltimoTipo, recortarSuperpuestos,
 } = require('./justificativos');
 
 const PLANTILLA = path.join(__dirname, '..', '..', 'plantillas', 'master-inasistencias.xlsx');
@@ -19,6 +20,8 @@ const FILA_PRIMER_ALUMNO = 4;
 const ALUMNOS_PLANTILLA = 40;
 const FILA_PRIMER_REGISTRO = 3;
 const MAX_REGISTROS = 150;
+// En OBS, entre el tipo escrito a mano (código 7) y la observación
+const SEPARADOR_OTRO = ' — ';
 // Fecha corta como en el registro original ("18-nov"). En la plantilla solo algunas celdas
 // traen este formato (el resto es General), por eso se aplica a toda la columna.
 const FORMATO_FECHA = 'd-mmm';
@@ -179,7 +182,9 @@ async function exportarMaster(db, curso) {
       const codigo = codigoDeTipo(r.tipo);
       hoja.getCell(`B${fila}`).value = new Date(Date.UTC(y, m - 1, d));
       hoja.getCell(`C${fila}`).value = codigo;
-      if (r.observacion) hoja.getCell(`O${fila}`).value = r.observacion;
+      // Código 7 (Otro): el tipo escrito a mano va en OBS, antes de la observación si la hay
+      const obs = [textoOtro(r.tipo), r.observacion].filter(Boolean).join(SEPARADOR_OTRO);
+      if (obs) hoja.getCell(`O${fila}`).value = obs;
       // Resultado en caché de la fórmula D, para visores que no recalculan. Se conserva la
       // estructura (fórmula normal o compartida) y solo se agrega el resultado.
       const celdaD = hoja.getCell(`D${fila}`);
@@ -340,15 +345,25 @@ function importarMaster(db, cursoElegido, buffer, { transaccion }) {
         if (!CODIGOS[codigo]) { resumen.filasInvalidas.push(`${nombre}, fila ${fila}: código no válido (${c ?? 'vacío'}).`); continue; }
 
         const iso = `${fecha.y}-${String(fecha.m).padStart(2, '0')}-${String(fecha.d).padStart(2, '0')}`;
-        const tipo = CODIGOS[codigo];
-        const observacion = o === undefined || o === null || String(o).trim() === '' ? null : String(o).trim();
+        const textoObs = o === undefined || o === null || String(o).trim() === '' ? null : String(o).trim();
+        // Código 7 (Otro): OBS trae el tipo escrito a mano y, tras " — ", la observación (así lo
+        // exporta la app); sin OBS, el tipo es "OTRO"
+        let tipo = CODIGOS[codigo];
+        let observacion = textoObs;
+        if (codigo === CODIGO_OTRO && textoObs) {
+          const corte = /\s+—(?:\s+|$)/.exec(textoObs);
+          const escrito = (corte ? textoObs.slice(0, corte.index) : textoObs).trim();
+          tipo = escrito ? escrito.toUpperCase().slice(0, 100) : TIPO_OTRO;
+          observacion = corte ? textoObs.slice(corte.index + corte[0].length).trim() || null : null;
+        }
         resumen.registros += 1;
         if (!esInasistencia.get(alumno.id_matricula, iso)) resumen.fueraDeDatos += 1;
 
         const actual = tipoActual.get({ rut: alumno.rut, fecha: iso });
-        // Sin justificativo en la app equivale a código 1: si el Excel dice 1 sin observación, no hay cambio
-        const codigoActual = actual.tipo ? codigoDeTipo(actual.tipo) : 1;
-        if (codigoActual === codigo && (actual.observacion ?? null) === observacion) {
+        // Sin justificativo en la app equivale a código 1: si el Excel dice 1 sin observación, no hay
+        // cambio. Se compara el texto del tipo (sin tildes): en "Otro" importa lo escrito
+        const textoActual = sinTildes(actual.tipo || SIN_JUSTIFICAR);
+        if (textoActual === sinTildes(tipo) && (actual.observacion ?? null) === observacion) {
           resumen.sinCambios += 1;
           continue;
         }

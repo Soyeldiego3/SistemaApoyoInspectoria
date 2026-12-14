@@ -69,6 +69,24 @@ export function volverAlInicioSiHaceFalta(el, margen = 0) {
   if (el.getBoundingClientRect().top < margen) el.scrollIntoView({ block: 'start' });
 }
 
+// Mientras `activo`, llama a `alQuitar` si se toca fuera de `zona` (selector CSS) o se aprieta Escape.
+// Lo usa Auditoría → Por clase para quitar la marca del alumno elegido.
+export function useQuitarAlTocarFuera(activo, zona, alQuitar) {
+  const quitar = useRef(alQuitar);
+  quitar.current = alQuitar;
+  useEffect(() => {
+    if (!activo) return undefined;
+    const alTocar = (e) => { if (!e.target.closest?.(zona)) quitar.current(); };
+    const alTeclear = (e) => { if (e.key === 'Escape' && !e.defaultPrevented) quitar.current(); };
+    document.addEventListener('pointerdown', alTocar);
+    document.addEventListener('keydown', alTeclear);
+    return () => {
+      document.removeEventListener('pointerdown', alTocar);
+      document.removeEventListener('keydown', alTeclear);
+    };
+  }, [activo, zona]);
+}
+
 // Lleva a la vista un elemento (la ficha abierta en un día desde Auditoría → Por clase): suave, salvo
 // con "reducir movimiento". `opciones` = las de scrollIntoView (por defecto, centrado).
 export function llevarALaVista(el, opciones = {}) {

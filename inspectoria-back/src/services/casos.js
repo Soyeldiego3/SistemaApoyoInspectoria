@@ -173,22 +173,28 @@ function obtenerCaso(db, idCaso) {
 
 // Citaciones agendadas del rango (por defecto, de hoy a 14 días) y las vencidas: agendadas con
 // fecha pasada a las que aún no se les registra el resultado de la reunión. Cada fila lleva enDatos.
-function agenda(db, { desde, hasta } = {}) {
+// Con historial (vista semanal de la agenda y su impresión), el rango trae también las reuniones
+// ya registradas (realizada / no asistió); las canceladas nunca.
+const ESTADOS_AGENDA = "('agendada')";
+const ESTADOS_HISTORIAL = "('agendada','realizada','no_asistio')";
+function agenda(db, { desde, hasta, historial } = {}) {
   const hoy = fechaLocal();
   const inicio = desde ? fechaValida(desde, 'La fecha de inicio') : hoy;
   const fin = hasta ? fechaValida(hasta, 'La fecha de término') : sumarDias(hoy, DIAS_AGENDA);
+  const conHistorial = historial === true || historial === '1' || historial === 'true';
   const matriculados = rutsMatriculados(db);
-  const consulta = (condicion, parametros) => db.prepare(`
+  // estados: una de las dos constantes de arriba (nunca un valor de la petición)
+  const consulta = (estados, condicion, parametros) => db.prepare(`
     SELECT ci.*, c.rut, c.nombres, c.apellidos, c.curso, c.motivo
     FROM citacion ci JOIN caso c ON c.id_caso = ci.id_caso
-    WHERE ci.estado = 'agendada' AND ${condicion}
+    WHERE ci.estado IN ${estados} AND ${condicion}
     ORDER BY ci.fecha, ci.hora
   `).all(parametros).map((fila) => ({ ...fila, enDatos: enDatosDe(matriculados, fila.rut) }));
   return {
     desde: inicio,
     hasta: fin,
-    citaciones: consulta('ci.fecha BETWEEN @inicio AND @fin', { inicio, fin }),
-    vencidas: consulta('ci.fecha < @hoy', { hoy }),
+    citaciones: consulta(conHistorial ? ESTADOS_HISTORIAL : ESTADOS_AGENDA, 'ci.fecha BETWEEN @inicio AND @fin', { inicio, fin }),
+    vencidas: consulta(ESTADOS_AGENDA, 'ci.fecha < @hoy', { hoy }),
   };
 }
 

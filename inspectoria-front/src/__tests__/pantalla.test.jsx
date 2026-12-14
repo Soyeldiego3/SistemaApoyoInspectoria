@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 // Listas paginadas (src/hooks/pantalla.js): alto que no se achica al pasar de página y scroll al inicio
 // solo bajo 900 px. jsdom no calcula el diseño: el alto se simula con getBoundingClientRect.
-// También el bloqueo del scroll compartido por los paneles (useBloqueoScroll).
+// También el bloqueo del scroll compartido por los paneles (useBloqueoScroll) y useQuitarAlTocarFuera
+// (Auditoría → Por clase: la marca del alumno se quita al tocar fuera de las tablas o con Escape).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   act, createElement, useEffect, useRef,
 } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  bloquearScroll, useAltoEstable, useBloqueoScroll, volverAlInicioSiHaceFalta,
+  bloquearScroll, useAltoEstable, useBloqueoScroll, useQuitarAlTocarFuera, volverAlInicioSiHaceFalta,
 } from '../hooks/pantalla.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -155,5 +156,47 @@ describe('bloqueo del scroll', () => {
     expect(html.style.overflow).toBe('hidden');
     act(() => raiz.render(null));
     expect(html.style.overflow).toBe('');
+  });
+});
+
+describe('useQuitarAlTocarFuera', () => {
+  let contenedor;
+  let raiz;
+  let quitar;
+  function Zona({ activo }) {
+    useQuitarAlTocarFuera(activo, '.zona', quitar);
+    return createElement('div', null,
+      createElement('div', { className: 'zona' }, createElement('button', { id: 'dentro' }, 'Dentro')),
+      createElement('button', { id: 'fuera' }, 'Fuera'));
+  }
+  const tocar = (id) => act(() => {
+    contenedor.querySelector(`#${id}`).dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  });
+  beforeEach(() => {
+    quitar = vi.fn();
+    contenedor = document.createElement('div');
+    document.body.appendChild(contenedor);
+    raiz = createRoot(contenedor);
+  });
+  afterEach(() => {
+    act(() => raiz.unmount());
+    contenedor.remove();
+  });
+
+  it('tocar dentro de la zona no quita; fuera o Escape, sí', () => {
+    act(() => raiz.render(createElement(Zona, { activo: true })));
+    tocar('dentro');
+    expect(quitar).not.toHaveBeenCalled();
+    tocar('fuera');
+    expect(quitar).toHaveBeenCalledTimes(1);
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(quitar).toHaveBeenCalledTimes(2);
+  });
+
+  it('sin nada marcado no escucha', () => {
+    act(() => raiz.render(createElement(Zona, { activo: false })));
+    tocar('fuera');
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(quitar).not.toHaveBeenCalled();
   });
 });

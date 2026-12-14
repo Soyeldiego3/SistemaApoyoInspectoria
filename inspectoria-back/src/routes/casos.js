@@ -8,6 +8,7 @@ const {
   asistenciaDelAnio, contenidoActa, contenidoFichaCaso, generarDocumentoPdf,
 } = require('../services/documentos_caso');
 const auditoriaSistema = require('../services/auditoria_sistema');
+const agendaImpresion = require('../services/agenda_impresion');
 
 const router = express.Router();
 let dbWritable;
@@ -69,6 +70,50 @@ router.get('/agenda', (req, res) => {
     res.json(casos.agenda(obtenerDbWritable(), req.query));
   } catch (error) {
     responderError(res, error, 'No se pudo cargar la agenda');
+  }
+});
+
+// Agenda para imprimir (Casos → Agenda → Exportar): ?desde&hasta (máximo 62 días) y
+// vista=dias|calendario. JSON para la hoja del front y el mismo contenido en PDF
+// (services/agenda_impresion.js). Van antes de /:id. null si ya respondió 400.
+const FECHA_OK = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_DIAS_AGENDA = 62;
+function parametrosAgenda(req, res) {
+  const { desde, hasta, vista = 'dias' } = req.query;
+  if (!FECHA_OK.test(String(desde)) || !FECHA_OK.test(String(hasta)) || desde > hasta
+    || Number.isNaN(Date.parse(desde)) || Number.isNaN(Date.parse(hasta))) {
+    res.status(400).json({ error: 'El período indicado no es válido.' });
+    return null;
+  }
+  if ((Date.parse(hasta) - Date.parse(desde)) / 86400000 > MAX_DIAS_AGENDA) {
+    res.status(400).json({ error: 'El período es demasiado largo: la agenda se imprime de a dos meses como máximo.' });
+    return null;
+  }
+  if (!agendaImpresion.VISTAS.includes(vista)) {
+    res.status(400).json({ error: 'Elige si imprimir la agenda por días o como calendario.' });
+    return null;
+  }
+  return { desde, hasta, vista };
+}
+
+router.get('/agenda/impresion', (req, res) => {
+  const parametros = parametrosAgenda(req, res);
+  if (!parametros) return undefined;
+  try {
+    return res.json(agendaImpresion.datosAgenda(obtenerDbWritable(), parametros));
+  } catch (error) {
+    return responderError(res, error, 'No se pudo preparar la agenda');
+  }
+});
+
+router.get('/agenda.pdf', async (req, res) => {
+  const parametros = parametrosAgenda(req, res);
+  if (!parametros) return undefined;
+  try {
+    const datos = agendaImpresion.datosAgenda(obtenerDbWritable(), parametros);
+    return enviarPdf(res, await agendaImpresion.generarAgendaPdf(datos), datos.nombreArchivo);
+  } catch (error) {
+    return responderError(res, error, 'No se pudo generar la agenda en PDF');
   }
 });
 

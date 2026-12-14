@@ -338,11 +338,23 @@ export function getCasos(params = {}) {
 }
 
 // { desde, hasta, citaciones: [...], vencidas: [...] } (por defecto, de hoy a 14 días)
-export function getAgendaCasos({ desde, hasta } = {}) {
+// historial: también las reuniones ya registradas del rango (vista semanal de la Agenda)
+export function getAgendaCasos({ desde, hasta, historial } = {}) {
   const p = new URLSearchParams();
   if (desde) p.set('desde', desde);
   if (hasta) p.set('hasta', hasta);
+  if (historial) p.set('historial', '1');
   return request(`/casos/agenda${p.toString() ? `?${p}` : ''}`);
+}
+
+// Agenda para imprimir (Casos → Agenda → Exportar). { desde, hasta, vista: 'dias' | 'calendario' }
+// → datos de la hoja (components/casos/AgendaImpresion.jsx); y el mismo documento en PDF
+const consultaAgenda = ({ desde, hasta, vista }) => new URLSearchParams({ desde, hasta, vista });
+export function getAgendaImpresion(params) {
+  return request(`/casos/agenda/impresion?${consultaAgenda(params)}`);
+}
+export function getAgendaPdf(params) {
+  return descargarArchivo(`/casos/agenda.pdf?${consultaAgenda(params)}`, 'Agenda de citaciones.pdf');
 }
 
 export function getCaso(id) {

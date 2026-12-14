@@ -7,13 +7,15 @@
 
 - Ayuda de IA para redactar. (PII Masking) "Redacta una citación formal y empática para el apoderado de [ALUMNO_1] del curso [CURSO_1] debido a 4 atrasos injustificados esta semana." y devuele algo similar. "Estimado/a [APODERADO_1], junto con saludar, le informamos que su pupilo/a [ALUMNO_1]..."
 
-- Vista tipo calendario para "Casos -> Agenda" pudiendo exportar esta vista separada en dias y como calendario. 
-
 ## En progreso
 
 
-
 ## Completado
+
+- Justificativo de tipo "Otro" en la ficha del alumno: se elige "OTRO" y se escribe cuál (por ejemplo, "trámite en el Registro Civil"); cuenta como justificado. En el Master de registro es el código 7 (nueva fila "OTRO" en el resumen de cada hoja, sumada a los justificados) y lo escrito va en la columna OBS; al importar, un 7 toma el tipo de OBS.
+- Auditoría → Por clase: el alumno elegido desde la semana ya no queda marcado para siempre. La marca se quita al tocar fuera de las tablas de Por clase o con Escape, y al volver de la ficha ya no aparece (sigue al pasar del día a "Ver esta semana" y al desplegar otros cursos).
+
+- Casos → Agenda como calendario: botón lista / calendario (se recuerda). El calendario es una semana de bloques de 30 min (08:00 a 17:30) × lunes a viernes, con ‹ › e "Ir a esta semana", feriados y recesos atenuados y cada citación con el color de su estado (agendada, por registrar resultado, realizada, no asistió); tocarla abre el caso y las migas vuelven a la misma semana. "Exportar" la imprime o la baja en PDF por días o como calendario semanal (la semana que se ve, o los próximos 14 días desde la lista). Sin datos del apoderado.
 
 - Ingresar, editar y eliminar observaciones del libro de clases desde la ficha del alumno (pedido del cliente). Es la única escritura en el portal: Playwright llena el mismo formulario "Ingresar nueva observación" (y los botones Editar/Eliminar de cada fila), relee las observaciones del alumno y deja la ficha igual que el portal. Valida antes de abrir el portal (día de clases, tipo, etapa, largos), sin reintentos para no duplicar, y editar/eliminar buscan la observación tal como la vio el usuario (los ids locales no son estables). Desde el teléfono se le pide al PC. Pendiente aparte: reescribir el párrafo 3.8 del informe ("solo lectura") y, si llega a producción, cambiar los selectores del formulario por los del portal real.
 

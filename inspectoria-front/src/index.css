@@ -1406,6 +1406,48 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
   .agenda-motivo { padding-left: 0; }
 }
 
+/* Agenda: barra de arriba (semana ‹ › a la izquierda; Exportar y lista/calendario a la derecha) */
+.agenda-controles { flex-wrap: wrap; }
+.agenda-controles-der { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.agenda-controles-der .btn { width: auto; display: inline-flex; align-items: center; gap: 8px; }
+.agenda-controles .muted { font-size: .9rem; }
+
+/* Agenda como calendario (AgendaSemana.jsx): bloques de 30 min × lunes a viernes, sobre la tabla de
+   Por clase (.clase-tabla). Cada citación es una tarjeta con el color de su estado (mezclado con
+   --card, así sirve en claro y en oscuro). En el teléfono la tabla se desplaza a lo ancho. */
+.agenda-semana-tabla { min-width: 640px; }
+.agenda-semana-tabla .agenda-semana-col-hora { width: 64px; }
+.agenda-semana-tabla tbody th { min-width: 0; font-variant-numeric: tabular-nums; white-space: nowrap; font-size: .8rem; }
+.agenda-semana-tabla tbody th .muted { display: none; }
+.agenda-semana-tabla th, .agenda-semana-tabla td { padding: 4px; }
+.agenda-semana-tabla td { vertical-align: top; text-align: left; font-weight: 400; color: var(--text); height: 34px; }
+.agenda-semana-tabla thead th { white-space: normal; vertical-align: top; }
+.agenda-semana-tabla thead th.agenda-hoy { color: var(--text); background: color-mix(in srgb, var(--accent) 16%, var(--card)); border-radius: 8px 8px 0 0; }
+.agenda-semana-tabla td.agenda-hoy { background: color-mix(in srgb, var(--accent) 5%, var(--card)); }
+.agenda-semana-tabla .agenda-sin-clases { background: var(--card-2); }
+.agenda-semana-tabla thead th.agenda-sin-clases { opacity: .7; }
+.agenda-semana-motivo { display: block; font-size: .65rem; font-weight: 500; overflow-wrap: anywhere; }
+.agenda-cita { display: grid; gap: 1px; padding: 4px 6px; border-radius: 6px; text-decoration: none; color: var(--text);
+  font-size: .78rem; line-height: 1.25; border-left: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
+.agenda-cita + .agenda-cita { margin-top: 3px; }
+.agenda-cita b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agenda-cita span { color: var(--muted); font-size: .72rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agenda-cita.estado-vencida, .agenda-cita-muestra.estado-vencida { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 18%, var(--card)); }
+.agenda-cita.estado-realizada, .agenda-cita-muestra.estado-realizada { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, var(--card)); }
+.agenda-cita.estado-no_asistio, .agenda-cita-muestra.estado-no_asistio { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, var(--card)); }
+.agenda-cita:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (hover: hover) { .agenda-cita:hover { box-shadow: inset 0 0 0 1px currentColor; } .agenda-cita:hover b { text-decoration: underline; } }
+.agenda-semana-leyenda { align-items: center; margin-top: 0; }
+.agenda-semana-leyenda span { display: inline-flex; align-items: center; gap: 6px; }
+.agenda-cita-muestra { display: inline-block; width: 14px; height: 12px; border-radius: 3px; border-left: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
+@media (min-width: 900px) {
+  .agenda-semana-tabla .agenda-semana-col-hora { width: 110px; }
+  .agenda-semana-tabla tbody th .muted { display: inline; }
+  .agenda-semana-tabla th, .agenda-semana-tabla td { padding: 4px 6px; }
+}
+
 /* Detalle del caso: datos del resumen y línea de tiempo */
 .caso-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px 20px; }
 .caso-dato { display: grid; gap: 4px; align-content: start; min-width: 0; overflow-wrap: anywhere; }
@@ -1541,6 +1583,27 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 .hoja-calendario-leyenda .feriado { margin-left: 12px; }
 .hoja-calendario-dia { margin-bottom: 10px; break-inside: avoid-page; }
 .hoja-calendario-dia > b { display: block; margin-bottom: 4px; }
+
+/* Agenda de citaciones para imprimir (AgendaImpresion.jsx): por días (tablas de .hoja-calendario-dia)
+   o una grilla por semana (bloques de 30 min × lunes a viernes). Los grises por estado son los de
+   services/agenda_impresion.js (FONDO_ESTADO); sin clases, el gris claro del feriado */
+.hoja-agenda-sin-clases, .hoja-agenda-vacio { margin: 0 0 4px; color: #444; font-size: 9pt; }
+.hoja-agenda-semana { break-after: page; }
+.hoja-agenda-semana:last-of-type { break-after: auto; }
+.hoja-agenda-semana h3 { margin-top: 10px; }
+.hoja-agenda-grilla { table-layout: fixed; font-size: 8pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.hoja-ficha .hoja-agenda-grilla th, .hoja-ficha .hoja-agenda-grilla td { padding: 2px 4px; height: 24px; vertical-align: top; }
+.hoja-agenda-grilla .hoja-agenda-col-hora { width: 76px; }
+.hoja-agenda-grilla thead th { text-align: center; }
+.hoja-agenda-grilla thead th.fuera { color: #999; }
+.hoja-agenda-grilla thead small { display: block; font-weight: 400; font-size: 6.5pt; color: #444; }
+.hoja-agenda-grilla tbody th { background: none; font-weight: 400; white-space: nowrap; }
+.hoja-agenda-grilla td b, .hoja-agenda-grilla td small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hoja-agenda-grilla td small { font-size: 6.5pt; color: #333; }
+.hoja-agenda-grilla .sin-clases, .hoja-agenda .hoja-calendario-leyenda .sin-clases { background: #f6f6f6; }
+.hoja-agenda-grilla .estado-realizada, .hoja-agenda .hoja-calendario-leyenda .estado-realizada { background: #e6e6e6; }
+.hoja-agenda-grilla .estado-no_asistio, .hoja-agenda .hoja-calendario-leyenda .estado-no_asistio { background: #c8c8c8; }
+.hoja-agenda .hoja-calendario-leyenda i { margin-left: 8px; }
 
 /* Excel como tabla (HojasExcel.jsx): columnas A, B, C… y filas numeradas fijas al desplazarse */
 .hojas { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }

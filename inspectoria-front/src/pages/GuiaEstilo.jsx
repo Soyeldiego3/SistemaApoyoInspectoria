@@ -13,6 +13,7 @@ import Interruptor from '../components/ui/Interruptor.jsx';
 import LeyendaSeries from '../components/graficos/LeyendaSeries.jsx';
 import TablaGestion from '../components/ui/TablaGestion.jsx';
 import Segmented from '../components/ui/Segmented.jsx';
+import ModoVista from '../components/ui/ModoVista.jsx';
 import Paginacion from '../components/ui/Paginacion.jsx';
 import BotonOrden from '../components/ui/BotonOrden.jsx';
 import RangoSlider from '../components/ui/RangoSlider.jsx';
@@ -58,6 +59,7 @@ export default function GuiaEstilo() {
   const [comparar, setComparar] = useState(false);
   const [series, setSeries] = useState(['asistencia', 'atrasos']);
   const [seg, setSeg] = useState('mes');
+  const [modoVista, setModoVista] = useState('lista');
   const [pagina, setPagina] = useState(1);
   const [orden, setOrden] = useState('alta');
   const [aviso, setAviso] = useState('');
@@ -144,6 +146,8 @@ export default function GuiaEstilo() {
               <Interruptor activo={comparar} onCambiar={setComparar} etiqueta="Vs. período anterior" />
               <Segmented opciones={[{ id: 'semana', label: 'Semana' }, { id: 'mes', label: 'Mes' }, { id: 'anio', label: 'Año' }]}
                 valor={seg} onChange={setSeg} />
+              {/* ModoVista: lista / calendario con íconos (ficha del alumno y Casos → Agenda) */}
+              <div><ModoVista valor={modoVista} onChange={setModoVista} /></div>
               {/* Paginacion: la usan TablaGestion y los grupos de Auditoría → Alertas. Cada lista paginada va
                   dentro de ListaEstable (no se achica al pasar de página; la usa la tabla de abajo) */}
               <Paginacion pagina={pagina} total={7} onCambiar={setPagina} etiqueta="Páginas de ejemplo" />

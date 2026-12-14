@@ -255,6 +255,28 @@ test('la ficha del alumno trae sus observaciones, de la más reciente a la más 
   assert.equal(luis.observacionesNegativas, 1);
 });
 
+test('agenda para imprimir: valida el período y la vista, y entrega JSON y PDF (no la toma /:id)', async () => {
+  const malo = await api(pc, '/casos/agenda/impresion?desde=2026-12-10&hasta=2026-12-01', { token: tokenPc });
+  assert.equal(malo.status, 400);
+  const largo = await api(pc, '/casos/agenda/impresion?desde=2026-01-01&hasta=2026-12-31', { token: tokenPc });
+  assert.equal(largo.status, 400);
+  const vista = await api(pc, '/casos/agenda/impresion?desde=2026-12-07&hasta=2026-12-11&vista=otra', { token: tokenPc });
+  assert.equal(vista.status, 400);
+
+  const { status, datos } = await api(pc, '/casos/agenda/impresion?desde=2026-12-07&hasta=2026-12-11&vista=calendario', { token: tokenPc });
+  assert.equal(status, 200, JSON.stringify(datos));
+  assert.equal(datos.semanas.length, 1);
+  assert.equal(datos.semanas[0].filas.length, 20);
+
+  const res = await fetch(`${pc}/api/casos/agenda.pdf?desde=2026-12-07&hasta=2026-12-11&vista=dias`, {
+    headers: { authorization: `Bearer ${tokenPc}` },
+  });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'application/pdf');
+  assert.match(res.headers.get('content-disposition'), /Agenda de citaciones/);
+  assert.equal(Buffer.from(await res.arrayBuffer()).subarray(0, 5).toString(), '%PDF-');
+});
+
 test('error de la interfaz: pide sesión y queda en sistema.log sin RUT', async () => {
   const cuerpo = {
     mensaje: "TypeError: Cannot read properties of undefined (reading 'map')",

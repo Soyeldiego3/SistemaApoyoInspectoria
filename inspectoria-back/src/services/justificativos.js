@@ -13,6 +13,10 @@ const TIPOS = ['inasistencia', 'atraso'];
 
 // Códigos del "Master de registro" (columna COD). Los textos son los mismos que ofrece la
 // app (JustifySheet.jsx); el Excel los escribe con otros acentos, por eso se cruza por código.
+// El 7 "OTRO" lo agregó la app a la plantilla (pedido del usuario): es cualquier tipo escrito a
+// mano en "Otro" (se guarda el texto escrito, no "OTRO"); en el Excel el texto va en OBS.
+const CODIGO_OTRO = 7;
+const TIPO_OTRO = 'OTRO';
 const CODIGOS = {
   1: SIN_JUSTIFICAR,
   2: 'EL APODERADO JUSTIFICA CON LICENCIA MÉDICA',
@@ -20,6 +24,7 @@ const CODIGOS = {
   4: 'EL APODERADO JUSTIFICA CON CORREO ELECTRÓNICO',
   5: 'EL ALUMNO(A) INGRESA TARDE AL ESTABLECIMIENTO',
   6: 'SUSPENDIDO COMO ACCIÓN DISCIPLINARIA',
+  [CODIGO_OTRO]: TIPO_OTRO,
 };
 // Nombres cortos de los tipos de justificativo (los mismos de motivoCorto en JustifySheet.jsx, front).
 // Los usan el PDF de la ficha y la línea de tiempo de la bitácora.
@@ -38,12 +43,18 @@ function motivoCorto(tipo) {
 }
 
 const sinTildes = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
-// Texto de justificativo → código (1 si no tiene o no se reconoce)
+// Texto de justificativo → código: 1 si no tiene; 7 (Otro) si es un texto que no es de la lista
+// (escrito a mano en "Otro"): igual cuenta como justificado (sqlJustificado)
 function codigoDeTipo(tipo) {
-  if (!tipo) return 1;
+  if (!tipo || !String(tipo).trim()) return 1;
   const buscado = sinTildes(tipo);
   const par = Object.entries(CODIGOS).find(([, texto]) => sinTildes(texto) === buscado);
-  return par ? Number(par[0]) : 1;
+  return par ? Number(par[0]) : CODIGO_OTRO;
+}
+
+// Texto escrito a mano de un justificativo "Otro" (null si es de la lista o es solo "OTRO")
+function textoOtro(tipo) {
+  return codigoDeTipo(tipo) === CODIGO_OTRO && sinTildes(tipo) !== TIPO_OTRO ? String(tipo).trim() : null;
 }
 
 // tipo_documento del justificativo aprobado que cubre la fecha (o NULL). Si quedara más
@@ -151,6 +162,6 @@ function normalizarJustificativos(db) {
 }
 
 module.exports = {
-  SIN_JUSTIFICAR, CODIGOS, codigoDeTipo, sinTildes, motivoCorto,
+  SIN_JUSTIFICAR, CODIGOS, CODIGO_OTRO, TIPO_OTRO, codigoDeTipo, textoOtro, sinTildes, motivoCorto,
   sqlJustificado, sqlUltimoTipo, recortarSuperpuestos, normalizarJustificativos,
 };
