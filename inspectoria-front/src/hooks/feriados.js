@@ -3,7 +3,8 @@
 // aquí se piden por año completo y se guardan mientras la app esté abierta, así cada año se
 // consulta una sola vez (las vacaciones se olvidan al cambiar el año escolar).
 import { useEffect, useState } from 'react';
-import { getDiaEscolar, getFeriados } from '../servicios/api.js';
+import { getDiaEscolar, getFeriados, getSemestres } from '../servicios/api.js';
+import { fijarSemestres } from '../utilidades/periodos.js';
 
 // año → { feriados: Map('YYYY-MM-DD' → nombre), vacaciones: Map('YYYY-MM-DD' → { tipo, nombre }) }
 const porAnio = new Map();
@@ -67,6 +68,25 @@ export const useFeriados = (desde, hasta) => useDiasDelAnio('feriados', desde, h
 // Map('YYYY-MM-DD' → { tipo, nombre }). No tienen registros: el back no guarda lo que el portal
 // traiga esos días. Los calendarios los marcan con su tipo ("Vacaciones", "Receso"…).
 export const useVacaciones = (desde, hasta) => useDiasDelAnio('vacaciones', desde, hasta);
+
+// Semestres del año (filtros "1.er semestre" / "2.º semestre"): se piden al back cada vez que se monta
+// la pantalla (siguen los cambios de Ajustes → Año escolar) y se guardan en utilidades/periodos.js,
+// que los usa rangoPeriodo. Devuelve un número que cambia al llegar, para recalcular los rangos
+// (mientras tanto o si falla, periodos.js usa la regla general).
+export function useSemestres(anio = new Date().getFullYear()) {
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    let activo = true;
+    getSemestres(anio)
+      .then(({ semestres }) => {
+        fijarSemestres(anio, semestres);
+        if (activo) setVersion((v) => v + 1);
+      })
+      .catch(() => {});
+    return () => { activo = false; };
+  }, [anio]);
+  return version;
+}
 
 // Días con o sin clases ('YYYY-MM-DD' → { sinClases, anteriorDeClases }), mientras la app esté abierta.
 // Se olvidan al cambiar el año escolar (Ajustes → Año escolar: vacaciones y último día de clases),

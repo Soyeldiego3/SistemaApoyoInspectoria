@@ -110,6 +110,11 @@ export function getFeriados({ desde, hasta }) {
   return request(`/feriados?${new URLSearchParams({ desde, hasta })}`);
 }
 
+// Semestres del año escolar (Ajustes → Año escolar) → { anio, semestres: [{ numero, desde, hasta }] }
+export function getSemestres(anio) {
+  return request(`/feriados/semestres?${new URLSearchParams({ anio })}`);
+}
+
 // ¿Hay clases ese día? → { fecha, sinClases: null | { tipo, nombre }, anteriorDeClases }
 // (tipo: fin_de_semana, feriado, vacaciones o futuro; anteriorDeClases: el día de clases anterior)
 export function getDiaEscolar(fecha) {

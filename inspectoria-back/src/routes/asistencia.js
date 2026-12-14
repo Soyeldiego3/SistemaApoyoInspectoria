@@ -10,6 +10,7 @@ const { riesgoAsistencia } = require('../services/riesgo_asistencia');
 const { lineaDeTiempo } = require('../services/bitacora');
 const { diasDeClase } = require('../services/feriados');
 const { TIPO_NEGATIVA } = require('../services/observaciones');
+const { mesesSinAsistencia } = require('../services/incidentes');
 
 const router = express.Router();
 let dbWritable;
@@ -27,6 +28,7 @@ const APLICA_A = ['inasistencia', 'atraso'];
 // `atrasosTotal` y `pendientesTotal` siempre cuentan todo lo descargado del año (los muestra la
 // búsqueda rápida, Ctrl K). "Al día" en Alumnos usa los del período. `observaciones` y
 // `observacionesNegativas`: libro de clases del período (chip "Con observaciones").
+// `faltantes`: { meses, desde, hasta } si faltan meses de asistencia del período, o null.
 const sqlAtrasosSinJustificar = (conRango) => `(SELECT COUNT(*) FROM atraso t
   WHERE t.id_matricula = m.id_matricula
     AND t.justificado_portal = 0
@@ -62,7 +64,12 @@ router.get('/alumnos', (req, res) => {
       ORDER BY c.nombre, a.apellidos, a.nombres
     `).all({ ...rango, negativa: TIPO_NEGATIVA });
 
-    res.json({ alumnos });
+    // Meses del período sin asistencia descargada (p. ej. "1.er semestre" en diciembre): el front
+    // ofrece descargarlos aparte. null si no falta nada o no se pidió un período.
+    const meses = rango.desde && rango.hasta ? mesesSinAsistencia(db, rango) : [];
+    const faltantes = meses.length ? { meses, desde: `${meses[0]}-01`, hasta: rango.hasta } : null;
+
+    res.json({ alumnos, faltantes });
   } catch (error) {
     console.error('Error al consultar alumnos:', error.message);
     res.status(500).json({ error: 'No se pudieron cargar los alumnos.' });

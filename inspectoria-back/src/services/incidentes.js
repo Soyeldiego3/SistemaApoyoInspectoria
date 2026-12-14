@@ -197,6 +197,7 @@ function obtenerRegistrosAsistencia(db, { desde, hasta, curso }) {
 }
 
 module.exports = {
+  mesesSinAsistencia,
   normalizarTipo,
   obtenerRangosFuentes,
   resolverRango,

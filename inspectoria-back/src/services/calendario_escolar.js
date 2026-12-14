@@ -106,6 +106,26 @@ function calendarioDelAnio(anio) {
   return { ...resto, vacaciones: vacaciones.map((v) => ({ ...v })) };
 }
 
+// Semestres del año: el 1.º va de marzo hasta el último día de semana antes de las vacaciones de
+// invierno y el 2.º desde el primer día de semana después de ellas hasta el último día de clases.
+// Invierno = el primer período de tipo vacaciones que empieza entre junio y agosto (si en Ajustes no
+// hay ninguno, el de la regla general).
+// → [{ numero: 1, desde, hasta }, { numero: 2, desde, hasta }] (YYYY-MM-DD)
+const esFinDeSemana = (iso) => [0, 6].includes(aFecha(iso).getDay());
+function semestresDelAnio(anio) {
+  const { fin, vacaciones } = calendarioDelAnio(anio);
+  const invierno = vacaciones.find((v) => v.tipo === 'vacaciones' && v.desde >= `${anio}-06-01` && v.desde <= `${anio}-08-31`)
+    || reglaGeneral(Number(anio)).vacaciones[0];
+  let finPrimero = sumarDias(invierno.desde, -1);
+  while (esFinDeSemana(finPrimero)) finPrimero = sumarDias(finPrimero, -1);
+  let inicioSegundo = sumarDias(invierno.hasta, 1);
+  while (esFinDeSemana(inicioSegundo)) inicioSegundo = sumarDias(inicioSegundo, 1);
+  return [
+    { numero: 1, desde: `${anio}-03-01`, hasta: finPrimero },
+    { numero: 2, desde: inicioSegundo, hasta: fin },
+  ];
+}
+
 // Período sin clases que incluye la fecha → { tipo, nombre, etiqueta } o null
 function periodoEn(fecha) {
   if (!fechaValida(fecha)) return null;
@@ -192,5 +212,5 @@ function diasLiberados(anio, anterior, nuevo, hoy = formatear(new Date())) {
 
 module.exports = {
   calendarioDelAnio, calendarioPorDefecto, guardarCalendario, restablecer, vacacionesEn, periodoEn, version, ErrorCalendario,
-  diasLiberados, anioValido, TIPOS_PERIODO,
+  diasLiberados, anioValido, TIPOS_PERIODO, semestresDelAnio,
 };

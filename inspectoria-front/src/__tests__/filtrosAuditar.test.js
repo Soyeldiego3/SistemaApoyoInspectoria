@@ -29,6 +29,12 @@ describe('número rojo del menú (filtrosAviso, textoAviso, rutaAviso)', () => {
     expect(filtrosAviso({ periodo: 'mes:2026-10' }).periodo).toBe('30dias');
   });
 
+  it('con un semestre manda su número (el % de asistencia es del semestre)', () => {
+    const aviso = filtrosAviso({ periodo: 'semestre2', curso: '' });
+    expect(aviso).toEqual({ periodo: 'semestre2', desde: '2026-07-06', hasta: '2026-12-13', curso: '', semestre: 2 });
+    expect(textoAviso(aviso)).toBe('2.º semestre');
+  });
+
   it('"Elegir fechas" usa sus fechas; sin fechas, 30 días', () => {
     const aviso = filtrosAviso({ periodo: 'personalizado', desde: '2026-10-01', hasta: '2026-11-30', curso: '' });
     expect(aviso).toEqual({ periodo: 'personalizado', desde: '2026-10-01', hasta: '2026-11-30', curso: '' });

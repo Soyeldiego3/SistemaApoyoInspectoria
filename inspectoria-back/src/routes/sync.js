@@ -25,6 +25,7 @@ const { esDelPc } = require('../services/red');
 const auditoriaSistema = require('../services/auditoria_sistema');
 const { conReintentos } = require('../services/reintentos');
 const { diasDeClase } = require('../services/feriados');
+const { semestresDelAnio } = require('../services/calendario_escolar');
 
 const router = express.Router();
 const URL_PORTAL_CONFIGURADA = process.env.PORTAL_URL;
@@ -57,6 +58,8 @@ function mesesConDatos(db) {
 // - por defecto: el mes anterior y el actual (sin pasar de marzo). El resto del año solo se
 //   descarga a pedido (periodo 'anio' en Ajustes, o desde/hasta en Auditoría).
 // - periodo 'anio': de marzo al mes actual, todos (fuerza volver a descargarlos)
+// - periodo 'semestre': igual, pero desde el mes en que empezó el semestre actual (Ajustes → Año
+//   escolar; en el 1.er semestre o en las vacaciones de invierno, desde marzo)
 // - desde/hasta: los meses del rango dentro de marzo..mes actual; con soloFaltantes
 //   se omiten los que ya tienen asistencia guardada
 function calcularMeses(db, { periodo, desde, hasta, soloFaltantes }, ahora = new Date()) {
@@ -89,6 +92,12 @@ function calcularMeses(db, { periodo, desde, hasta, soloFaltantes }, ahora = new
 
   if (periodo === 'anio' && actual > INICIO_ANIO_ESCOLAR) {
     return { modo: 'anio', meses: rango(INICIO_ANIO_ESCOLAR, actual), advertencias };
+  }
+  if (periodo === 'semestre' && actual > INICIO_ANIO_ESCOLAR) {
+    const hoy = `${anio}-${String(actual + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`;
+    const segundo = semestresDelAnio(anio)[1];
+    const inicio = hoy >= segundo.desde ? Number(segundo.desde.slice(5, 7)) - 1 : INICIO_ANIO_ESCOLAR;
+    return { modo: 'semestre', meses: rango(Math.min(inicio, actual), actual), advertencias };
   }
   // Antes de marzo no hay año escolar: solo el mes actual (como siempre)
   if (actual <= INICIO_ANIO_ESCOLAR) return { modo: 'normal', meses: [actual], advertencias };

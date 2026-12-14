@@ -146,7 +146,7 @@ export default function DatosDemostracion() {
         <label className="row demo-datos-check">
           <input type="checkbox" checked={alertas} disabled={bloqueado}
             onChange={(e) => cambiar(setAlertas)(e.target.checked)} />
-          <span>Marcar como revisadas las alertas anteriores</span>
+          <span>Marcar como revisadas las alertas anteriores (en todos los períodos de Auditoría)</span>
         </label>
         <label className="row demo-datos-check">
           <input type="checkbox" checked={casos} disabled={bloqueado}

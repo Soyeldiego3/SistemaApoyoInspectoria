@@ -8,25 +8,66 @@ export const PERIODOS = [
   { id: '30dias', label: 'Últimos 30 días' },
   { id: 'mes', label: 'Este mes' },
   { id: 'mesAnterior', label: 'Mes anterior' },
-  { id: '2meses', label: 'Últimos 2 meses' },
-  { id: 'anio', label: 'Año escolar' },
+  { id: 'semestre1', label: '1.er semestre' },
+  { id: 'semestre2', label: '2.º semestre' },
   { id: 'personalizado', label: 'Elegir fechas…' },
 ];
 
 // El año escolar parte en marzo (igual que INICIO_ANIO_ESCOLAR en el back, routes/sync.js)
 const MES_INICIO_ANIO_ESCOLAR = 2;
 
+// ---- Semestres (Ajustes → Año escolar; el back los calcula en calendario_escolar.semestresDelAnio) ----
+// El 1.º va de marzo hasta antes de las vacaciones de invierno y el 2.º desde después de ellas hasta el
+// último día de clases. Se guardan por año al llegar del back (hooks/useSemestres.js); mientras no
+// llegan, la misma regla general del back: invierno de 2 semanas desde el primer lunes desde el 22-06
+// y último día de clases el último viernes hasta el 18-12.
+const semestresGuardados = new Map(); // anio → [{ numero, desde, hasta }]
+export function fijarSemestres(anio, semestres) {
+  if (Array.isArray(semestres) && semestres.length === 2) semestresGuardados.set(Number(anio), semestres);
+}
+function semestresPorDefecto(anio) {
+  const dia = (mes, d) => new Date(anio, mes, d);
+  const inicio = dia(5, 22);
+  while (inicio.getDay() !== 1) inicio.setDate(inicio.getDate() + 1);
+  const finPrimero = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() - 3); // viernes antes
+  const inicioSegundo = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() + 14); // lunes después
+  const fin = dia(11, 18);
+  while (fin.getDay() !== 5) fin.setDate(fin.getDate() - 1);
+  return [
+    { numero: 1, desde: fechaLocal(dia(2, 1)), hasta: fechaLocal(finPrimero) },
+    { numero: 2, desde: fechaLocal(inicioSegundo), hasta: fechaLocal(fin) },
+  ];
+}
+export const semestresDe = (anio) => semestresGuardados.get(Number(anio)) || semestresPorDefecto(Number(anio));
+// 'semestre1' → 1, 'semestre2' → 2; otro período → null
+export const numeroSemestre = (periodo) => ({ semestre1: 1, semestre2: 2 }[periodo] || null);
+// ¿Ya empezó ese semestre este año? (el 2.º no se ofrece antes de las vacaciones de invierno)
+export function semestreIniciado(periodo, ahora = new Date()) {
+  const numero = numeroSemestre(periodo);
+  if (!numero) return true;
+  return fechaLocal(ahora) >= semestresDe(ahora.getFullYear())[numero - 1].desde;
+}
+
 // Fase 2 de la sincronización al iniciar (portal.js → completarAnio): de marzo hasta dos meses
-// atrás, porque el mes anterior y el actual ya los trae la sincronización normal.
-// Devuelve { desde, hasta } en YYYY-MM-DD, o null si no queda nada antes del mes anterior.
+// atrás, porque el mes anterior y el actual ya los trae la sincronización normal. Primero el semestre
+// actual y después el resto: devuelve los tramos en ese orden ([{ desde, hasta }], YYYY-MM-DD),
+// o [] si no queda nada antes del mes anterior. En el 1.er semestre es un solo tramo (desde marzo).
 export function rangoRelleno(ahora = new Date()) {
   const anio = ahora.getFullYear();
   const ultimoMes = ahora.getMonth() - 2;
-  if (ultimoMes < MES_INICIO_ANIO_ESCOLAR) return null;
-  return {
-    desde: fechaLocal(new Date(anio, MES_INICIO_ANIO_ESCOLAR, 1)),
-    hasta: fechaLocal(new Date(anio, ultimoMes + 1, 0)),
-  };
+  if (ultimoMes < MES_INICIO_ANIO_ESCOLAR) return [];
+  const hasta = fechaLocal(new Date(anio, ultimoMes + 1, 0));
+  const marzo = fechaLocal(new Date(anio, MES_INICIO_ANIO_ESCOLAR, 1));
+  const segundo = semestresDe(anio)[1];
+  // Mes en que empezó el 2.º semestre (si ya empezó y queda antes de los dos últimos meses)
+  const mesSegundo = Number(segundo.desde.slice(5, 7)) - 1;
+  if (fechaLocal(ahora) < segundo.desde || mesSegundo > ultimoMes || mesSegundo <= MES_INICIO_ANIO_ESCOLAR) {
+    return [{ desde: marzo, hasta }];
+  }
+  return [
+    { desde: fechaLocal(new Date(anio, mesSegundo, 1)), hasta },
+    { desde: marzo, hasta: fechaLocal(new Date(anio, mesSegundo, 0)) },
+  ];
 }
 
 // "Por clase" → vista semanal: lunes a viernes de esta semana ('semana'; un sábado o domingo, la que
@@ -96,12 +137,10 @@ export function rangoPeriodo(periodo, personalizadoDesde = '', personalizadoHast
     inicio.setDate(hoy.getDate() - 29);
     return { desde: fechaLocal(inicio), hasta: fin };
   }
-  if (periodo === '2meses') {
-    // Mes anterior + actual: lo mismo que se sincroniza por defecto
-    return { desde: fechaLocal(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1)), hasta: fin };
-  }
-  if (periodo === 'anio') {
-    return { desde: fechaLocal(new Date(hoy.getFullYear(), MES_INICIO_ANIO_ESCOLAR, 1)), hasta: fin };
+  if (numeroSemestre(periodo)) {
+    // El semestre de este año, hasta hoy si está en curso
+    const semestre = semestresDe(hoy.getFullYear())[numeroSemestre(periodo) - 1];
+    return { desde: semestre.desde, hasta: semestre.hasta < fin ? semestre.hasta : fin };
   }
   if (periodo === 'personalizado') {
     return { desde: personalizadoDesde, hasta: personalizadoHasta };

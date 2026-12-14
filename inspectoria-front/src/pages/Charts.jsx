@@ -24,6 +24,8 @@ import { useAvisos } from '../contextos/avisos.jsx';
 import { descargar } from '../servicios/descargas.js';
 import { useTema } from '../contextos/tema.jsx';
 import { fechaLocal } from '../utilidades/fechas.js';
+import { semestresDe } from '../utilidades/periodos.js';
+import { useSemestres } from '../hooks/feriados.js';
 
 const CURSO_STORAGE_KEY = 'inspectoria.graficos.curso';
 const ESCALA_STORAGE_KEY = 'inspectoria.graficos.escala';
@@ -43,12 +45,14 @@ const TOPS = {
 const ESCALAS = [
   { id: 'semana', label: 'Semana' },
   { id: 'mes', label: 'Mes' },
+  { id: 'semestre', label: 'Semestre' },
   { id: 'anio', label: 'Año' },
 ];
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const ETIQUETA_DESPLAZAR = {
   semana: ['Semana anterior', 'Semana siguiente'],
   mes: ['Mes anterior', 'Mes siguiente'],
+  semestre: ['Semestre anterior', 'Semestre siguiente'],
   anio: ['Año anterior', 'Año siguiente'],
 };
 
@@ -64,10 +68,24 @@ const guardarSesion = (clave, valor) => {
 const fechaCorta = (fecha) => (fecha ? `${fecha.slice(8, 10)}-${fecha.slice(5, 7)}` : '');
 const textoPeriodo = (rango) => (rango?.desde ? `${fechaCorta(rango.desde)} a ${fechaCorta(rango.hasta)}` : 'sin datos');
 
-// Semana (lunes a domingo), mes completo o año escolar (marzo a diciembre);
-// desplazamiento 0 = actual, -1 = anterior, etc.
+// Semana (lunes a domingo), mes completo, semestre (Ajustes → Año escolar) o año escolar (marzo a
+// diciembre); desplazamiento 0 = actual, -1 = anterior, etc.
 function rangoDe(escala, desplazamiento) {
   const hoy = new Date();
+  if (escala === 'semestre') {
+    // Semestre actual: el 2.º desde que empieza; en las vacaciones de invierno, el 1.º; en enero y
+    // febrero, el 2.º del año anterior. Cada paso es un semestre (cruza de año).
+    const iso = fechaLocal(hoy);
+    const [primero, segundo] = semestresDe(hoy.getFullYear());
+    let actual = hoy.getFullYear() * 2 + 1; // índice: año·2 + (número − 1)
+    if (iso < segundo.desde) actual -= 1;
+    if (iso < primero.desde) actual -= 1;
+    const indice = actual + desplazamiento;
+    const anio = Math.floor(indice / 2);
+    const numero = (indice % 2) + 1;
+    const semestre = semestresDe(anio)[numero - 1];
+    return { desde: semestre.desde, hasta: semestre.hasta, etiqueta: `${numero === 1 ? '1.er' : '2.º'} semestre ${anio}` };
+  }
   if (escala === 'anio') {
     const anio = hoy.getFullYear() + desplazamiento;
     return { desde: `${anio}-03-01`, hasta: `${anio}-12-31`, etiqueta: `Año escolar ${anio}` };
@@ -98,7 +116,10 @@ export default function Charts() {
     const guardado = Number(leerSesion(DESPLAZAMIENTO_STORAGE_KEY));
     return Number.isInteger(guardado) && guardado <= 0 ? guardado : 0;
   });
+  // Semestres de este año y del que se ve (Ajustes → Año escolar): al llegar, se recalcula el rango
+  useSemestres();
   const rango = rangoDe(escala, desplazamiento);
+  useSemestres(Number(rango.desde.slice(0, 4)));
 
   useEffect(() => {
     guardarSesion(ESCALA_STORAGE_KEY, escala);
@@ -266,11 +287,14 @@ export default function Charts() {
   const top = datos?.[configTop.datos] || [];
   const maxTop = top[0]?.[configTop.campo] || 1;
   const porAlumno = datos?.asistenciaPorAlumno || [];
-  // Escala Año: total de inasistencias de cada mes del año escolar (marzo a diciembre, igual que rangoDe)
-  const porMes = MESES.slice(2).map((mes, i) => ({
+  // Escalas Año y Semestre: total de inasistencias de cada mes del período (el año escolar va de marzo
+  // a diciembre, igual que rangoDe; un semestre, sus meses)
+  const porMesVisible = escala === 'anio' || escala === 'semestre';
+  const primerMes = Number(rango.desde.slice(5, 7));
+  const porMes = MESES.slice(primerMes - 1, Number(rango.hasta.slice(5, 7))).map((mes, i) => ({
     mes,
     inasistencias: (datos?.inasistenciasPorDia || [])
-      .filter((d) => Number(d.fecha.slice(5, 7)) === i + 3)
+      .filter((d) => Number(d.fecha.slice(5, 7)) === primerMes + i)
       .reduce((suma, d) => suma + d.inasistencias, 0),
   }));
 
@@ -349,10 +373,12 @@ export default function Charts() {
               <p className="muted">{configJustificacion.vacio}</p>
             )}
           </section>
-          {escala === 'anio' ? (
+          {porMesVisible ? (
             <section className="card grafico-ancho">
               <h2>Inasistencias por mes</h2>
-              <p className="muted" style={{ marginBottom: 8 }}>Total de cada mes del año escolar</p>
+              <p className="muted" style={{ marginBottom: 8 }}>
+                Total de cada mes {escala === 'semestre' ? 'del semestre' : 'del año escolar'}
+              </p>
               <BarsChart data={porMes} dataKey="inasistencias" ejeX="mes" valores color="graf-3" />
             </section>
           ) : (

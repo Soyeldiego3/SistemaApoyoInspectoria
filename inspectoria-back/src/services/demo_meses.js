@@ -16,6 +16,7 @@ const { CODIGOS, recortarSuperpuestos } = require('./justificativos');
 const { esFeriado } = require('./feriados');
 const { detectarAlertas, aplicarGestion } = require('./alertas');
 const { actualizarCaso, estadoSegunCitaciones } = require('./casos');
+const { semestresDelAnio } = require('./calendario_escolar');
 
 const MARCA = 'Completado automáticamente (meses anteriores)';
 const MESES_MIN = 1;
@@ -136,28 +137,49 @@ function completarAtrasos(db, corte, usuario, ahora) {
   });
 }
 
+// Alertas de cada período que ofrece Auditoría → Alertas: todas las fechas descargadas, "Últimos
+// 30 días" y los semestres ya empezados (con su % y su clave '…-s1'/'-s2'). Los patrones se calculan
+// dentro del período, así que una misma clave puede traer otra evidencia en cada uno (p. ej.
+// "Faltando más" del 1.er semestre: faltas de junio; con todas las fechas, las de diciembre): por eso
+// se devuelven todas, sin juntar por clave. ("Este mes" empieza después del corte: sus alertas nunca
+// tienen evidencia anterior.)
+function alertasDeLosPeriodos(db, desde, ahora) {
+  const hoy = fechaLocal(ahora);
+  const hace30 = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - 29);
+  const periodos = [{ desde, hasta: hoy }, { desde: fechaLocal(hace30), hasta: hoy }];
+  for (const semestre of semestresDelAnio(ahora.getFullYear())) {
+    if (semestre.desde > hoy) continue;
+    periodos.push({ desde: semestre.desde, hasta: semestre.hasta < hoy ? semestre.hasta : hoy, semestre });
+  }
+  return periodos.flatMap((periodo) => detectarAlertas(db, periodo).alertas);
+}
+
 // Alertas pendientes sin gestión con evidencia anterior al corte → "revisada" el día antes del
-// corte (aplicarGestion compara la evidencia con la fecha local de actualizado_en). Las que también
-// tienen evidencia desde el corte vuelven a pendiente; las que solo tienen evidencia reciente no se
-// tocan. Las que ya tenían una gestión del usuario tampoco (deshacer() borraría su nota).
+// corte (aplicarGestion compara la evidencia con la fecha local de actualizado_en), en todos los
+// períodos de Auditoría (alertasDeLosPeriodos): basta que lo sea en uno; cada clave se guarda una
+// vez. Las que también tienen evidencia desde el corte vuelven a pendiente en los períodos que la
+// incluyen; las que solo tienen evidencia reciente no se tocan. Las que ya tenían una gestión del
+// usuario tampoco (deshacer() borraría su nota).
 function completarAlertas(db, corte, usuario, ahora) {
   const desde = db.prepare('SELECT MIN(fecha) FROM asistencia').pluck().get();
   if (!desde) return { revisadas: 0, siguenPendientes: 0 };
-  const { alertas } = detectarAlertas(db, { desde, hasta: fechaLocal(ahora) });
+  const alertas = alertasDeLosPeriodos(db, desde, ahora);
   const gestiones = () => db.prepare('SELECT * FROM alerta_gestion').all();
-  const candidatas = aplicarGestion(alertas, gestiones())
-    .filter((a) => a.estado === 'nueva' && !a.gestion && a.evidencia.some((fecha) => fecha < corte));
+  const candidatas = new Map(); // clave → rut
+  for (const a of aplicarGestion(alertas, gestiones())) {
+    if (a.estado === 'nueva' && !a.gestion && a.evidencia.some((fecha) => fecha < corte)) candidatas.set(a.clave, a.rut);
+  }
   const vispera = aFecha(corte, 20);
   vispera.setDate(vispera.getDate() - 1);
   const guardar = db.prepare(`
     INSERT INTO alerta_gestion (clave, rut, estado, nota, actualizado_en, usuario)
     VALUES (?, ?, 'revisada', ?, ?, ?)
   `);
-  for (const alerta of candidatas) guardar.run(alerta.clave, alerta.rut, MARCA, vispera.toISOString(), usuario);
-  const claves = new Set(candidatas.map((a) => a.clave));
-  const siguenPendientes = aplicarGestion(alertas, gestiones())
-    .filter((a) => claves.has(a.clave) && a.estado === 'nueva').length;
-  return { revisadas: candidatas.length, siguenPendientes };
+  for (const [clave, rut] of candidatas) guardar.run(clave, rut, MARCA, vispera.toISOString(), usuario);
+  // Marcadas que siguen pendientes en algún período (por faltas desde el corte), una vez por clave
+  const siguenPendientes = new Set(aplicarGestion(alertas, gestiones())
+    .filter((a) => candidatas.has(a.clave) && a.estado === 'nueva').map((a) => a.clave)).size;
+  return { revisadas: candidatas.size, siguenPendientes };
 }
 
 // Citaciones agendadas antes del corte → "realizada"; casos abiertos sin movimiento desde el corte

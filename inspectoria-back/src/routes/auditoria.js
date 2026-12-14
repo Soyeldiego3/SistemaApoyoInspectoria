@@ -28,6 +28,7 @@ const {
   detectarAlertas, aplicarGestion, asistenciaEnRiesgo, TIPOS_ALERTA, ESTADOS_GESTION,
 } = require('../services/alertas');
 const auditoriaSistema = require('../services/auditoria_sistema');
+const { semestresDelAnio } = require('../services/calendario_escolar');
 
 const router = express.Router();
 
@@ -37,6 +38,15 @@ function sumarDias(fecha, dias) {
   const valor = new Date(`${fecha}T00:00:00Z`);
   valor.setUTCDate(valor.getUTCDate() + dias);
   return valor.toISOString().slice(0, 10);
+}
+
+// ?semestre=1|2 (filtros por semestre de Auditoría): el semestre del año de `hasta` según Ajustes →
+// Año escolar → { numero, desde, hasta }, o null. Con él, el % de asistencia es del semestre.
+function semestrePedido(query) {
+  const numero = Number(query.semestre);
+  const hasta = typeof query.hasta === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(query.hasta) ? query.hasta : null;
+  if (!hasta || (numero !== 1 && numero !== 2)) return null;
+  return semestresDelAnio(Number(hasta.slice(0, 4))).find((s) => s.numero === numero);
 }
 
 function metadata(rango, tipo) {
@@ -82,7 +92,8 @@ function resumirAsistencia(registros) {
 
 // Nivel de prioridad con reglas explicables. Devuelve el nivel, las razones que lo gatillan y
 // las mismas razones en versión corta (motivosCortos, para la tabla de Inicio: "3 faltas seguidas").
-function calcularNivel(alumno, tipo) {
+// `de`: de qué es el % de asistencia ('del año' o 'del semestre')
+function calcularNivel(alumno, tipo, de = 'del año') {
   const c = alumno.componentes;
   const razones = { alta: [], media: [] };
   const cortos = { alta: [], media: [] };
@@ -96,9 +107,9 @@ function calcularNivel(alumno, tipo) {
 
   if (miraInasistencias && asistenciaConfiable && alumno.porcentajeAsistencia != null) {
     if (alumno.porcentajeAsistencia < ASISTENCIA_MINIMA) {
-      agregar('alta', `Asistencia del año menor a ${ASISTENCIA_MINIMA}%`, `Asist. < ${ASISTENCIA_MINIMA} %`);
+      agregar('alta', `Asistencia ${de} menor a ${ASISTENCIA_MINIMA}%`, `Asist. < ${ASISTENCIA_MINIMA} %`);
     } else if (alumno.porcentajeAsistencia < ASISTENCIA_ALERTA) {
-      agregar('media', `Asistencia del año menor a ${ASISTENCIA_ALERTA}%`, `Asist. < ${ASISTENCIA_ALERTA} %`);
+      agregar('media', `Asistencia ${de} menor a ${ASISTENCIA_ALERTA}%`, `Asist. < ${ASISTENCIA_ALERTA} %`);
     }
   }
   if (miraInasistencias && c.ausenciasConsecutivas >= RACHA_ALTA) {
@@ -206,13 +217,22 @@ router.get('/prioridad', (req, res) => {
     // - del mes: desde el día 1 del mes en que empieza el período (informativo)
     // - del año: desde el 1 de enero hasta el final del período (define la prioridad,
     //   porque el 85% mínimo para la promoción es anual)
+    // - con ?semestre=1|2, en vez del año: desde el inicio del semestre (también define la prioridad)
     // Así "Hoy" o "Esta semana" no muestran 0% por un solo día.
+    const semestre = semestrePedido(req.query);
     const asistenciaPeriodo = resumirAsistencia(obtenerRegistrosAsistencia(db, filtros));
     const inicioMes = `${rango.elegido.desde.slice(0, 7)}-01`;
-    const inicioAnio = `${rango.elegido.hasta.slice(0, 4)}-01-01`;
+    const inicioAnio = semestre ? semestre.desde : `${rango.elegido.hasta.slice(0, 4)}-01-01`;
     const asistenciaMes = resumirAsistencia(obtenerRegistrosAsistencia(db, { ...filtros, desde: inicioMes }));
     const asistenciaAnio = resumirAsistencia(obtenerRegistrosAsistencia(db, { ...filtros, desde: inicioAnio }));
-    Object.assign(base.criterios, { mesDesde: inicioMes, anioDesde: inicioAnio, hasta: rango.elegido.hasta });
+    // base: 'semestre' → anioDesde es el inicio del semestre (numero: 1 | 2)
+    Object.assign(base.criterios, {
+      mesDesde: inicioMes,
+      anioDesde: inicioAnio,
+      hasta: rango.elegido.hasta,
+      base: semestre ? 'semestre' : 'anio',
+      semestre: semestre?.numero ?? null,
+    });
     const alumnos = new Map();
     const recienteDesde = sumarDias(rango.elegido.hasta, -(DIAS_TENDENCIA_RECIENTE - 1));
 
@@ -251,7 +271,7 @@ router.get('/prioridad', (req, res) => {
       const anio = asistenciaAnio.get(clave) || vacio;
       const porcentaje = (r) => (r.dias ? Number((r.presentes / r.dias * 100).toFixed(1)) : null);
       alumno.componentes.ausenciasConsecutivas = periodo.racha;
-      // porcentajeAsistencia/diasRegistrados = del año (los usa calcularNivel)
+      // porcentajeAsistencia/diasRegistrados = del año o del semestre (los usa calcularNivel)
       alumno.diasRegistrados = anio.dias;
       alumno.porcentajeAsistencia = porcentaje(anio);
       alumno.diasMes = mes.dias;
@@ -261,7 +281,7 @@ router.get('/prioridad', (req, res) => {
         + c.atrasosSinJustificar * PESO_ATRASO
         + c.ausenciasConsecutivas * PESO_RACHA_AUSENCIAS
         + c.tendenciaReciente * PESO_TENDENCIA;
-      Object.assign(alumno, calcularNivel(alumno, tipo));
+      Object.assign(alumno, calcularNivel(alumno, tipo, semestre ? 'del semestre' : 'del año'));
       const motivos = [];
       if (c.inasistenciasSinJustificar) motivos.push(`${c.inasistenciasSinJustificar} inasistencia(s) sin justificar`);
       if (c.atrasosSinJustificar) motivos.push(`${c.atrasosSinJustificar} atraso(s) sin justificar`);
@@ -404,7 +424,7 @@ function leerGestiones() {
 function calcularAlertas(query) {
   const rango = resolverRango(db, { ...query, tipo: 'inasistencias' });
   const { alertas, datosSuficientes, diasConDatos } = rango.elegido?.desde
-    ? detectarAlertas(db, { ...rango.elegido, curso: query.curso })
+    ? detectarAlertas(db, { ...rango.elegido, curso: query.curso, semestre: semestrePedido(query) })
     : { alertas: [], datosSuficientes: false, diasConDatos: 0 };
   return { rango, alertas: aplicarGestion(alertas, leerGestiones()), datosSuficientes, diasConDatos };
 }
@@ -438,9 +458,11 @@ router.get('/alertas', (req, res) => {
 // Auditoría; un alumno con varios motivos cuenta una vez, como en la lista agrupada); sin rango, todo
 router.get('/alertas/conteo', (req, res) => {
   try {
-    const { desde, hasta } = req.query;
+    const { desde, hasta, semestre } = req.query;
     const curso = typeof req.query.curso === 'string' && req.query.curso.length <= 50 ? req.query.curso : undefined;
-    const { alertas } = calcularAlertas(desde && hasta ? { desde, hasta, curso } : {});
+    const { alertas } = calcularAlertas(desde && hasta ? {
+      desde, hasta, curso, semestre,
+    } : {});
     res.json({ nuevas: new Set(alertas.filter((a) => a.estado === 'nueva').map((a) => a.rut)).size });
   } catch (error) {
     console.error('Error al contar alertas:', error.message);

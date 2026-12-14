@@ -1,8 +1,28 @@
 // Períodos de los filtros de fecha (src/utilidades/periodos.js). El año escolar parte en marzo.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  esPeriodoMes, rangoPeriodo, rangoRelleno, rangoSemanaClase,
+  esPeriodoMes, fijarSemestres, rangoPeriodo, rangoRelleno, rangoSemanaClase, semestreIniciado, semestresDe,
 } from '../utilidades/periodos.js';
+
+describe('semestres (Ajustes → Año escolar; sin datos del back, la regla general)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('regla general 2026: invierno del 22-06 al 03-07, último día el 18-12', () => {
+    expect(semestresDe(2026)).toEqual([
+      { numero: 1, desde: '2026-03-01', hasta: '2026-06-19' },
+      { numero: 2, desde: '2026-07-06', hasta: '2026-12-18' },
+    ]);
+  });
+
+  it('en diciembre: los dos semestres completos (el 2.º hasta hoy) y los del back reemplazan la regla', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 13, 10, 0));
+    expect(rangoPeriodo('semestre1')).toEqual({ desde: '2026-03-01', hasta: '2026-06-19' });
+    expect(rangoPeriodo('semestre2')).toEqual({ desde: '2026-07-06', hasta: '2026-12-13' });
+    fijarSemestres(2027, [{ numero: 1, desde: '2027-03-01', hasta: '2027-07-02' }, { numero: 2, desde: '2027-07-19', hasta: '2027-12-17' }]);
+    expect(semestresDe(2027)[1].desde).toBe('2027-07-19');
+  });
+});
 
 describe('rangoPeriodo (hoy = miércoles 13 de mayo de 2026)', () => {
   beforeEach(() => {
@@ -23,8 +43,11 @@ describe('rangoPeriodo (hoy = miércoles 13 de mayo de 2026)', () => {
     expect(rangoPeriodo('30dias')).toEqual({ desde: '2026-04-14', hasta: '2026-05-13' });
   });
 
-  it('año escolar: desde el 1 de marzo', () => {
-    expect(rangoPeriodo('anio')).toEqual({ desde: '2026-03-01', hasta: '2026-05-13' });
+  it('1.er semestre: desde el 1 de marzo hasta hoy; el 2.º aún no empieza', () => {
+    expect(rangoPeriodo('semestre1')).toEqual({ desde: '2026-03-01', hasta: '2026-05-13' });
+    expect(semestreIniciado('semestre1')).toBe(true);
+    expect(semestreIniciado('semestre2')).toBe(false);
+    expect(semestreIniciado('mes')).toBe(true);
   });
 
   it('un mes puntual (mes:YYYY-MM): completo, o hasta hoy si es el mes en curso', () => {
@@ -46,23 +69,30 @@ describe('esPeriodoMes', () => {
   });
 });
 
-describe('rangoRelleno (fase 2 al iniciar: resto del año escolar)', () => {
+describe('rangoRelleno (fase 2 al iniciar: primero el semestre actual y después el resto)', () => {
   const el = (anio, mes, dia = 15) => new Date(anio, mes, dia, 10, 0);
 
   it('de enero a abril no hay nada que completar', () => {
-    expect(rangoRelleno(el(2026, 0))).toBeNull();
-    expect(rangoRelleno(el(2026, 2))).toBeNull(); // marzo
-    expect(rangoRelleno(el(2026, 3))).toBeNull(); // abril: marzo ya viene como "mes anterior"
+    expect(rangoRelleno(el(2026, 0))).toEqual([]);
+    expect(rangoRelleno(el(2026, 2))).toEqual([]); // marzo
+    expect(rangoRelleno(el(2026, 3))).toEqual([]); // abril: marzo ya viene como "mes anterior"
   });
 
-  it('en mayo completa solo marzo', () => {
-    expect(rangoRelleno(el(2026, 4))).toEqual({ desde: '2026-03-01', hasta: '2026-03-31' });
+  it('en el 1.er semestre, un solo tramo desde marzo', () => {
+    expect(rangoRelleno(el(2026, 4))).toEqual([{ desde: '2026-03-01', hasta: '2026-03-31' }]);
+    // Primer día del mes a medianoche: sigue siendo el mismo mes local (sin desfase UTC)
+    expect(rangoRelleno(new Date(2026, 6, 1, 0, 0))).toEqual([{ desde: '2026-03-01', hasta: '2026-05-31' }]);
   });
 
-  it('en diciembre completa de marzo a octubre (sin desfase UTC en el último día)', () => {
-    expect(rangoRelleno(el(2026, 11, 6))).toEqual({ desde: '2026-03-01', hasta: '2026-10-31' });
-    // Primer día del mes a medianoche: sigue siendo el mismo mes local
-    expect(rangoRelleno(new Date(2026, 6, 1, 0, 0))).toEqual({ desde: '2026-03-01', hasta: '2026-05-31' });
+  it('en diciembre: primero julio a octubre (2.º semestre), después marzo a junio', () => {
+    expect(rangoRelleno(el(2026, 11, 6))).toEqual([
+      { desde: '2026-07-01', hasta: '2026-10-31' },
+      { desde: '2026-03-01', hasta: '2026-06-30' },
+    ]);
+  });
+
+  it('en agosto los meses del 2.º semestre ya vienen como mes anterior y actual: un tramo', () => {
+    expect(rangoRelleno(el(2026, 7))).toEqual([{ desde: '2026-03-01', hasta: '2026-06-30' }]);
   });
 });
 

@@ -10,7 +10,9 @@ import {
   probarCredencialesPortal,
 } from '../../servicios/api.js';
 import { useDetalleSync } from '../../hooks/detalleSync.js';
-import { fechaCorta } from '../../utilidades/fechas.js';
+import { fechaCorta, tituloMes } from '../../utilidades/fechas.js';
+import { rangoPeriodo, semestreIniciado } from '../../utilidades/periodos.js';
+import { useSemestres } from '../../hooks/feriados.js';
 import GridLoader from '../ui/GridLoader.jsx';
 import CredencialesSheet from './CredencialesSheet.jsx';
 import {
@@ -35,8 +37,13 @@ export default function ExtraccionAutomatica({ onSincronizado }) {
   const [procesando, setProcesando] = useState(false);
   const [mensajeModal, setMensajeModal] = useState('');
   const passRef = useRef(null);
-  // 'mes' = mes actual (lo de siempre) · 'anio' = año escolar completo (marzo a hoy)
+  // 'mes' = mes actual (lo de siempre) · 'anio' = año escolar completo (marzo a hoy) ·
+  // 'semestre' = semestre actual (desde el mes en que empezó; Ajustes → Año escolar)
   const periodoRef = useRef('mes');
+  useSemestres();
+  // Mes desde el que se descarga el semestre actual ('julio'; en el 1.er semestre, 'marzo')
+  const inicioSemestre = tituloMes(rangoPeriodo(semestreIniciado('semestre2') ? 'semestre2' : 'semestre1').desde.slice(0, 7))
+    .split(' ')[0].toLowerCase();
   const [versionDatos, setVersionDatos] = useState(0);
   const controllerRef = useRef(null);
   const timeoutRef = useRef(null);
@@ -66,7 +73,7 @@ export default function ExtraccionAutomatica({ onSincronizado }) {
     if (!esPc) {
       tareaEnCurso().then((tarea) => {
         if (tarea?.tipo !== 'completa' || controllerRef.current) return;
-        periodoRef.current = tarea.parametros?.periodo === 'anio' ? 'anio' : 'mes';
+        periodoRef.current = ['anio', 'semestre'].includes(tarea.parametros?.periodo) ? tarea.parametros.periodo : 'mes';
         sincronizar(undefined, tarea);
       });
     }
@@ -136,6 +143,7 @@ export default function ExtraccionAutomatica({ onSincronizado }) {
     controllerRef.current = new AbortController();
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
     const anual = periodoRef.current === 'anio';
+    const semestral = periodoRef.current === 'semestre';
     timeoutRef.current = setTimeout(() => {
       controllerRef.current?.abort();
       setProcesando(false);
@@ -144,7 +152,7 @@ export default function ExtraccionAutomatica({ onSincronizado }) {
       setMensajeModal('La operación tardó demasiado. Puedes cancelarla o intentarlo nuevamente.');
     }, 600000); // la primera sincronización trae el año escolar (varios meses por curso)
     try {
-      const cuerpo = anual ? { ...(datos || {}), periodo: 'anio' } : datos;
+      const cuerpo = anual || semestral ? { ...(datos || {}), periodo: periodoRef.current } : datos;
       const { signal } = controllerRef.current;
       // En el teléfono se le pide al PC como tarea (usa las credenciales guardadas allí)
       const data = esPc ? await esperarSiOcupado(() => iniciarSync(cuerpo, { signal }), { signal })
@@ -358,7 +366,8 @@ export default function ExtraccionAutomatica({ onSincronizado }) {
         <h2>Extracción automática</h2>
         <p className="muted" style={{ margin: '4px 0 14px' }}>
           Descarga de todos los cursos la asistencia del mes anterior y el actual, los atrasos y la asistencia
-          por clase de hoy. Al abrir la app se hace sola y después se completan los meses desde marzo.
+          por clase de hoy. Al abrir la app se hace sola y después se completan los meses del semestre actual
+          y luego los demás desde marzo.
         </p>
 
         <button className={sincronizandoFuera ? 'btn sincronizando' : 'btn'} onClick={() => extraer('mes')} disabled={estado === 'cargando'}>
@@ -370,8 +379,8 @@ export default function ExtraccionAutomatica({ onSincronizado }) {
         {sincronizandoFuera && (
           <p className="muted" role="status" style={{ marginTop: 10 }}>
             {detalleSync && <><b>{detalleSync}</b><br /></>}
-            {periodoRef.current === 'anio'
-              ? 'Descargando el año escolar de todos los cursos (un archivo por mes); puede tardar un poco.'
+            {periodoRef.current === 'anio' || periodoRef.current === 'semestre'
+              ? `Descargando ${periodoRef.current === 'anio' ? 'el año escolar' : 'el semestre actual'} de todos los cursos (un archivo por mes); puede tardar un poco.`
               : 'Descargando todos los cursos desde el portal, puede tardar unos segundos.'}
             {!esPc && ' La descarga la hace el PC; puedes bloquear el teléfono y volver.'}
           </p>
@@ -391,6 +400,16 @@ export default function ExtraccionAutomatica({ onSincronizado }) {
         }}>
           Sincronizar año escolar (marzo a hoy)
         </button>
+        {/* En el 1.er semestre sería lo mismo que el año escolar */}
+        {inicioSemestre !== 'marzo' && (
+          <button type="button" className="linkbtn" disabled={estado === 'cargando'} onClick={() => {
+            if (window.confirm(`Se volverá a descargar la asistencia de ${inicioSemestre} a hoy de todos los cursos (también los meses que ya están cargados). El resto del año se completa después en segundo plano. ¿Continuar?`)) {
+              extraer('semestre');
+            }
+          }}>
+            Sincronizar semestre actual ({inicioSemestre} a hoy)
+          </button>
+        )}
 
         {estado === 'ok' && <p className="msg" role="status" style={{ marginTop: 12 }}>{mensaje || 'Asistencia actualizada.'}</p>}
         {estado === 'error' && mensaje && (

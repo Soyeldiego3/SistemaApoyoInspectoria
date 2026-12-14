@@ -6,6 +6,10 @@ import {
 
 const api = {
   getCredencialesPortal: vi.fn(),
+  // Semestres 2026 (Ajustes → Año escolar): 2.º desde el 06-07
+  getSemestres: vi.fn().mockResolvedValue({
+    semestres: [{ numero: 1, desde: '2026-03-01', hasta: '2026-06-19' }, { numero: 2, desde: '2026-07-06', hasta: '2026-12-18' }],
+  }),
   getTareaSync: vi.fn(),
   iniciarSync: vi.fn(),
   iniciarTareaSync: vi.fn(),
@@ -28,15 +32,20 @@ describe('completarAnio', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('pide al PC los meses faltantes desde marzo, avisa con un evento y no se repite', async () => {
-    const { completarAnio, rellenoEnCurso } = await cargarPortal();
+  it('pide al PC primero el semestre actual y después el resto desde marzo, avisa y no se repite', async () => {
+    const { completarAnio, rellenoEnCurso, semestreEnCurso } = await cargarPortal();
     const alIniciar = vi.fn();
     window.addEventListener('relleno-anio', alIniciar);
     const promesa = completarAnio();
     expect(alIniciar).toHaveBeenCalledTimes(1);
     expect(rellenoEnCurso()).toBe(promesa);
-    expect(api.iniciarTareaSync).toHaveBeenCalledWith({ desde: '2026-03-01', hasta: '2026-10-31', soloFaltantes: true });
+    const semestre = semestreEnCurso();
     await expect(promesa).resolves.toMatchObject({ estado: 'ok' });
+    await expect(semestre).resolves.toBe(true); // el tramo del semestre terminó bien
+    expect(api.iniciarTareaSync.mock.calls).toEqual([
+      [{ desde: '2026-07-01', hasta: '2026-10-31', soloFaltantes: true }],
+      [{ desde: '2026-03-01', hasta: '2026-06-30', soloFaltantes: true }],
+    ]);
     expect(rellenoEnCurso()).toBeNull();
     expect(completarAnio()).toBeNull(); // una vez por sesión
     window.removeEventListener('relleno-anio', alIniciar);
@@ -104,6 +113,6 @@ describe('una recarga de la ventana no repite la sincronización', () => {
     sessionStorage.clear();
     (await cargarPortal()).marcarAnioCompleto();
     expect((await cargarPortal()).completarAnio()).toBeNull();
-    expect(api.iniciarTareaSync).toHaveBeenCalledTimes(1);
+    expect(api.iniciarTareaSync).toHaveBeenCalledTimes(2); // los dos tramos de la primera vez
   });
 });

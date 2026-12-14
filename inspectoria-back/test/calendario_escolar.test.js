@@ -29,6 +29,30 @@ test('valores por defecto: 2026 y 2027 del calendario MINEDUC, otros años con l
   assert.deepEqual(c2028.vacaciones, [{ tipo: 'vacaciones', nombre: 'Vacaciones de invierno', desde: '2028-06-26', hasta: '2028-07-07' }]);
 });
 
+test('semestres: el 1.º termina antes del invierno y el 2.º va de después del invierno al último día', () => {
+  // Invierno del lunes 22-06 al viernes 03-07: el 1.º termina el viernes antes y el 2.º empieza el lunes después
+  assert.deepEqual(calendario.semestresDelAnio(2026), [
+    { numero: 1, desde: '2026-03-01', hasta: '2026-06-19' },
+    { numero: 2, desde: '2026-07-06', hasta: '2026-12-18' },
+  ]);
+  // Siguen lo guardado en Ajustes (un receso antes no cuenta como invierno)
+  calendario.guardarCalendario(2026, {
+    fin: '2026-12-11',
+    vacaciones: [{ tipo: 'receso', nombre: '', desde: '2026-05-04', hasta: '2026-05-08' }, { ...INVIERNO_2026, desde: '2026-07-13', hasta: '2026-07-24' }],
+  });
+  assert.deepEqual(calendario.semestresDelAnio(2026), [
+    { numero: 1, desde: '2026-03-01', hasta: '2026-07-10' },
+    { numero: 2, desde: '2026-07-27', hasta: '2026-12-11' },
+  ]);
+  // Sin vacaciones de invierno en Ajustes: las de la regla general
+  calendario.guardarCalendario(2026, { fin: '2026-12-18', vacaciones: [] });
+  assert.equal(calendario.semestresDelAnio(2026)[0].hasta, '2026-06-19');
+});
+
+test('días que quedan hasta otra fecha (fin del semestre)', () => {
+  assert.equal(diasDeClaseRestantes('2026-06-15', '2026-06-21'), 4); // 16 a 19
+});
+
 test('guardar y leer: ordena los períodos y quita espacios del nombre', () => {
   const receso = { nombre: '  Receso septiembre ', desde: '2026-09-14', hasta: '2026-09-17' };
   const guardado = calendario.guardarCalendario(2026, { fin: '2026-12-11', vacaciones: [receso, INVIERNO_2026] });

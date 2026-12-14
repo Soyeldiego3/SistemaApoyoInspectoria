@@ -1,8 +1,8 @@
 // Conexión con el portal institucional: qué equipo es, mensajes de error y sincronización.
 import {
-  getCredencialesPortal, getTareaSync, iniciarSync, iniciarTareaSync,
+  getCredencialesPortal, getSemestres, getTareaSync, iniciarSync, iniciarTareaSync,
 } from './api.js';
-import { rangoRelleno } from '../utilidades/periodos.js';
+import { fijarSemestres, rangoRelleno } from '../utilidades/periodos.js';
 
 // La app de escritorio abre el front en localhost; el teléfono entra por la IP del PC.
 // Solo en el PC se pueden ingresar credenciales y abrir el navegador del portal.
@@ -267,11 +267,13 @@ export async function sincronizarPortal({ navigate, cuerpo, signal, accion, tare
 // La sincronización completa normal trae el mes anterior y el actual. Después de la primera que
 // termina bien (la automática al abrir o cualquier botón de sincronización completa), se piden
 // al PC los meses que faltan desde marzo (rango + soloFaltantes: no relee atrasos ni lo ya
-// guardado). Corre como tarea en segundo plano y avisa con el evento 'relleno-anio' (la barra de
-// sincronización muestra el avance y refresca la vista al terminar).
+// guardado): primero los del semestre actual y después el resto (rangoRelleno; los semestres
+// salen de Ajustes → Año escolar). Corre como tareas en segundo plano y avisa con el evento
+// 'relleno-anio' (la barra de sincronización muestra el avance y refresca la vista al terminar).
 // Una vez por sesión; si falló, se vuelve a intentar con la siguiente sincronización completa.
 // Devuelve una promesa que nunca lanza: { estado: 'ok', datos } | { estado: 'error', mensaje },
-// o null si no corresponde (teléfono, de enero a abril, ya hecho o en curso).
+// o null si no corresponde (teléfono, de enero a abril, ya hecho o en curso). Con dos tramos,
+// `relleno.semestre` (semestreEnCurso) se cumple con true al terminar bien el del semestre (si no, null).
 // Lo ya completado en esta sesión se recuerda en sessionStorage (ver CLAVE_ANIO_SESION).
 const rellenoHecho = () => ({ terminado: true, ok: true, promesa: Promise.resolve({ estado: 'ok', datos: null }) });
 let relleno = leerMarca(CLAVE_ANIO_SESION) ? rellenoHecho() : null; // { promesa, terminado, ok }
@@ -285,13 +287,34 @@ export function marcarAnioCompleto() {
   guardarMarca(CLAVE_ANIO_SESION);
 }
 
+// Promesa del tramo del semestre actual del relleno en curso (ver arriba), o null
+export const semestreEnCurso = () => (relleno && !relleno.terminado ? relleno.semestre : null);
+
+// Los tramos de rangoRelleno en orden (cada uno una tarea del PC); avisa con `alSemestre(true)` al
+// terminar bien el primero si hay otro después. Lanza el error del tramo que falle.
+async function correrTramos(alSemestre) {
+  const anio = new Date().getFullYear();
+  try {
+    fijarSemestres(anio, (await getSemestres(anio)).semestres);
+  } catch { /* sin respuesta: la regla general (periodos.js) */ }
+  const tramos = rangoRelleno();
+  let datos = null;
+  for (const [i, tramo] of tramos.entries()) {
+    datos = await pedirAlPc(tareaSyncCompleta({ ...tramo, soloFaltantes: true }));
+    if (i === 0 && tramos.length > 1) alSemestre(true);
+  }
+  return datos;
+}
+
 export function completarAnio() {
   if (!esPc) return null;
   if (relleno && (!relleno.terminado || relleno.ok)) return null;
-  const rango = rangoRelleno();
-  if (!rango) return null;
+  // Si hay algo que completar no depende de los semestres (solo del mes)
+  if (!rangoRelleno().length) return null;
   const estado = { terminado: false, ok: false };
-  estado.promesa = pedirAlPc(tareaSyncCompleta({ ...rango, soloFaltantes: true }))
+  let alSemestre;
+  estado.semestre = new Promise((resolver) => { alSemestre = resolver; });
+  estado.promesa = correrTramos(alSemestre)
     .then(
       (datos) => ({ estado: 'ok', datos }),
       (error) => ({
@@ -304,6 +327,7 @@ export function completarAnio() {
       estado.ok = resultado.estado === 'ok';
       estado.terminado = true;
       if (estado.ok) guardarMarca(CLAVE_ANIO_SESION);
+      alSemestre(null); // un solo tramo o falló el primero (si ya se cumplió, no cambia)
       return resultado;
     });
   relleno = estado;

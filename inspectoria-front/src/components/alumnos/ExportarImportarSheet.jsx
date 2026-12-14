@@ -10,6 +10,7 @@ import {
 import { descargar } from '../../servicios/descargas.js';
 import { useBloqueoScroll } from '../../hooks/pantalla.js';
 import { fechaCorta, fechaLocal } from '../../utilidades/fechas.js';
+import { numeroSemestre, rangoPeriodo as rangoDelPeriodo, semestreIniciado } from '../../utilidades/periodos.js';
 
 const MODOS = [
   { id: 'exportar', label: 'Exportar' },
@@ -23,10 +24,14 @@ const DOCUMENTOS = [
   { id: 'master', label: 'Inasistencias justificadas (Master)' },
 ];
 
+// Los semestres salen de Ajustes → Año escolar (Alumnos ya los pidió: hooks/feriados.js → useSemestres);
+// el 2.º no se ofrece hasta que empieza
 const PERIODOS = [
   { id: 'todo', label: 'Todo lo sincronizado' },
   { id: 'mes', label: 'Este mes' },
   { id: 'mesAnterior', label: 'Mes anterior' },
+  { id: 'semestre1', label: '1.er semestre' },
+  { id: 'semestre2', label: '2.º semestre' },
   { id: 'personalizado', label: 'Personalizado…' },
 ];
 
@@ -46,6 +51,7 @@ function rangoPeriodo(periodo, desde, hasta) {
     };
   }
   if (periodo === 'personalizado') return { desde, hasta };
+  if (numeroSemestre(periodo)) return rangoDelPeriodo(periodo);
   return { desde: '', hasta: '' };
 }
 
@@ -325,7 +331,8 @@ export default function ExportarImportarSheet({ abierto, onCerrar, onImportado }
                 <div className="field">
                   <label htmlFor="exp-periodo">Período</label>
                   <Desplegable id="exp-periodo" valor={periodo} disabled={ocupado} onChange={setPeriodo}
-                    etiqueta="Período" opciones={PERIODOS.map((p) => ({ valor: p.id, label: p.label }))} />
+                    etiqueta="Período" opciones={PERIODOS.filter((p) => semestreIniciado(p.id))
+                      .map((p) => ({ valor: p.id, label: p.label }))} />
                   {periodo === 'personalizado' && (
                     <SelectorRango className="grid2" desde={desde} hasta={hasta} etiquetas={['Fecha desde', 'Fecha hasta']}
                       onChange={(r) => { setDesde(r.desde); setHasta(r.hasta); }} />

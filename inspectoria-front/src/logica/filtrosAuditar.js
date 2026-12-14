@@ -1,4 +1,6 @@
-import { PERIODOS, rangoPeriodo } from '../utilidades/periodos.js';
+import {
+  PERIODOS, numeroSemestre, rangoPeriodo, semestreIniciado,
+} from '../utilidades/periodos.js';
 import { fechaCorta } from '../utilidades/fechas.js';
 
 // Memoria de los filtros de Auditar mientras la app siga abierta (se pierde al cerrarla).
@@ -139,7 +141,8 @@ export function ordenarPrioridad(lista, orden) {
 // Períodos que acepta la pestaña Alertas: las alertas de patrón necesitan al menos 15 días de clase
 // con datos (y "caída" 20), así que no se ofrecen períodos más cortos que un mes. Con "Este mes" a
 // comienzos de mes aparece el aviso "se necesitan al menos 15 días"; las demás alertas sí se ven.
-export const PERIODOS_ALERTAS = ['30dias', 'mes', '2meses', 'anio', 'personalizado'];
+// Con un semestre, la alerta de asistencia usa el % del semestre (parámetro `semestre`).
+export const PERIODOS_ALERTAS = ['30dias', 'mes', 'semestre1', 'semestre2', 'personalizado'];
 
 // Aviso del menú (número rojo sobre "Auditoría"): alumnos con alertas pendientes con el período y el
 // curso elegidos en Auditoría (la búsqueda y el tipo de alerta no cuentan). Sin filtros guardados (no
@@ -149,10 +152,15 @@ export const PERIODOS_ALERTAS = ['30dias', 'mes', '2meses', 'anio', 'personaliza
 export const PERIODO_AVISO = '30dias';
 export function filtrosAviso(filtros = memoriaAuditar.filtros) {
   const conFechas = filtros?.periodo !== 'personalizado' || (filtros.desde && filtros.hasta);
-  const periodo = filtros && PERIODOS_ALERTAS.includes(filtros.periodo) && conFechas ? filtros.periodo : PERIODO_AVISO;
+  const valido = filtros && PERIODOS_ALERTAS.includes(filtros.periodo) && semestreIniciado(filtros.periodo);
+  const periodo = valido && conFechas ? filtros.periodo : PERIODO_AVISO;
   // Los períodos relativos (mes, 30 días…) se recalculan por si cambió el día
   const rango = periodo === 'personalizado' ? { desde: filtros.desde, hasta: filtros.hasta } : rangoPeriodo(periodo);
-  return { periodo, ...rango, curso: filtros?.curso || '' };
+  // semestre: 1 | 2 con un semestre (el % de asistencia es del semestre, como en la lista)
+  const semestre = numeroSemestre(periodo);
+  return {
+    periodo, ...rango, curso: filtros?.curso || '', ...(semestre ? { semestre } : {}),
+  };
 }
 // "Últimos 30 días", "Este mes · 7°A", "del 01-10-2026 al 30-11-2026" (texto del número)
 export function textoAviso({ periodo, desde, hasta, curso } = filtrosAviso()) {

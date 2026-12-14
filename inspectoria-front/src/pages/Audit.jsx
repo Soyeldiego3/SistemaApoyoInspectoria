@@ -17,7 +17,7 @@ import ListaEstable from '../components/ui/ListaEstable.jsx';
 import { useQuitarAlTocarFuera, volverAlInicioSiHaceFalta } from '../hooks/pantalla.js';
 import PorClase from '../components/auditoria/PorClase.jsx';
 import SinClases from '../components/ui/SinClases.jsx';
-import { useDiaEscolar } from '../hooks/feriados.js';
+import { useDiaEscolar, useSemestres } from '../hooks/feriados.js';
 import Subsecciones from '../components/ui/Subsecciones.jsx';
 import { EmptyState } from '../components/ui/Skeleton.jsx';
 import {
@@ -38,7 +38,7 @@ import {
   ordenarAlertas, ordenarPrioridad, paginar,
 } from '../logica/filtrosAuditar.js';
 import {
-  PERIODOS, PREFIJO_MES, claveMes, esPeriodoMes, rangoPeriodo, rangoSemanaClase,
+  PERIODOS, PREFIJO_MES, claveMes, esPeriodoMes, numeroSemestre, rangoPeriodo, rangoSemanaClase, semestreIniciado,
 } from '../utilidades/periodos.js';
 import { sincronizarPortal } from '../servicios/portal.js';
 import { coincide, formatearRut, plural } from '../utilidades/texto.js';
@@ -65,11 +65,12 @@ const TIPOS = [
 
 // PERIODOS_ALERTAS (los de la pestaña Alertas) está en logica/filtrosAuditar.js: también lo usa el
 // número rojo del menú. "Ayer" no se ofrece: "Hoy" sin datos ya propone ver el último día con datos
-const PERIODOS_GENERALES = ['hoy', 'semana', 'mes', 'mesAnterior', 'personalizado'];
+// Con un semestre, el % de asistencia de A quién citar es del semestre (como en Alertas)
+const PERIODOS_GENERALES = ['hoy', 'semana', 'mes', 'mesAnterior', 'semestre1', 'semestre2', 'personalizado'];
 // Opción del selector que abre un segundo selector con los meses antiguos (no es un período)
 const OTRO_MES = 'otroMes';
 // Períodos que también tiene la pantalla Alumnos (pages/Students.jsx)
-const PERIODOS_ALUMNOS = ['mes', 'mesAnterior', '30dias'];
+const PERIODOS_ALUMNOS = ['mes', 'mesAnterior', '30dias', 'semestre1', 'semestre2'];
 // Período por defecto de cada pestaña
 const periodoInicial = (tab) => (tab === 'alertas' ? '30dias' : 'mes');
 
@@ -108,9 +109,10 @@ function mesesAntiguos(mesesConDatos = []) {
 
 // Opciones del selector. En "A quién citar" y "Comparar cursos" los meses antiguos van
 // todos bajo "Otro mes…" (se eligen en un segundo selector), para no alargar la lista.
+// El 2.º semestre no se ofrece hasta que empieza.
 function periodosDe(tab, mesesConDatos = []) {
   const ids = tab === 'alertas' ? PERIODOS_ALERTAS : PERIODOS_GENERALES;
-  const fijos = PERIODOS.filter((p) => ids.includes(p.id));
+  const fijos = PERIODOS.filter((p) => ids.includes(p.id) && semestreIniciado(p.id));
   if (tab === 'alertas' || !mesesAntiguos(mesesConDatos).length) return fijos;
   return [...fijos.slice(0, -1), { id: OTRO_MES, label: 'Otro mes…' }, fijos.at(-1)];
 }
@@ -237,7 +239,11 @@ function Prioridad({
     : mesDesde.slice(0, 7) === asistenciaHasta.slice(0, 7)
       ? `Asistencia de ${tituloMes(mesDesde).toLowerCase()}${hastaTexto}`
       : `Asistencia del ${fechaCorta(mesDesde)} al ${fechaCorta(asistenciaHasta)}`;
-  const textoAnio = `Asistencia del año${hastaTexto}`;
+  // Con un semestre elegido, el % que define la prioridad es del semestre (criterios.base del back)
+  const delSemestre = criterios?.base === 'semestre';
+  const textoAnio = delSemestre
+    ? `Asistencia del ${criterios.semestre === 1 ? '1.er' : '2.º'} semestre${hastaTexto}`
+    : `Asistencia del año${hastaTexto}`;
   // Chip de asistencia. Con pocos días cargados se marca y va sin color.
   // `cuenta`: si define la prioridad (el del año), se pinta según 85% / 90%.
   const chipAsistencia = (etiqueta, pct, dias, texto, cuenta) => {
@@ -287,7 +293,7 @@ function Prioridad({
       )}
       <Contador cantidad={visibles.length} singular="alumno" hayFiltros={hayFiltros} onLimpiar={onLimpiar}
         detalle={[...cifrasPeriodo(datos.resumen), textoRango(datos)]}
-        ayuda={'Primero los alumnos que más conviene citar: baja asistencia del año, faltas seguidas o atrasos sin '
+        ayuda={`Primero los alumnos que más conviene citar: baja asistencia ${delSemestre ? 'del semestre' : 'del año'}, faltas seguidas o atrasos sin `
           + 'justificar. Las cifras son del período elegido: todas las faltas y atrasos, y qué parte sigue sin justificar.'} />
       {!visibles.length && (
         <p className="muted">
@@ -320,7 +326,7 @@ function Prioridad({
                 {tipo !== 'atrasos' && (
                   <>
                     {chipAsistencia('Mes', alumno.porcentajeMes, alumno.diasMes, textoMes, false)}
-                    {chipAsistencia('Año', alumno.porcentajeAsistencia, alumno.diasRegistrados, textoAnio, true)}
+                    {chipAsistencia(delSemestre ? 'Semestre' : 'Año', alumno.porcentajeAsistencia, alumno.diasRegistrados, textoAnio, true)}
                   </>
                 )}
               </div>
@@ -691,7 +697,7 @@ function Alertas({
             Para buscar estas alertas se necesitan al menos {datos.minDiasRango} días de clases con datos
             (este período tiene {datos.diasConDatos}). Elige un período más largo.
           </p>
-          {periodo !== '30dias' && periodo !== '2meses' ? (
+          {periodo !== '30dias' ? (
             <button className="btn" type="button" onClick={onUltimos30}>Ver últimos 30 días</button>
           ) : onRangoCompleto && (
             <button className="btn" type="button" onClick={onRangoCompleto}>Usar todas las fechas descargadas</button>
@@ -712,7 +718,8 @@ function Alertas({
         detalle={[textoRango(datos)]}
         ayuda={'Cada tarjeta es un alumno con todos sus motivos de alerta; cada motivo se atiende por separado '
           + '(o todos juntos con "Marcar todo revisado"). Las fechas de cada motivo son las del período elegido. '
-          + '"Asistencia del año" usa el % de todo el año escolar y aparece si el alumno faltó en el período. '
+          + '"Asistencia del año" usa el % de todo el año escolar (con un semestre elegido, el % de ese semestre) '
+          + 'y aparece si el alumno faltó en el período. '
           + 'Un motivo ya atendido vuelve a pendientes si hay faltas nuevas sin justificar o si el alumno baja del 85 %.'} />
       {!visibles.length ? (
         <p className="muted">
@@ -801,6 +808,7 @@ function filtrosRecordados() {
 export default function Audit() {
   const navigate = useNavigate();
   const location = useLocation();
+  const versionSemestres = useSemestres();
   const [restaurados] = useState(() => filtrosDesdeUrl(location.search) || filtrosRecordados());
   const [tab, setTab] = useState(restaurados?.tab ?? 'prioridad');
   const [tipo, setTipo] = useState(restaurados?.tipo ?? 'ambos');
@@ -1001,8 +1009,11 @@ export default function Audit() {
     if (curso && tab !== 'cursos') resultado.curso = curso;
     if (rango.desde) resultado.desde = rango.desde;
     if (rango.hasta) resultado.hasta = rango.hasta;
+    // Con un semestre, el % de asistencia (Alertas y A quién citar) es del semestre
+    if (numeroSemestre(periodo)) resultado.semestre = numeroSemestre(periodo);
     return resultado;
-  }, [curso, desde, hasta, periodo, tipo, tab]);
+    // versionSemestres: al llegar las fechas de los semestres de Ajustes se recalcula el rango
+  }, [curso, desde, hasta, periodo, tipo, tab, versionSemestres]);
 
   useEffect(() => {
     // Sin fechas todavía (esperando el estado de los datos en la primera entrada).

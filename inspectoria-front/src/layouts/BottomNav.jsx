@@ -47,7 +47,12 @@ export default function BottomNav() {
       const filtros = filtrosAviso();
       pedido.current += 1;
       const actual = pedido.current; // si llegan dos respuestas, vale la del último pedido
-      getConteoAlertas({ desde: filtros.desde, hasta: filtros.hasta, ...(filtros.curso ? { curso: filtros.curso } : {}) })
+      getConteoAlertas({
+        desde: filtros.desde,
+        hasta: filtros.hasta,
+        ...(filtros.curso ? { curso: filtros.curso } : {}),
+        ...(filtros.semestre ? { semestre: filtros.semestre } : {}),
+      })
         .then((datos) => {
           if (!activo || actual !== pedido.current) return;
           setAlertasNuevas(datos?.nuevas || 0);

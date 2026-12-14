@@ -28,6 +28,16 @@ test("periodo 'anio': de marzo al mes actual", () => {
   assert.deepEqual(r.meses, [2, 3, 4, 5, 6, 7]);
 });
 
+// Calendario 2026 por defecto: invierno del 22-06 al 03-07 → 2.º semestre desde el 06-07
+test("periodo 'semestre': desde el mes en que empezó el semestre actual", () => {
+  const segundo = calcularMeses(db, { periodo: 'semestre' }, el(2026, 11, 6));
+  assert.equal(segundo.modo, 'semestre');
+  assert.deepEqual(segundo.meses, [6, 7, 8, 9, 10, 11]); // julio a diciembre
+  // En el 1.er semestre (y en las vacaciones de invierno) es desde marzo
+  assert.deepEqual(calcularMeses(db, { periodo: 'semestre' }, el(2026, 4)).meses, [2, 3, 4]);
+  assert.deepEqual(calcularMeses(db, { periodo: 'semestre' }, el(2026, 6, 1)).meses, [2, 3, 4, 5, 6]);
+});
+
 test('rango desde/hasta: se recorta al año escolar y al mes actual, con advertencia', () => {
   const r = calcularMeses(db, { desde: '2025-11-01', hasta: '2026-12-31' }, el(2026, 5));
   assert.equal(r.modo, 'rango');

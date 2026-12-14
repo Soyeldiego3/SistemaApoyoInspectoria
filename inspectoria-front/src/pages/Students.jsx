@@ -15,9 +15,10 @@ import { volverAlInicioSiHaceFalta } from '../hooks/pantalla.js';
 import RangoSlider from '../components/ui/RangoSlider.jsx';
 import { EmptyState } from '../components/ui/Skeleton.jsx';
 import { getAlumnos } from '../servicios/api.js';
-import { fechaCorta } from '../utilidades/fechas.js';
+import { fechaCorta, tituloMes } from '../utilidades/fechas.js';
 import { paginar } from '../logica/filtrosAuditar.js';
-import { PERIODOS, rangoPeriodo } from '../utilidades/periodos.js';
+import { PERIODOS, rangoPeriodo, semestreIniciado } from '../utilidades/periodos.js';
+import { useSemestres } from '../hooks/feriados.js';
 import {
   cantidadPara, conteosChips, esSentido, estaAlDia, opcionesOrden, ordenarAlumnos,
 } from '../logica/ordenAlumnos.js';
@@ -32,7 +33,7 @@ import { coincide, formatearRut, plural } from '../utilidades/texto.js';
 //   atrasosTotal / pendientesTotal = lo mismo, pero de todo el año descargado (los usa la búsqueda rápida)
 //   observaciones / observacionesNegativas = libro de clases del período (chip "Observaciones")
 // "Al día" = nada sin justificar en el período elegido (estaAlDia, ordenAlumnos.js); con
-// "Año escolar", nada pendiente en todo el año.
+// un semestre, nada pendiente en ese semestre.
 // Período: por defecto "Este mes" (igual que "Reincidencias" en Inicio); así los números no
 // suman todo el año. "Todos" (id 'todos', por compatibilidad con URLs y lo guardado)
 // muestra a quienes tienen algo pendiente en el período.
@@ -71,12 +72,20 @@ const PAGINA_STORAGE_KEY = 'inspectoria.alumnos.pagina';
 // 30 se reparte parejo en 3, 2 o 1 columnas (escritorio, tablet, teléfono)
 const POR_PAGINA = 30;
 
-const PERIODOS_ALUMNOS = PERIODOS.filter((o) => ['mes', 'mesAnterior', '30dias', 'anio', 'personalizado'].includes(o.id));
+// El 2.º semestre no se ofrece hasta que empieza (semestreIniciado)
+const periodosAlumnos = () => PERIODOS.filter((o) => (
+  ['mes', 'mesAnterior', '30dias', 'semestre1', 'semestre2', 'personalizado'].includes(o.id) && semestreIniciado(o.id)));
 const PERIODO_INICIAL = 'mes';
+// ['2026-03', '2026-07'] → 'marzo a julio' (aviso de meses sin descargar)
+function describirMeses(meses = []) {
+  const nombre = (clave) => tituloMes(clave).split(' ')[0].toLowerCase();
+  if (!meses.length) return '';
+  return meses.length === 1 ? nombre(meses[0]) : `${nombre(meses[0])} a ${nombre(meses.at(-1))}`;
+}
 const fechaValida = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '');
 // { periodo, desde, hasta } (desde/hasta solo cuentan con 'personalizado'), o null si no es válido
 function leerPeriodo(periodo, desde, hasta) {
-  if (!PERIODOS_ALUMNOS.some((o) => o.id === periodo)) return null;
+  if (!periodosAlumnos().some((o) => o.id === periodo)) return null;
   return { periodo, desde: fechaValida(desde), hasta: fechaValida(hasta) };
 }
 function periodoGuardado() {
@@ -170,7 +179,9 @@ export default function Students() {
     }
     setPeriodoEstado(nuevo);
   };
-  const fechas = useMemo(() => rangoPeriodo(periodo, desdeP, hastaP), [periodo, desdeP, hastaP]);
+  // versionSemestres: al llegar las fechas de los semestres (Ajustes → Año escolar) se recalcula el rango
+  const versionSemestres = useSemestres();
+  const fechas = useMemo(() => rangoPeriodo(periodo, desdeP, hastaP), [periodo, desdeP, hastaP, versionSemestres]);
   // Botón de orden (ordenAlumnos.js): '' por curso → 'desc' más primero → 'asc' menos primero
   const [orden, setOrden] = useState(() => {
     const leido = urlConFiltros ? parametros.get('orden') : sessionStorage.getItem(ORDEN_STORAGE_KEY);
@@ -194,6 +205,9 @@ export default function Students() {
     } catch { /* sin almacenamiento */ }
   }, [periodo, desdeP, hastaP]);
   const [alumnos, setAlumnos] = useState([]);
+  // Meses del período sin asistencia descargada ({ meses, desde, hasta } o null): se ofrece bajarlos
+  const [faltantes, setFaltantes] = useState(null);
+  const [descargando, setDescargando] = useState(false);
   const [cargando, setCargando] = useState(true);
   const [sincronizando, setSincronizando] = useState(false);
   const [error, setError] = useState('');
@@ -208,7 +222,10 @@ export default function Students() {
     setError('');
     try {
       const data = await getAlumnos(fechas);
-      if (consulta === consultaRef.current) setAlumnos(data.alumnos);
+      if (consulta === consultaRef.current) {
+        setAlumnos(data.alumnos);
+        setFaltantes(data.faltantes || null);
+      }
     } catch (e) {
       if (consulta === consultaRef.current) {
         setError(e instanceof TypeError ? 'No hay conexión con el servidor local.' : e.message);
@@ -232,6 +249,21 @@ export default function Students() {
       setError(e.message);
     } finally {
       setSincronizando(false);
+    }
+  };
+
+  // Descarga aparte solo la asistencia de los meses que faltan del período (p. ej. "1.er semestre"),
+  // como el aviso de Auditoría; en el teléfono se le pide al PC
+  const descargarFaltantes = async () => {
+    setDescargando(true);
+    setError('');
+    try {
+      const cuerpo = { desde: faltantes.desde, hasta: faltantes.hasta, soloFaltantes: true };
+      if (await sincronizarPortal({ navigate, cuerpo })) await cargarAlumnos();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setDescargando(false);
     }
   };
 
@@ -341,6 +373,19 @@ export default function Students() {
       <ExportarImportarSheet abierto={exportarAbierto} onCerrar={cerrarExportar} onImportado={cargarAlumnos} />
 
       {error && !cargando && <p className="msg error" role="alert">{error}</p>}
+      {/* Sin alumnos todavía ya aparece "Sincronizar ahora" */}
+      {faltantes && !cargando && alumnos.length > 0 && (
+        // Texto y botón en la misma línea (el botón baja si no cabe)
+        <div className="msg aviso en-linea" role="status">
+          <p>Falta descargar la asistencia de {describirMeses(faltantes.meses)}: las cantidades de ese período están incompletas.</p>
+          <button className="btn" type="button" disabled={descargando}
+            title="Descarga solo la asistencia de esos meses (sin atrasos ni asistencia por clase)"
+            onClick={descargarFaltantes}>
+            <RefreshCw size={16} style={{ verticalAlign: -3, marginRight: 8 }} />
+            {descargando ? 'Descargando… puede tardar unos minutos' : `Descargar asistencia de ${describirMeses(faltantes.meses)}`}
+          </button>
+        </div>
+      )}
       <div className="searchbox">
         <Search size={18} />
         <input className="input" type="search" placeholder="RUT, nombre o curso" value={q}
@@ -355,7 +400,7 @@ export default function Students() {
         <Desplegable className="curso" valor={curso} onChange={setCurso} disabled={!cursos.length} etiqueta="Filtrar por curso"
           opciones={[{ valor: '', label: 'Todos los cursos' }, ...cursos.map((c) => ({ valor: c, label: c }))]} />
         <Desplegable className="periodo" valor={periodo} onChange={setPeriodo} etiqueta="Período"
-          opciones={PERIODOS_ALUMNOS.map((o) => ({ valor: o.id, label: o.label }))} />
+          opciones={periodosAlumnos().map((o) => ({ valor: o.id, label: o.label }))} />
       </div>
       {periodo === 'personalizado' && (
         <SelectorRango className="audit-custom-dates" desde={desdeP} hasta={hastaP} etiquetas={['Fecha desde', 'Fecha hasta']}

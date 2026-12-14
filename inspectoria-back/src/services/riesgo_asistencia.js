@@ -12,20 +12,22 @@ const calendarioEscolar = require('./calendario_escolar');
 const porcentajeTruncado = (presentes, dias) => Math.floor((presentes * 1000) / dias) / 10;
 
 // Días de clases (lunes a viernes sin feriados ni vacaciones) después de `fecha` y hasta el último
-// día de clases (Ajustes → Año escolar). La caché se rehace si cambia el calendario.
+// día de clases (Ajustes → Año escolar), o hasta `hasta` (p. ej. el fin del semestre).
+// La caché se rehace si cambia el calendario.
 let restantesCache = new Map();
 let versionCache = null;
-function diasDeClaseRestantes(fecha) {
+function diasDeClaseRestantes(fecha, hasta) {
   if (versionCache !== calendarioEscolar.version()) {
     restantesCache = new Map();
     versionCache = calendarioEscolar.version();
   }
-  if (!restantesCache.has(fecha)) {
-    const { fin } = calendarioEscolar.calendarioDelAnio(fecha.slice(0, 4));
+  const fin = hasta || calendarioEscolar.calendarioDelAnio(fecha.slice(0, 4)).fin;
+  const k = `${fecha}|${fin}`;
+  if (!restantesCache.has(k)) {
     // hoy = fin: aquí sí cuentan los días futuros
-    restantesCache.set(fecha, fecha >= fin ? 0 : diasDeClase(fecha, fin, fin).filter((d) => d > fecha).length);
+    restantesCache.set(k, fecha >= fin ? 0 : diasDeClase(fecha, fin, fin).filter((d) => d > fecha).length);
   }
-  return restantesCache.get(fecha);
+  return restantesCache.get(k);
 }
 
 // { dias, presentes, ultimaFecha } → null (sin riesgo o pocos días registrados) |
@@ -33,10 +35,12 @@ function diasDeClaseRestantes(fecha) {
 //                                              aún puede tener sin bajar del 85 %
 //   { nivel: 'bajo', porcentaje, diasParaRecuperar, diasRestantes, alcanzable }
 //        bajo el 85 %: días seguidos de asistencia para volver al 85 %; diasRestantes = días de
-//        clases que quedan después del último día registrado (ultimaFecha); alcanzable = si
-//        alcanzan para recuperarlo este año
+//        clases que quedan después del último día registrado (ultimaFecha) hasta `fin` (opcional;
+//        sin él, el último día de clases del año); alcanzable = si alcanzan para recuperarlo
 // Las comparaciones van en enteros (presentes·100 contra 85·días) para no fallar justo en el límite.
-function riesgoAsistencia({ dias, presentes, ultimaFecha }) {
+function riesgoAsistencia({
+  dias, presentes, ultimaFecha, fin,
+}) {
   if (!Number.isInteger(dias) || !Number.isInteger(presentes) || dias < ALERTAS.asistencia.minDias) return null;
   if (presentes * 100 >= ASISTENCIA_ALERTA * dias) return null;
   const porcentaje = porcentajeTruncado(presentes, dias);
@@ -47,7 +51,7 @@ function riesgoAsistencia({ dias, presentes, ultimaFecha }) {
   }
   // Menor n con (presentes + n) / (dias + n) ≥ 85 % ⇔ n ≥ (85·dias − 100·presentes) / 15
   const diasParaRecuperar = Math.ceil((ASISTENCIA_MINIMA * dias - 100 * presentes) / (100 - ASISTENCIA_MINIMA));
-  const diasRestantes = diasDeClaseRestantes(ultimaFecha);
+  const diasRestantes = diasDeClaseRestantes(ultimaFecha, fin);
   return { nivel: 'bajo', porcentaje, diasParaRecuperar, diasRestantes, alcanzable: diasParaRecuperar <= diasRestantes };
 }
 
@@ -58,13 +62,13 @@ const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
 // Qué le falta a un alumno con nivel 'bajo' (alertas y documentos del caso; el front lo replica):
 // 'necesita 12 días seguidos de asistencia para volver al 85 %' |
-// 'ya no alcanza el 85 % este año (quedan 5 días de clases)'
-function textoRecuperar(riesgo) {
+// 'ya no alcanza el 85 % este año (quedan 5 días de clases)'; cuando = 'este semestre' con el % semestral
+function textoRecuperar(riesgo, cuando = 'este año') {
   if (!riesgo.alcanzable) {
     const quedan = riesgo.diasRestantes
       ? `quedan ${plural(riesgo.diasRestantes, 'día de clases', 'días de clases')}`
       : 'no quedan días de clases';
-    return `ya no alcanza el ${ASISTENCIA_MINIMA} % este año (${quedan})`;
+    return `ya no alcanza el ${ASISTENCIA_MINIMA} % ${cuando} (${quedan})`;
   }
   return `necesita ${plural(riesgo.diasParaRecuperar, 'día', 'días seguidos')} de asistencia `
     + `para volver al ${ASISTENCIA_MINIMA} %`;

@@ -6,7 +6,7 @@ import { useAvisos } from '../contextos/avisos.jsx';
 import { useDetalleSync } from '../hooks/detalleSync.js';
 import { haceCuanto } from '../utilidades/fechas.js';
 import {
-  esPc, intentarSync, registrarSync, rellenoEnCurso, sincronizarPortal, tareaEnCurso, ultimaSync,
+  esPc, intentarSync, registrarSync, rellenoEnCurso, semestreEnCurso, sincronizarPortal, tareaEnCurso, ultimaSync,
 } from '../servicios/portal.js';
 
 // Sub-barra de toda la app: última sincronización con el portal y botón "Sincronizar".
@@ -17,7 +17,8 @@ import {
 // Al terminar bien avisa con onSincronizado (el layout vuelve a montar la página abierta para que
 // recargue sus datos), muestra un aviso flotante y el menú recalcula las alertas pendientes.
 // - Después de la primera sincronización completa buena (en el PC, desde cualquier botón), portal.js
-//   completa en segundo plano el resto del año escolar (completarAnio → evento 'relleno-anio').
+//   completa en segundo plano el resto del año escolar, primero el semestre actual (completarAnio →
+//   evento 'relleno-anio').
 //   La barra muestra el avance y, al terminar, vuelve a montar la página sola; si hay un formulario
 //   abierto o se está escribiendo, espera a que se cierre para no perder lo escrito.
 // ¿Hay algo a medio hacer en la pantalla? (hoja/diálogo abierto, o un campo con texto enfocado)
@@ -67,11 +68,24 @@ export default function BarraSincronizacion({ onSincronizado }) {
     return false;
   };
 
-  // Fase 2: espera la promesa de completarAnio (nunca lanza) y avisa cómo terminó
+  // Fase 2: espera la promesa de completarAnio (nunca lanza) y avisa cómo terminó. Si se completa en
+  // dos tramos, al terminar el del semestre actual ya refresca la vista (el resto sigue en segundo plano)
   const seguirRelleno = async (promesa) => {
     if (!promesa || siguiendo.current === promesa) return;
     siguiendo.current = promesa;
     setCompletando(true);
+    semestreEnCurso()?.then((listo) => {
+      if (!listo || !montado.current || siguiendo.current !== promesa) return;
+      window.dispatchEvent(new Event('alertas-actualizadas'));
+      const alTiro = refrescarVista();
+      avisar({
+        tipo: 'ok',
+        texto: alTiro
+          ? 'Semestre actual completo; el resto del año sigue descargándose en segundo plano.'
+          : 'Semestre actual completo. La vista se actualizará al cerrar el formulario abierto.',
+        duracion: 6000,
+      });
+    });
     const resultado = await promesa;
     if (!montado.current) return;
     setCompletando(false);

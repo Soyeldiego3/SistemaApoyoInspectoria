@@ -45,4 +45,17 @@ test('asistencia en riesgo: solo los que faltaron dentro del período', () => {
   assert.deepEqual(enRiesgo(detectarAlertas(db, { desde: DIAS.at(-5), hasta })), ['22222222-2']);
   // Todo noviembre (o el año escolar): los dos
   assert.deepEqual(enRiesgo(detectarAlertas(db, { desde: '2026-11-01', hasta })), ['11111111-1', '22222222-2']);
+
+  // Filtrando por semestre el % es del semestre: con uno que empieza después de las faltas de
+  // comienzos de mes, el primero ya no está en riesgo y el segundo queda entre 85 % y 90 %
+  const semestre = { numero: 2, desde: DIAS[4], hasta: '2026-12-18' };
+  const { alertas } = detectarAlertas(db, { desde: DIAS[4], hasta, semestre });
+  const riesgo = alertas.filter((a) => a.tipo === 'asistencia_riesgo');
+  assert.deepEqual(riesgo.map((a) => a.rut), ['22222222-2']);
+  assert.match(riesgo[0].titulo, /^Asistencia del 2\.º semestre 88,2 %/);
+  assert.equal(riesgo[0].clave, '22222222-2:asistencia_riesgo:2026-s2'); // gestión aparte de la del año
+  // Sin semestre, el mismo alumno lleva el % del año (4 faltas en noviembre) y la clave del año
+  const anual = detectarAlertas(db, { desde: DIAS[4], hasta }).alertas.find((a) => a.tipo === 'asistencia_riesgo');
+  assert.match(anual.titulo, /^Asistencia del año 80,9 %/);
+  assert.equal(anual.clave, '22222222-2:asistencia_riesgo:2026');
 });

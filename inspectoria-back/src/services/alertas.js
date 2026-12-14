@@ -304,10 +304,15 @@ function detectarAnotaciones(db, { desde, hasta, curso }) {
 // { alumnos: [{ rut, nombres, apellidos, curso, dias, faltas, justificadas, desde, fechasFaltas,
 //   riesgo }], faltanMeses } ordenados del % más bajo al más alto. faltanMeses: true si falta
 // descargar algún mes del año escolar (el % es solo de lo descargado). La usan las alertas e Inicio.
-function asistenciaEnRiesgo(db, { hasta, curso }) {
+// Con `inicio` y `fin` (un semestre) el % se cuenta desde `inicio` y los días que quedan para
+// recuperarlo, hasta `fin`; sin ellos, el año.
+function asistenciaEnRiesgo(db, {
+  hasta, curso, inicio, fin,
+}) {
   const anio = hasta.slice(0, 4);
+  const desde = inicio || `${anio}-01-01`;
   const porAlumno = new Map();
-  for (const registro of obtenerRegistrosAsistencia(db, { desde: `${anio}-01-01`, hasta, curso })) {
+  for (const registro of obtenerRegistrosAsistencia(db, { desde, hasta, curso })) {
     const k = `${registro.rut}::${registro.curso}`;
     if (!porAlumno.has(k)) porAlumno.set(k, { rut: registro.rut, curso: registro.curso, filas: [] });
     porAlumno.get(k).filas.push(registro);
@@ -317,7 +322,7 @@ function asistenciaEnRiesgo(db, { hasta, curso }) {
   for (const { rut, curso: cursoAlumno, filas } of porAlumno.values()) {
     const faltas = filas.filter(esFalta);
     const riesgo = riesgoAsistencia({
-      dias: filas.length, presentes: filas.length - faltas.length, ultimaFecha: filas.at(-1).fecha,
+      dias: filas.length, presentes: filas.length - faltas.length, ultimaFecha: filas.at(-1).fecha, fin,
     });
     if (!riesgo) continue;
     // Última falta con la que el % del año pasó de ≥85 % a <85 % (solo si hoy sigue bajo; se cuenta
@@ -351,23 +356,36 @@ function asistenciaEnRiesgo(db, { hasta, curso }) {
     });
   }
   alumnos.sort((a, b) => a.riesgo.porcentaje - b.riesgo.porcentaje || a.apellidos.localeCompare(b.apellidos));
-  const { faltantes } = resolverRango(db, { desde: `${anio}-03-01`, hasta, tipo: 'inasistencias' });
+  const inicioEscolar = `${anio}-03-01`;
+  const { faltantes } = resolverRango(db, {
+    desde: desde > inicioEscolar ? desde : inicioEscolar, hasta, tipo: 'inasistencias',
+  });
   return { alumnos, faltanMeses: Boolean(faltantes.asistencia?.meses?.length) };
 }
 
-// El % es del año escolar, pero solo se alerta a quienes faltaron dentro del período elegido
-// (con "Últimos 30 días", los que siguen faltando; con "Año escolar", todos los en riesgo)
-function detectarAsistenciaRiesgo(db, { desde, hasta, curso }) {
-  const { alumnos, faltanMeses } = asistenciaEnRiesgo(db, { hasta, curso });
+const NOMBRE_SEMESTRE = { 1: '1.er semestre', 2: '2.º semestre' };
+
+// El % es del año escolar (o del semestre, si se filtra por semestre: `semestre` = { numero, desde,
+// hasta }), pero solo se alerta a quienes faltaron dentro del período elegido (con "Últimos 30 días",
+// los que siguen faltando; con un semestre, todos los en riesgo en él)
+function detectarAsistenciaRiesgo(db, {
+  desde, hasta, curso, semestre,
+}) {
+  const { alumnos, faltanMeses } = asistenciaEnRiesgo(db, {
+    hasta, curso, inicio: semestre?.desde, fin: semestre?.hasta,
+  });
+  const de = semestre ? `del ${NOMBRE_SEMESTRE[semestre.numero]}` : 'del año';
   return alumnos.filter((a) => a.fechasFaltas.some((fecha) => fecha >= desde)).map((a) => {
     const { riesgo } = a;
     const porcentaje = textoPorcentaje(riesgo.porcentaje);
     const titulo = riesgo.nivel === 'bajo'
-      ? `Asistencia del año ${porcentaje} %, bajo el ${ASISTENCIA_MINIMA} %: ${textoRecuperar(riesgo)}`
-      : `Asistencia del año ${porcentaje} %: con ${riesgo.margen + 1} ${riesgo.margen + 1 === 1 ? 'falta' : 'faltas'} más `
+      ? `Asistencia ${de} ${porcentaje} %, bajo el ${ASISTENCIA_MINIMA} %: ${textoRecuperar(riesgo, semestre ? 'este semestre' : 'este año')}`
+      : `Asistencia ${de} ${porcentaje} %: con ${riesgo.margen + 1} ${riesgo.margen + 1 === 1 ? 'falta' : 'faltas'} más `
         + `baja del ${ASISTENCIA_MINIMA} %`;
+    // La gestión del semestre es aparte de la del año ('2026-s2')
+    const variante = semestre ? `${hasta.slice(0, 4)}-s${semestre.numero}` : hasta.slice(0, 4);
     return {
-      clave: clave(a.rut, 'asistencia_riesgo', hasta.slice(0, 4)),
+      clave: clave(a.rut, 'asistencia_riesgo', variante),
       tipo: 'asistencia_riesgo',
       prioridad: riesgo.nivel === 'bajo' ? 'alta' : 'media',
       rut: a.rut, nombres: a.nombres, apellidos: a.apellidos, curso: a.curso,
@@ -383,7 +401,7 @@ function detectarAsistenciaRiesgo(db, { desde, hasta, curso }) {
             textoPorcentaje(porcentajeTruncado(a.dias - a.faltas + a.justificadas, a.dias))
           } %, y el director puede autorizarla con menos (Decreto 67).`
           : '.'),
-      // Las faltas del año (chips y conteos)
+      // Las faltas del año o del semestre (chips y conteos)
       evidencia: [...a.fechasFaltas],
       // Lo que devuelve a pendientes una alerta ya atendida: una falta nueva SIN justificar o haber
       // bajado del 85 % después (una falta ya justificada no le pide nada nuevo al inspector)
@@ -394,8 +412,11 @@ function detectarAsistenciaRiesgo(db, { desde, hasta, curso }) {
   });
 }
 
-// Devuelve { alertas, datosSuficientes, diasConDatos }
-function detectarAlertas(db, { desde, hasta, curso }) {
+// Devuelve { alertas, datosSuficientes, diasConDatos }. `semestre` (opcional): { numero, desde, hasta }
+// para que la alerta de asistencia use el % del semestre
+function detectarAlertas(db, {
+  desde, hasta, curso, semestre,
+}) {
   if (!desde || !hasta) return { alertas: [], datosSuficientes: false, diasConDatos: 0 };
   const calendario = calendarioClases(db);
   const diasConDatos = [...calendario.dias].filter((d) => d >= desde && d <= hasta).length;
@@ -428,7 +449,9 @@ function detectarAlertas(db, { desde, hasta, curso }) {
   // de asistencia diaria del período (la del año sí se limita a quienes faltaron en él)
   alertas.push(...detectarLicencias(db, { desde, hasta, curso }));
   alertas.push(...detectarFaltasBloque(db, { desde, hasta, curso }));
-  alertas.push(...detectarAsistenciaRiesgo(db, { desde, hasta, curso }));
+  alertas.push(...detectarAsistenciaRiesgo(db, {
+    desde, hasta, curso, semestre,
+  }));
   alertas.push(...detectarAnotaciones(db, { desde, hasta, curso }));
 
   for (const alerta of alertas) {
