@@ -306,18 +306,6 @@ const diasHabiles=(y,m)=>Array.from({length:new Date(y,m,0).getDate()},(_,i)=>{c
 const lectivos=m=>diasHabiles(ANIO,m).filter(d=>!d.fer&&d.f<=TODAY);
 const cerrado=m=>iso(ANIO,m,new Date(ANIO,m,0).getDate())<TODAY;
 function ultimosHabiles(n){const out=[],d=fecha(TODAY),tope=new Date(ANIO-1,0,1);while(out.length<n&&d>=tope){const f=iso(d.getFullYear(),d.getMonth()+1,d.getDate());if(esDia(f))out.push(f);d.setDate(d.getDate()-1)}return out}
-// Días de clases desde el fin de las vacaciones de invierno hasta hoy, del más reciente al más antiguo.
-// Vacaciones = último tramo, desde junio, de 5 o más días de lunes a viernes seguidos en feriados. Sin vacaciones terminadas antes de hoy: null.
-function habilesDesdeInvierno(){
-  let run=0,ult=null,fin=null;const d=new Date(ANIO,5,1);
-  for(let f=iso(ANIO,6,1);f<=TODAY;d.setDate(d.getDate()+1),f=iso(d.getFullYear(),d.getMonth()+1,d.getDate())){
-    const w=d.getDay();if(w===0||w===6)continue;
-    if(FER.has(f)){run++;ult=f}else{if(run>=5)fin=ult;run=0}
-  }
-  if(!fin)return null;
-  const dias=[];for(let f=TODAY;f>fin;){if(esDia(f))dias.push(f);const x=fecha(f);x.setDate(x.getDate()-1);f=iso(x.getFullYear(),x.getMonth()+1,x.getDate())}
-  return dias.length?{desde:dias[dias.length-1],dias}:null;
-}
 
 // Asistencia de un curso en un mes, con los porcentajes mensual y anual de cada alumno.
 function detalleMes(curso,m){
@@ -586,12 +574,11 @@ const LISTAS={
 };
 function vLista(id){
   const L=LISTAS[id],F={curso:'',q:''},todos=[];
-  // Atrasos: todo el 2.º semestre (desde las vacaciones de invierno); retiros y reingresos: últimos 20 días hábiles.
-  const V=id==='atrasos'?habilesDesdeInvierno():null;
-  (V?V.dias:ultimosHabiles(20)).forEach(f=>ORD.forEach(a=>{const r=L.fn(a,f);if(r)todos.push({a,f,r})}));
+  // Atrasos: sin límite (todos los registrados); retiros y reingresos: últimos 20 días hábiles.
+  ultimosHabiles(id==='atrasos'?Infinity:20).forEach(f=>ORD.forEach(a=>{const r=L.fn(a,f);if(r)todos.push({a,f,r})}));
   W(head(id)+'<div class="filters">'+sel('fCurso','Curso',TODOS,'')+
     '<div><label for="fQ">Buscar</label><input id="fQ" type="search" placeholder="Nombre o RUT" autocomplete="off"></div></div>'+
-    '<p class="count" id="cnt"></p><div class="tw" id="tbl"></div><p class="note">'+(V?'Atrasos desde el '+fmt(V.desde)+', después de las vacaciones de invierno.':'Registros de los últimos 20 días hábiles.')+' Datos de ejemplo.</p>');
+    '<p class="count" id="cnt"></p><div class="tw" id="tbl"></div><p class="note">'+(id==='atrasos'?'Todos los atrasos registrados.':'Registros de los últimos 20 días hábiles.')+' Datos de ejemplo.</p>');
   redraw=()=>{
     const q=F.q.trim().toLowerCase();
     const rows=todos.filter(x=>(!F.curso||x.a.curso===F.curso)&&(!q||(nombre(x.a)+' '+x.a.rut).toLowerCase().includes(q)));
