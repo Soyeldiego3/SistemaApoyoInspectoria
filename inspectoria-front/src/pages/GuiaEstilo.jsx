@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarPlus, FileText, RefreshCw } from 'lucide-react';
+import { CalendarPlus, FileText, RefreshCw, Trash2 } from 'lucide-react';
 import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
 import Subsecciones from '../components/ui/Subsecciones.jsx';
 import MenuAcciones from '../components/ui/MenuAcciones.jsx';
@@ -18,6 +18,7 @@ import Paginacion from '../components/ui/Paginacion.jsx';
 import BotonOrden from '../components/ui/BotonOrden.jsx';
 import RangoSlider from '../components/ui/RangoSlider.jsx';
 import SinClases from '../components/ui/SinClases.jsx';
+import DialogoConfirmar from '../components/ui/DialogoConfirmar.jsx';
 import { TarjetaError } from '../components/ui/PantallaError.jsx';
 import { resumenError } from '../utilidades/errores.js';
 import { ORDENES_ALERTAS } from '../logica/filtrosAuditar.js';
@@ -65,6 +66,7 @@ export default function GuiaEstilo() {
   const [aviso, setAviso] = useState('');
   const [rango, setRango] = useState({ desde: 2, hasta: 9 });
   const [asignatura, setAsignatura] = useState('');
+  const [confirmando, setConfirmando] = useState(false);
   const accion = (texto) => () => setAviso(`Acción de ejemplo: ${texto}`);
 
   return (
@@ -151,7 +153,7 @@ export default function GuiaEstilo() {
               {/* Paginacion: la usan TablaGestion y los grupos de Auditoría → Alertas. Cada lista paginada va
                   dentro de ListaEstable (no se achica al pasar de página; la usa la tabla de abajo) */}
               <Paginacion pagina={pagina} total={7} onCambiar={setPagina} etiqueta="Páginas de ejemplo" />
-              {/* BotonOrden: cicla el orden (Auditoría → A quién citar y Alertas); ancho fijo = texto más largo */}
+              {/* BotonOrden: cicla el orden (Auditoría → Alertas y Alumnos); ancho fijo = texto más largo */}
               <div><BotonOrden opciones={ORDENES_ALERTAS} valor={orden} onChange={setOrden} /></div>
               <div><BotonOrden opciones={ORDENES_ALERTAS} valor="" onChange={() => {}} deshabilitado titulo="Deshabilitado" /></div>
               {/* RangoSlider: normal, compacto (barra de Alumnos) y deshabilitado ("Al día") */}
@@ -161,6 +163,18 @@ export default function GuiaEstilo() {
                 etiqueta="Cantidad" unidad="pendientes" />
               <RangoSlider compacto deshabilitado min={0} max={0} desde={0} hasta={0} onChange={() => {}}
                 etiqueta="Cantidad" unidad="pendientes" titulo="Deshabilitado" />
+              {/* DialogoConfirmar: confirmación con el aspecto de la app, en vez de window.confirm
+                  (Ajustes → Teléfonos conectados → Desconectar) */}
+              <div>
+                <button type="button" className="btn ghost" style={{ width: 'auto' }} onClick={() => setConfirmando(true)}>
+                  <Trash2 size={16} aria-hidden="true" /> Abrir confirmación
+                </button>
+              </div>
+              <DialogoConfirmar abierto={confirmando} titulo="¿Eliminar el elemento de ejemplo?" Icono={Trash2} peligro
+                textoConfirmar="Eliminar" onCancelar={() => setConfirmando(false)}
+                onConfirmar={() => { setConfirmando(false); setAviso('Acción de ejemplo: Eliminar'); }}>
+                <p>No se puede deshacer. Esto es solo un ejemplo: no borra nada.</p>
+              </DialogoConfirmar>
             </section>
           </div>
         </>

@@ -167,9 +167,8 @@ export default function ExportarImportarSheet({ abierto, onCerrar, onImportado }
     if (nuevo === 'master' || nuevo === 'asistenciaMensual') setFormato('excel');
   };
   const parametros = () => {
-    const params = { documento, curso, formato };
-    if (!esMaster) Object.assign(params, fechas);
-    return params;
+    // Todos los documentos (también el Master) se exportan del período elegido
+    return { documento, curso, formato, ...fechas };
   };
 
   const exportar = async (params = parametros()) => {
@@ -287,7 +286,7 @@ export default function ExportarImportarSheet({ abierto, onCerrar, onImportado }
     tabla: { hojas: item.resumen.hojas, totalHojas: item.resumen.totalHojas },
   });
 
-  const puedeExportar = !ocupado && cursos.length > 0 && !(!esMaster && fechasMal);
+  const puedeExportar = !ocupado && cursos.length > 0 && !fechasMal;
 
   return (
     <>
@@ -328,21 +327,19 @@ export default function ExportarImportarSheet({ abierto, onCerrar, onImportado }
                     ...cursos.map((c) => ({ valor: c, label: c })),
                   ]} />
               </div>
-              {!esMaster && (
-                <div className="field">
-                  <label htmlFor="exp-periodo">Período</label>
-                  <Desplegable id="exp-periodo" valor={periodo} disabled={ocupado} onChange={setPeriodo}
-                    etiqueta="Período" opciones={PERIODOS.filter((p) => semestreIniciado(p.id))
-                      .map((p) => ({ valor: p.id, label: p.label }))} />
-                  {periodo === 'personalizado' && (
-                    <SelectorRango className="grid2" desde={desde} hasta={hasta} etiquetas={['Fecha desde', 'Fecha hasta']}
-                      onChange={(r) => { setDesde(r.desde); setHasta(r.hasta); }} />
-                  )}
-                  {periodo === 'personalizado' && desde && hasta && hasta < desde && (
-                    <p className="muted" style={{ color: 'var(--bad)' }}>La fecha final debe ser igual o posterior a la inicial.</p>
-                  )}
-                </div>
-              )}
+              <div className="field">
+                <label htmlFor="exp-periodo">Período</label>
+                <Desplegable id="exp-periodo" valor={periodo} disabled={ocupado} onChange={setPeriodo}
+                  etiqueta="Período" opciones={PERIODOS.filter((p) => semestreIniciado(p.id))
+                    .map((p) => ({ valor: p.id, label: p.label }))} />
+                {periodo === 'personalizado' && (
+                  <SelectorRango className="grid2" desde={desde} hasta={hasta} etiquetas={['Fecha desde', 'Fecha hasta']}
+                    onChange={(r) => { setDesde(r.desde); setHasta(r.hasta); }} />
+                )}
+                {periodo === 'personalizado' && desde && hasta && hasta < desde && (
+                  <p className="muted" style={{ color: 'var(--bad)' }}>La fecha final debe ser igual o posterior a la inicial.</p>
+                )}
+              </div>
               <div className="field">
                 <label htmlFor="exp-formato">Formato</label>
                 <Desplegable id="exp-formato" valor={formato} disabled={ocupado} onChange={setFormato}

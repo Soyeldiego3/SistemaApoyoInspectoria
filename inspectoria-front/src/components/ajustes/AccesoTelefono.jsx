@@ -4,6 +4,7 @@ import Segmented from '../ui/Segmented.jsx';
 import Desplegable from '../ui/Desplegable.jsx';
 import GridLoader from '../ui/GridLoader.jsx';
 import QrInicioSesion from './QrInicioSesion.jsx';
+import TelefonosConectados from './TelefonosConectados.jsx';
 
 // "Conectar desde el teléfono" (Ajustes → Red y equipo, solo PC). Lo controla el back en
 // services/acceso_telefono.js: parte apagado al abrir la app y se apaga solo con el temporizador,
@@ -42,6 +43,10 @@ export default function AccesoTelefono() {
   const [modoPedido, setModoPedido] = useState(null); // el selector se mueve al tiro, sin esperar al back
   const [error, setError] = useState('');
   const [, setReloj] = useState(0); // refresca el "en X min"
+  // El QR se oculta cuando entra un teléfono y solo vuelve a verse si la persona lo pide.
+  // vistos: ids de sesiones que ya ocultaron el código (para no ocultarlo otra vez por las mismas)
+  const [qrOculto, setQrOculto] = useState(false);
+  const [vistos, setVistos] = useState(() => new Set());
 
   const cargar = useCallback(() => getRedInfo()
     .then((datos) => { setInfo(datos); return datos; })
@@ -49,17 +54,27 @@ export default function AccesoTelefono() {
 
   useEffect(() => { cargar(); }, [cargar]);
 
-  // Mientras está encendido se consulta seguido: el túnel tarda unos segundos en conectar y el
-  // back puede apagarlo solo (temporizador u hora de cierre)
+  // Se ajusta durante el render (no en un efecto) para que el QR ni alcance a pedir un código
+  const nuevos = (info?.sesiones || []).filter((s) => !vistos.has(s.id));
+  if (nuevos.length) {
+    setVistos(new Set([...vistos, ...nuevos.map((s) => s.id)]));
+    setQrOculto(true);
+  }
+  if (info && !info.activo && qrOculto) setQrOculto(false);
+
+  // Mientras está encendido se consulta seguido: el túnel tarda unos segundos en conectar, el
+  // back puede apagarlo solo (temporizador u hora de cierre) y un teléfono que escanea el QR
+  // debe aparecer pronto en "Teléfonos conectados"
   const iniciando = info?.activo && info.modo === 'tunel' && info.tunel.estado === 'iniciando';
   useEffect(() => {
     if (!info?.activo) return undefined;
     const intervalo = setInterval(() => {
       if (document.visibilityState === 'visible') cargar();
       setReloj((n) => n + 1);
-    }, iniciando ? 3000 : 30000);
+    // Con el QR a la vista se consulta cada 3 s: hay que ocultarlo apenas entre alguien
+    }, iniciando || !qrOculto ? 3000 : 10000);
     return () => clearInterval(intervalo);
-  }, [info?.activo, iniciando, cargar]);
+  }, [info?.activo, iniciando, qrOculto, cargar]);
 
   const cambiar = async (tipo, cambios) => {
     setCambiando(tipo);
@@ -123,7 +138,7 @@ export default function AccesoTelefono() {
         </div>
       ) : urlBase ? (
         <div style={{ display: 'grid', justifyItems: 'center', gap: 6, marginTop: 20 }}>
-          <QrInicioSesion urlBase={urlBase} />
+          <QrInicioSesion urlBase={urlBase} oculto={qrOculto} onMostrar={() => setQrOculto(false)} />
           <p className="muted" style={{ margin: 0, fontSize: '.8rem', overflowWrap: 'anywhere', textAlign: 'center' }}>
             Servidor en {urlBase.replace('https://', '')}
           </p>
@@ -142,6 +157,8 @@ export default function AccesoTelefono() {
           Se apagará a las <strong>{horaCorta(info.apagaA)}</strong> (en {tiempoRestante(info.apagaA)}).
         </p>
       )}
+
+      {info.activo && <TelefonosConectados sesiones={info.sesiones} onCambio={setInfo} />}
 
       {info.activo && enTunel && info.tunel.estado === 'error' && (
         <div style={{ marginTop: 10 }}>

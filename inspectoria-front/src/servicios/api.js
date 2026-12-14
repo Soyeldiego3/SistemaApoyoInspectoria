@@ -636,8 +636,21 @@ export async function reiniciarApp() {
   }
 }
 
+// Estado del acceso desde el teléfono; `sesiones` = teléfonos conectados con el QR
 export function getRedInfo() {
   return request('/red/info');
+}
+
+// Saca a un teléfono (su próxima acción lo lleva al login). Responde el estado, como getRedInfo
+export function desconectarTelefono(id) {
+  return request(`/red/sesiones/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+// Al cerrar sesión: el teléfono sale de la lista de conectados del PC. Nunca lanza ni redirige
+// (si la sesión ya había vencido, igual se cierra en este navegador).
+export function avisarSalida() {
+  if (!getToken()) return;
+  pedidoDirecto('/auth/salir').catch(() => {});
 }
 
 // Acceso desde el teléfono: { activo?, modo?: 'tunel'|'lan', duracionHoras?, horaCierre?: 'HH:MM' }

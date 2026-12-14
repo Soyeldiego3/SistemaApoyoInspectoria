@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, FileSignature, FileText, Lock, Printer, RotateCcw, UserRound,
 } from 'lucide-react';
@@ -18,11 +18,15 @@ import {
 import { fechaCorta } from '../utilidades/fechas.js';
 import { formatearRut } from '../utilidades/texto.js';
 
+// Pausa para ver el caso antes de que la carta lo tape
+export const ESPERA_CARTA_MS = 800;
+
 // Detalle de un caso (Fase 4): resumen, aviso si reincide, cierre con comentario y la línea de
 // tiempo (caso abierto → citaciones con su carta y resultado → cierre).
 export default function CaseDetail() {
   const { id } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const avisar = useAvisos();
   const [caso, setCaso] = useState(null);
   const [error, setError] = useState('');
@@ -44,6 +48,22 @@ export default function CaseDetail() {
       .catch((e) => { if (activo) setError(e.message || 'No se pudo cargar el caso.'); });
     return () => { activo = false; };
   }, [id]);
+
+  // Recién citado (CitarApoderado): cuando el caso ya se ve, se abre la carta. Se quita del
+  // historial para que no vuelva a abrirse al regresar o recargar
+  const abrirCarta = location.state?.abrirCarta;
+  const casoVisible = String(caso?.id_caso) === id;
+  useEffect(() => {
+    if (!abrirCarta || !casoVisible) return undefined;
+    const espera = setTimeout(() => {
+      const { abrirCarta: _, ...resto } = location.state;
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: resto });
+      carta.abrir(abrirCarta);
+    }, ESPERA_CARTA_MS);
+    return () => clearTimeout(espera);
+  }, [abrirCarta, casoVisible]); // eslint-disable-line react-hooks/exhaustive-deps
+  // La pantalla de origen pudo quedar desplazada: el caso se ve desde arriba
+  useEffect(() => { if (location.state?.abrirCarta) window.scrollTo(0, 0); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const volver = { to: location.state?.returnTo || '/casos', label: location.state?.returnLabel || 'Casos' };
   const nombre = caso ? `${caso.nombres} ${caso.apellidos}` : 'Caso';
@@ -79,8 +99,10 @@ export default function CaseDetail() {
     const modo = panel?.modo;
     setPanel(null);
     setCaso(actualizado);
+    // Al citar, la carta se abre sola para imprimirla, descargarla o enviarla
+    if (modo === 'nueva' && idCitacion) carta.abrir(idCitacion);
     avisar(modo === 'nueva'
-      ? { tipo: 'ok', texto: 'Apoderado citado.', accion: { label: 'Ver carta', onClick: () => carta.abrir(idCitacion) } }
+      ? { tipo: 'ok', texto: 'Apoderado citado.' }
       : { tipo: 'ok', texto: `Resultado guardado. El caso quedó "${ESTADOS_CASO[actualizado.estado]?.label || actualizado.estado}".` });
   };
 
@@ -99,6 +121,13 @@ export default function CaseDetail() {
             {puedeCitar && !caso.proximaCitacion && (
               <button type="button" className="btn" onClick={() => setPanel({ modo: 'nueva' })}>
                 <CalendarPlus size={16} aria-hidden="true" /> Nueva citación
+              </button>
+            )}
+            {/* Con una citación agendada, su carta queda a mano (también está en el historial) */}
+            {caso.proximaCitacion && (
+              <button type="button" className="btn" onClick={() => carta.abrir(caso.proximaCitacion.id_citacion)}
+                title={`Ver, imprimir o enviar la carta de la citación del ${fechaHora(caso.proximaCitacion)}`}>
+                <FileText size={16} aria-hidden="true" /> Ver carta
               </button>
             )}
             <Link className="btn ghost" {...ficha}><UserRound size={16} aria-hidden="true" /> Ver ficha</Link>

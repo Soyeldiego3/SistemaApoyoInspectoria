@@ -38,6 +38,11 @@ function canjearCodigo(codigo) {
   const datos = codigos.get(codigo);
   codigos.delete(codigo);
   if (!datos || datos.exp <= Date.now()) return null;
+  // Entró un teléfono: los demás códigos ya mostrados de esa cuenta dejan de servir. Para agregar
+  // otro, el PC tiene que pedir un código nuevo (lo confirma la persona en la pantalla)
+  for (const [otro, d] of codigos) {
+    if (d.usuarioId === datos.usuarioId) codigos.delete(otro);
+  }
   return { usuarioId: datos.usuarioId, huella: datos.huella };
 }
 

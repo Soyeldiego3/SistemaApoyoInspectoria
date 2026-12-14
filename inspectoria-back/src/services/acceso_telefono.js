@@ -15,6 +15,7 @@ const tunel = require('./tunel');
 const { infoLan } = require('./red');
 const auditoria = require('./auditoria_sistema');
 const { invalidarTodos: invalidarCodigosQr } = require('./qr_login');
+const sesionesTelefono = require('./sesiones_telefono');
 
 const MODOS = ['tunel', 'lan'];
 const DURACIONES_HORAS = [1, 2, 4, 8];
@@ -77,6 +78,8 @@ function obtenerEstado() {
     duraciones: DURACIONES_HORAS,
     lan: infoLan(),
     tunel: tunel.obtenerEstado(),
+    // Teléfonos que entraron con el QR en este encendido (Ajustes → Teléfonos conectados)
+    sesiones: sesionesTelefono.listar(),
   };
 }
 
@@ -157,6 +160,7 @@ function desactivar(motivo = 'manual', usuario = null) {
   estado = { activo: false, id: null, modo: null, activadoEn: null, apagaA: null, motivoApagado: estabaActivo ? motivo : estado.motivoApagado };
   tunel.detenerTunel();
   invalidarCodigosQr();
+  sesionesTelefono.cerrarTodas();
   if (estabaActivo) registrar('red.acceso_apagado', usuario, { motivo });
   return enCola(async () => {
     if (!estado.activo) await cerrarTodo();

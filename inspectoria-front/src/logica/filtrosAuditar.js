@@ -10,12 +10,6 @@ export const memoriaAuditar = {
   // { tab, tipo, curso, periodo, desde, hasta, q, diaClase, fechaClase } o null si aún no se ha entrado a Auditar
   // (q = texto del buscador; diaClase/fechaClase = día de la pestaña "Por clase")
   filtros: null,
-  // "A quién citar": todos | alta | media | baja
-  nivel: 'todos',
-  // "A quién citar": orden de la lista (ver ORDENES_PRIORIDAD)
-  ordenPrioridad: 'alta',
-  // "A quién citar": página actual para la combinación de filtros `clave` (vuelve a 1 si cambia)
-  paginaPrioridad: { clave: '', pagina: 1 },
   // "Por clase", todos los cursos: Set de cursos abiertos; null = solo el primero
   clasesAbiertas: null,
   // "Alertas": nuevas | gestionadas | todas
@@ -102,40 +96,10 @@ export function agruparPorAlumno(alertas = []) {
   });
 }
 
-// Orden de "A quién citar" (BotonOrden). El primero es el del back (prioridad alta → media → baja).
-// `corto`: texto del botón; `label`: descripción completa (title / lectores de pantalla).
-export const ORDENES_PRIORIDAD = [
-  { id: 'alta', corto: 'Por prioridad', label: 'Prioridad alta primero' },
-  { id: 'media', corto: 'Media primero', label: 'Prioridad media primero' },
-  { id: 'asistencia', corto: 'Menor asistencia', label: 'Menor asistencia del año primero' },
-  { id: 'pendientes', corto: 'Más pendientes', label: 'Más faltas y atrasos sin justificar primero' },
-];
-
-// Órdenes de A quién citar para el nivel elegido: "Media primero" solo sirve viendo todos los niveles
-export const opcionesOrdenPrioridad = (nivel) => ORDENES_PRIORIDAD
-  .filter((o) => nivel === 'todos' || o.id !== 'media');
-
 // Siguiente opción de un BotonOrden (vuelve a la primera al final; un valor desconocido → la primera)
 export function siguienteOrden(opciones, valor) {
   const actual = opciones.findIndex((o) => o.id === valor);
   return opciones[actual === -1 ? 0 : (actual + 1) % opciones.length].id;
-}
-
-// Copia de `lista` (alumnos de /auditoria/prioridad) en el orden pedido; sort estable
-export function ordenarPrioridad(lista, orden) {
-  if (orden === 'media') {
-    const peso = { media: 0, alta: 1 };
-    return [...lista].sort((a, b) => (peso[a.nivel] ?? 2) - (peso[b.nivel] ?? 2));
-  }
-  if (orden === 'asistencia') {
-    const pct = (a) => (a.porcentajeAsistencia == null ? Infinity : a.porcentajeAsistencia);
-    return [...lista].sort((a, b) => pct(a) - pct(b));
-  }
-  if (orden === 'pendientes') {
-    const total = (a) => (a.componentes?.inasistenciasSinJustificar || 0) + (a.componentes?.atrasosSinJustificar || 0);
-    return [...lista].sort((a, b) => total(b) - total(a));
-  }
-  return [...lista];
 }
 
 // Períodos que acepta la pestaña Alertas: las alertas de patrón necesitan al menos 15 días de clase
@@ -147,7 +111,7 @@ export const PERIODOS_ALERTAS = ['30dias', 'mes', 'semestre1', 'semestre2', 'per
 // Aviso del menú (número rojo sobre "Auditoría"): alumnos con alertas pendientes con el período y el
 // curso elegidos en Auditoría (la búsqueda y el tipo de alerta no cuentan). Sin filtros guardados (no
 // se ha entrado a Auditoría desde que se abrió la app) o con un período que Alertas no acepta (p. ej.
-// "Hoy" en A quién citar): "Últimos 30 días", como Auditoría al pasar a Alertas.
+// "Hoy" en Comparar cursos): "Últimos 30 días", como Auditoría al pasar a Alertas.
 // Al hacer clic se abre exactamente esa vista (Alertas → Pendientes), así el número coincide.
 export const PERIODO_AVISO = '30dias';
 export function filtrosAviso(filtros = memoriaAuditar.filtros) {

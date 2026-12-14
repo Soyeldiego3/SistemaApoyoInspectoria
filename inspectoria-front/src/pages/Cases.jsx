@@ -274,8 +274,10 @@ export default function Cases() {
     const modo = panel?.modo;
     setPanel(null);
     recargar();
+    // Al citar, la carta se abre sola para imprimirla, descargarla o enviarla
+    if (modo === 'nueva' && idCitacion) carta.abrir(idCitacion);
     avisar(modo === 'nueva'
-      ? { tipo: 'ok', texto: `Apoderado de ${nombreDe(caso)} citado.`, accion: { label: 'Ver carta', onClick: () => carta.abrir(idCitacion) } }
+      ? { tipo: 'ok', texto: `Apoderado de ${nombreDe(caso)} citado.` }
       : { tipo: 'ok', texto: `Resultado guardado. El caso quedó "${ESTADOS_CASO[caso.estado]?.label || caso.estado}".` });
   };
 

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import {
-  cerrarSesion, getCuenta, getToken, login as apiLogin, loginConQr as apiLoginConQr,
+  avisarSalida, cerrarSesion, getCuenta, getToken, login as apiLogin, loginConQr as apiLoginConQr,
 } from '../servicios/api.js';
 
 const AuthContext = createContext(null);
@@ -11,6 +11,7 @@ export function AuthProvider({ children }) {
   const [cargando, setCargando] = useState(true);
 
   const salir = () => {
+    avisarSalida(); // antes de borrar el token: lo necesita para identificarse
     cerrarSesion();
     setUsuario(null);
     setRol(null);

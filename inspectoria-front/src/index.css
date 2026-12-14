@@ -327,11 +327,6 @@ a { color: inherit; text-decoration: none; }
 .audit-filter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .audit-filter-grid .selector-btn { padding: 11px 10px; font-size: .82rem; }
 .audit-filter-grid > :last-child { grid-column: 1 / -1; }
-/* A quién citar: nivel (desplegable, ocupa el resto) + botón de orden que cicla (ancho natural) */
-.prioridad-filtros { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
-/* El desplegable cede espacio (su texto se corta con "…"); el botón conserva su ancho */
-.prioridad-filtros > .selector { flex: 1 1 0; min-width: 0; }
-.prioridad-filtros .selector-btn { padding: 11px 10px; font-size: .82rem; }
 /* Botón de orden que cicla (BotonOrden.jsx): mismo alto y estilo que un desplegable; el ancho
    es el del texto más largo (todos apilados en una celda, solo el activo visible) */
 .boton-orden { flex: none; width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 11px 12px;
@@ -360,7 +355,7 @@ a { color: inherit; text-decoration: none; }
   .filtros-con-orden { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .filtros-con-orden > .boton-orden { grid-column: 1 / -1; justify-self: end; }
 }
-/* Segunda fila de la tarjeta de filtros: los de la pestaña (Alertas / A quién citar), por portal */
+/* Segunda fila de la tarjeta de filtros: los de la pestaña (Alertas), por portal */
 .audit-filtros-tab { grid-column: 1 / -1; border-top: 1px solid var(--borde); padding-top: 10px; }
 .audit-filtros-tab:empty { display: none; }
 /* Línea del contador: cifra · detalle · detalle (ⓘ); hace salto de línea en el teléfono */
@@ -505,10 +500,6 @@ a { color: inherit; text-decoration: none; }
 .msg.aviso.en-linea { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .msg.aviso.en-linea p { flex: 1 1 320px; min-width: 0; }
 .msg.aviso.en-linea .btn { flex: none; margin-top: 0; }
-.audit-meta { display: block; }
-.audit-senales { margin-top: 8px; }
-.audit-razones { display: block; margin-top: 6px; font-size: .8rem; }
-.audit-nivel { flex-direction: column; align-items: flex-end; }
 
 /* Badge de alertas nuevas sobre "Auditar" */
 .nav-icono { position: relative; display: inline-grid; place-items: center; }
@@ -1206,6 +1197,9 @@ button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 
 @media (max-width: 599px) {
   .pagina-cab:has(.pagina-cab-acciones .btn) { grid-template-columns: minmax(0, 1fr); }
   .pagina-cab-acciones { flex-wrap: wrap; }
+  /* El ⋮ va al extremo derecho (también si baja de línea): su lista se abre hacia la izquierda y
+     pegado a la izquierda quedaba fuera de la pantalla */
+  .pagina-cab-acciones .menu-acciones { margin-left: auto; }
 }
 /* Gráficos: barra de herramientas con la escala, el período (‹ ›) y el curso; una fila en el PC */
 .graficos-herramientas { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px; }
@@ -1664,7 +1658,7 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
   .alumnos-barra { grid-template-columns: minmax(0, 1fr) minmax(240px, 340px) auto; grid-template-areas: "conteo rango acciones"; }
 }
 
-/* Tarjetas de alumno parejas (solo en Alumnos; A quién citar usa .item.alumno con su propio diseño):
+/* Tarjetas de alumno parejas (Alumnos):
    nombre y curso arriba, etiquetas abajo a la izquierda; en una fila todas quedan del mismo alto */
 .alumnos-lista .item.alumno { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 10px; }
 .alumnos-lista .item.alumno > div:first-child { flex: none; }
@@ -1729,6 +1723,50 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
   .calendario-escolar-fila > input[type="text"] { grid-column: auto; }
 }
 @keyframes audit-aparece { from { opacity: 0; } to { opacity: 1; } }
+
+/* ── Teléfonos conectados (Ajustes → Red y equipo, components/ajustes/TelefonosConectados.jsx) ──
+   Una fila por teléfono: ícono · datos (crecen y se cortan) · "Desconectar". Bajo 600 px el botón baja. */
+.qr-oculto { display: grid; place-items: center; overflow: hidden; border-radius: var(--r-sm); }
+.qr-oculto > * { grid-area: 1 / 1; }
+.qr-oculto svg { filter: blur(9px); opacity: .45; }
+.qr-oculto .btn { position: relative; width: auto; display: inline-flex; align-items: center; gap: 8px; }
+.telefonos-conectados { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.telefonos-conectados h3 { margin: 0 0 10px; font-size: 1rem; }
+.telefonos-conectados > .muted { margin: 0; }
+.telefonos-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.telefono-fila {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 12px;
+  padding: 10px 12px; border-radius: var(--r-sm); background: var(--card-2);
+}
+.telefono-icono { color: var(--muted); }
+.telefono-datos { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+.telefono-datos .muted { flex-basis: 100%; font-size: .85rem; overflow-wrap: anywhere; }
+.telefono-activo { color: var(--ok); font-weight: 600; }
+.telefono-fila .btn { grid-column: 1 / -1; width: auto; justify-self: end; }
+@media (min-width: 600px) {
+  .telefono-fila { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .telefono-fila .btn { grid-column: auto; }
+}
+
+/* ── Confirmación propia (components/ui/DialogoConfirmar.jsx), en vez de window.confirm ──
+   Ícono en un círculo + título, contenido libre y los botones abajo a la derecha (en el teléfono,
+   apilados a todo el ancho con el de confirmar arriba). Con `peligro`, ícono y botón en rojo. */
+.sheet.modal.dialogo-confirmar { width: 100%; max-width: 440px; display: grid; gap: 14px; }
+.dialogo-confirmar-cab { display: flex; align-items: center; gap: 12px; }
+.dialogo-confirmar-cab h2 { margin: 0; font-size: 1.15rem; }
+.dialogo-confirmar-icono {
+  flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent);
+}
+.dialogo-confirmar.peligro .dialogo-confirmar-icono { background: var(--bad-soft); color: var(--bad); }
+.dialogo-confirmar-texto { display: grid; gap: 10px; }
+.dialogo-confirmar-texto p { margin: 0; color: var(--muted); line-height: 1.45; }
+.dialogo-confirmar-acciones { display: flex; flex-direction: column-reverse; gap: 8px; margin-top: 4px; }
+.dialogo-confirmar .btn.peligro { background: var(--bad); color: var(--on-bad); }
+@media (min-width: 600px) {
+  .dialogo-confirmar-acciones { flex-direction: row; justify-content: flex-end; }
+  .dialogo-confirmar-acciones .btn { width: auto; }
+}
 
 /* ── Pantalla de error de la interfaz (components/ui/PantallaError.jsx) ── */
 .pantalla-error { min-height: 100vh; display: grid; place-items: center; padding: 24px; }

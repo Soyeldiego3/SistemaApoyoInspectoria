@@ -2,7 +2,7 @@ import {
   afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import {
-  ORDENES_ALERTAS, agruparPorAlumno, fechasDelPeriodo, filtrosAviso, opcionesOrdenPrioridad, ordenarAlertas, ordenarPrioridad,
+  ORDENES_ALERTAS, agruparPorAlumno, fechasDelPeriodo, filtrosAviso, ordenarAlertas,
   paginar, rutaAviso, siguienteOrden, textoAviso,
 } from '../logica/filtrosAuditar.js';
 
@@ -24,7 +24,7 @@ describe('número rojo del menú (filtrosAviso, textoAviso, rutaAviso)', () => {
     expect(textoAviso(aviso)).toBe('Este mes · 7°A');
   });
 
-  it('un período que Alertas no acepta (p. ej. "Hoy" de A quién citar) cuenta 30 días', () => {
+  it('un período que Alertas no acepta (p. ej. "Hoy" de Comparar cursos) cuenta 30 días', () => {
     expect(filtrosAviso({ periodo: 'hoy', curso: '8°B' })).toMatchObject({ periodo: '30dias', curso: '8°B' });
     expect(filtrosAviso({ periodo: 'mes:2026-10' }).periodo).toBe('30dias');
   });
@@ -164,45 +164,6 @@ describe('ordenarAlertas (botón de orden de Alertas)', () => {
   });
 });
 
-describe('ordenarPrioridad (A quién citar)', () => {
-  const alumno = (rut, nivel, porcentajeAsistencia, faltas, atrasos) => ({
-    rut, nivel, porcentajeAsistencia,
-    componentes: { inasistenciasSinJustificar: faltas, atrasosSinJustificar: atrasos },
-  });
-  // Orden del back: alta → media → baja
-  const alumnos = [
-    alumno('a1', 'alta', 80, 2, 0),
-    alumno('a2', 'alta', null, 1, 6),
-    alumno('m1', 'media', 88, 0, 3),
-    alumno('m2', 'media', 89, 4, 0),
-    alumno('b1', 'baja', 95, 0, 0),
-  ];
-  const ruts = (lista) => lista.map((a) => a.rut);
-
-  it('por defecto conserva el orden del back en una copia', () => {
-    const resultado = ordenarPrioridad(alumnos, 'alta');
-    expect(ruts(resultado)).toEqual(['a1', 'a2', 'm1', 'm2', 'b1']);
-    expect(resultado).not.toBe(alumnos);
-  });
-
-  it('media primero, luego alta y baja, sin desordenar cada nivel', () => {
-    expect(ruts(ordenarPrioridad(alumnos, 'media'))).toEqual(['m1', 'm2', 'a1', 'a2', 'b1']);
-  });
-
-  it('menor asistencia del año primero; sin porcentaje al final', () => {
-    expect(ruts(ordenarPrioridad(alumnos, 'asistencia'))).toEqual(['a1', 'm1', 'm2', 'b1', 'a2']);
-  });
-
-  it('más faltas y atrasos sin justificar primero', () => {
-    expect(ruts(ordenarPrioridad(alumnos, 'pendientes'))).toEqual(['a2', 'm2', 'm1', 'a1', 'b1']);
-  });
-
-  it('no modifica la lista original', () => {
-    ordenarPrioridad(alumnos, 'asistencia');
-    expect(ruts(alumnos)).toEqual(['a1', 'a2', 'm1', 'm2', 'b1']);
-  });
-});
-
 describe('siguienteOrden (BotonOrden)', () => {
   it('recorre las opciones y vuelve a la primera', () => {
     expect(siguienteOrden(ORDENES_ALERTAS, 'alta')).toBe('media');
@@ -211,11 +172,6 @@ describe('siguienteOrden (BotonOrden)', () => {
   });
 
   it('con un valor que no está entre las opciones pasa a la primera', () => {
-    expect(siguienteOrden(opcionesOrdenPrioridad('alta'), 'media')).toBe('alta');
-  });
-
-  it('A quién citar: "Media primero" solo aparece viendo todos los niveles', () => {
-    expect(opcionesOrdenPrioridad('todos').map((o) => o.id)).toEqual(['alta', 'media', 'asistencia', 'pendientes']);
-    expect(opcionesOrdenPrioridad('alta').map((o) => o.id)).toEqual(['alta', 'asistencia', 'pendientes']);
+    expect(siguienteOrden(ORDENES_ALERTAS, 'otro')).toBe('alta');
   });
 });

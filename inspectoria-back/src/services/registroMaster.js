@@ -125,17 +125,32 @@ function agregarAlumnoExtra(wb, master, n) {
   return hoja;
 }
 
-async function exportarMaster(db, curso) {
+// Fechas YYYY-MM-DD como en el resto de la app; vacías = sin límite
+const fechaCorta = (iso) => iso.split('-').reverse().join('-');
+
+// Período del nombre del archivo: " 01-03 a 30-06" (sin año: es siempre el año escolar en curso)
+function textoPeriodo({ desde, hasta } = {}) {
+  if (!desde && !hasta) return '';
+  const corta = (iso) => fechaCorta(iso).slice(0, 5);
+  if (desde && hasta) return ` ${corta(desde)} a ${corta(hasta)}`;
+  return desde ? ` desde ${corta(desde)}` : ` hasta ${corta(hasta)}`;
+}
+
+// { desde, hasta } opcionales: solo las inasistencias (y los días trabajados de D1) de ese
+// período, p. ej. un semestre. Sin período, todo el año escolar cargado.
+async function exportarMaster(db, curso, { desde = '', hasta = '' } = {}) {
   const alumnos = alumnosDelCurso(db, curso);
   if (!alumnos.length) throw new ErrorRegistro(404, `No hay alumnos cargados para el curso ${curso}.`);
+  const rango = { desde: desde || '0000-01-01', hasta: hasta || '9999-12-31' };
 
   const dias = db.prepare(`
     SELECT COUNT(DISTINCT s.fecha) AS total, MAX(s.fecha) AS ultima
     FROM asistencia s
     JOIN matricula m ON m.id_matricula = s.id_matricula
     JOIN curso c ON c.id_curso = m.id_curso
-    WHERE c.nombre = ? AND m.anio = (SELECT MAX(anio) FROM matricula)
-  `).get(curso);
+    WHERE c.nombre = @curso AND m.anio = (SELECT MAX(anio) FROM matricula)
+      AND s.fecha BETWEEN @desde AND @hasta
+  `).get({ curso, ...rango });
 
   const consultaInasistencias = db.prepare(`
     SELECT s.fecha,
@@ -143,6 +158,7 @@ async function exportarMaster(db, curso) {
       ${sqlUltimoTipo('@rut', 's.fecha', 'inasistencia', 'observacion')} AS observacion
     FROM asistencia s
     WHERE s.id_matricula = @id_matricula AND s.estado IN ('A', 'F')
+      AND s.fecha BETWEEN @desde AND @hasta
     ORDER BY s.fecha
   `);
 
@@ -151,6 +167,7 @@ async function exportarMaster(db, curso) {
   const master = wb.getWorksheet('MASTER');
   const legible = cursoLegible(curso);
   const advertencias = [];
+  if ((desde || hasta) && !dias.total) advertencias.push('No hay asistencia registrada en el período elegido.');
 
   master.getCell('D1').value = dias.total || 0;
   if (dias.ultima) {
@@ -171,7 +188,7 @@ async function exportarMaster(db, curso) {
     master.getCell(`B${FILA_PRIMER_ALUMNO + n - 1}`).value = nombre;
     hoja.getCell('A1').value = { formula: `MASTER!B${FILA_PRIMER_ALUMNO + n - 1}`, result: nombre };
 
-    let registros = consultaInasistencias.all({ rut: alumno.rut, id_matricula: alumno.id_matricula });
+    let registros = consultaInasistencias.all({ rut: alumno.rut, id_matricula: alumno.id_matricula, ...rango });
     if (registros.length > MAX_REGISTROS) {
       advertencias.push(`${nombre}: tiene ${registros.length} inasistencias; el formato admite ${MAX_REGISTROS}.`);
       registros = registros.slice(0, MAX_REGISTROS);
@@ -218,7 +235,7 @@ async function exportarMaster(db, curso) {
   const buffer = await wb.xlsx.writeBuffer();
   return {
     buffer: Buffer.from(buffer),
-    nombreArchivo: `Master de registro inasistencia justificadas ${legible}.xlsx`,
+    nombreArchivo: `Master de registro inasistencia justificadas ${legible}${textoPeriodo({ desde, hasta })}.xlsx`,
     advertencias,
   };
 }
@@ -379,6 +396,6 @@ function importarMaster(db, cursoElegido, buffer, { transaccion }) {
 }
 
 module.exports = {
-  ErrorRegistro, exportarMaster, importarMaster, cursoLegible, cursoDesdeTexto,
+  ErrorRegistro, exportarMaster, importarMaster, cursoLegible, cursoDesdeTexto, textoPeriodo,
   claveCurso, buscadorDeAlumnos, alumnosDelCurso,
 };

@@ -59,9 +59,9 @@ describe('botón de orden', () => {
 });
 
 describe('conteosChips', () => {
-  it('cuenta los alumnos de cada chip (un alumno puede estar en varios)', () => {
+  it('cuenta los alumnos de cada chip (un alumno puede estar en varios; "todos" incluye a los al día)', () => {
     const lista = [...ALUMNOS, { rut: 'e', pendientes: 0, atrasos: 0, observaciones: 2 }, { rut: 'f', pendientes: 0, atrasos: 2 }];
-    expect(conteosChips(lista)).toEqual({ todos: 5, inasist: 4, atrasos: 4, obs: 1, ok: 1 });
+    expect(conteosChips(lista)).toEqual({ todos: 6, inasist: 4, atrasos: 4, obs: 1, ok: 1 });
     expect(conteosChips([])).toEqual({ todos: 0, inasist: 0, atrasos: 0, obs: 0, ok: 0 });
   });
 });

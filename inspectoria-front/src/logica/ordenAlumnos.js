@@ -38,11 +38,10 @@ export function opcionesOrden(filtro) {
 }
 
 // Cuántos alumnos hay en cada chip (sin el rango de cantidad): { todos, inasist, atrasos, obs, ok }.
-// "todos" = con algo pendiente (inasistencias o atrasos) en el período.
+// "todos" = todos los alumnos, incluidos los que están al día.
 export function conteosChips(alumnos) {
-  const conteos = { todos: 0, inasist: 0, atrasos: 0, obs: 0, ok: 0 };
+  const conteos = { todos: alumnos.length, inasist: 0, atrasos: 0, obs: 0, ok: 0 };
   for (const a of alumnos) {
-    if (cantidadPara(a, 'todos') > 0) conteos.todos += 1;
     if (a.pendientes > 0) conteos.inasist += 1;
     if (a.atrasos > 0) conteos.atrasos += 1;
     if (a.observaciones > 0) conteos.obs += 1;

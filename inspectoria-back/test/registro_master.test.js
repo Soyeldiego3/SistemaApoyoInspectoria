@@ -8,7 +8,7 @@ const { abrirDb, transaccion } = require('../src/services/asistencia');
 const {
   CODIGOS, codigoDeTipo, textoOtro, sqlJustificado,
 } = require('../src/services/justificativos');
-const { exportarMaster, importarMaster } = require('../src/services/registroMaster');
+const { exportarMaster, importarMaster, textoPeriodo } = require('../src/services/registroMaster');
 
 const RUT = '11111111-1';
 const CURSO = '7°A';
@@ -98,4 +98,39 @@ test('importar lo exportado: no cambia nada; con COD 7 escrito a mano toma el ti
   assert.equal(final.find((f) => f.fecha === '2026-11-12').tipo, 'CITA EN EL HOSPITAL');
   assert.equal(final.find((f) => f.fecha === '2026-11-12').observacion, null);
   assert.deepEqual(final.find((f) => f.fecha === '2026-11-11'), { fecha: '2026-11-11', tipo: 'VIAJE', observacion: null });
+});
+
+test('exportar por período: solo las inasistencias y los días del rango, y el período en el nombre', async () => {
+  const db = sembrar();
+  const { buffer, nombreArchivo, advertencias } = await exportarMaster(db, CURSO, { desde: '2026-11-11', hasta: '2026-11-30' });
+  assert.match(nombreArchivo, / 11-11 a 30-11\.xlsx$/);
+  assert.deepEqual(advertencias, []);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer);
+  const master = wb.getWorksheet('MASTER');
+  assert.equal(master.getCell('D1').value, 2, 'días trabajados del período');
+  const hoja = wb.getWorksheet('Hoja1');
+  const fecha = (ref) => hoja.getCell(ref).value?.toISOString().slice(0, 10);
+  assert.equal(fecha('B3'), '2026-11-11');
+  assert.equal(fecha('B4'), '2026-11-12');
+  assert.equal(hoja.getCell('B5').value, null);
+  assert.equal(hoja.getCell('O3').value, 'VIAJE FAMILIAR — Avisó la abuela');
+
+  // Sin período: todo el año, como antes
+  const todo = await exportarMaster(db, CURSO);
+  assert.doesNotMatch(todo.nombreArchivo, /\d{2}-\d{2}/);
+  const wbTodo = new ExcelJS.Workbook();
+  await wbTodo.xlsx.load(todo.buffer);
+  assert.equal(wbTodo.getWorksheet('MASTER').getCell('D1').value, 3);
+
+  // Un período sin asistencia avisa
+  const vacio = await exportarMaster(db, CURSO, { desde: '2026-03-01', hasta: '2026-03-31' });
+  assert.deepEqual(vacio.advertencias, ['No hay asistencia registrada en el período elegido.']);
+});
+
+test('textoPeriodo', () => {
+  assert.equal(textoPeriodo({}), '');
+  assert.equal(textoPeriodo({ desde: '2026-03-01', hasta: '2026-07-10' }), ' 01-03 a 10-07');
+  assert.equal(textoPeriodo({ desde: '2026-07-27' }), ' desde 27-07');
+  assert.equal(textoPeriodo({ hasta: '2026-07-10' }), ' hasta 10-07');
 });

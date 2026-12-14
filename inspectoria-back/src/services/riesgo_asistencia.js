@@ -1,7 +1,7 @@
 // Alerta temprana de asistencia: si un alumno está bajo el 85 % de asistencia del año (mínimo para
 // la promoción) o cerca (bajo el 90 %), y cuánto margen le queda. Una sola regla para las alertas
 // de Auditoría, la tarjeta de Inicio y la ficha del alumno.
-// Misma cuenta que la ficha y "A quién citar": todo día registrado que no es falta cuenta como
+// Misma cuenta que la ficha y la prioridad de Inicio ("Requiere atención"): todo día registrado que no es falta cuenta como
 // asistido; las faltas justificadas cuentan como faltas (el 85 % es sobre días asistidos).
 const { ASISTENCIA_MINIMA, ASISTENCIA_ALERTA, ALERTAS } = require('../config/auditoria');
 const { diasDeClase } = require('./feriados');

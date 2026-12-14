@@ -251,7 +251,7 @@ export default function Dashboard() {
     return () => { activo = false; };
   }, []);
 
-  // "Requiere atención": el mismo cálculo de Auditoría → A quién citar, del semestre en curso.
+  // "Requiere atención": prioridad de cada alumno (GET /auditoria/prioridad), del semestre en curso.
   // versionSemestres: al llegar las fechas de Ajustes se recalcula el rango.
   useEffect(() => {
     let activo = true;
@@ -340,15 +340,15 @@ export default function Dashboard() {
       </section>
 
       <div className="inicio-grid">
-        {/* ── A quién atender (mismo cálculo que Auditoría → A quién citar) ── */}
+        {/* ── A quién atender (prioridad: GET /auditoria/prioridad) ── */}
         <section className="card inicio-atencion" ref={refAtencion}>
           <div className="card-cab">
             <div>
               <h2>Requiere atención</h2>
               <p className="muted">{nombreSemestre || 'Este mes'} · ordenados por prioridad</p>
             </div>
-            <Link to={`/auditar?tab=prioridad&periodo=${periodoAtencion}`} className="linkbtn">
-              Ver en Auditoría <ArrowRight size={14} />
+            <Link to={`/alumnos?filtro=todos&min=1&periodo=${periodoAtencion}`} className="linkbtn">
+              Ver en Alumnos <ArrowRight size={14} />
             </Link>
           </div>
           <TablaGestion

@@ -5,23 +5,30 @@
 
 - Limpiar Pruebas (tests) dejar solo lo mas necesario y essencial.
 
-- Al citar a un Apoderado mostar automaticamente la ventana para imprimir o enviar por correo la carta de citacion.
-
 - Cargar al portal datos de justificaciones actualizados desde el sistema.
-
-- Mostrar acceso directo para ver e imprimir carta de citacion en casos.
-
 
 ## En progreso
 
-- Quitar de auditoria a "A quien citar".
-
-- Agregar mas atrasos en el portal falso.
-
-- Mostrar usuarios conectados desde el telefono. poder desconectar manualmente.
-
 
 ## Completado
+
+- Conectar desde el teléfono: cuando entra un teléfono, el código QR se oculta (difuminado) y solo vuelve a mostrarse con "Conectar otro dispositivo"; los códigos que se habían mostrado antes dejan de servir.
+
+- Alumnos → "Todos": al ordenar con "Más primero" o "Menos primero" no salen los alumnos al día ("Por curso" muestra a todos), y cambiar el orden vuelve siempre a la primera página.
+
+- En pantallas angostas (teléfono o ventana chica), el menú ⋮ de los encabezados va a la derecha: en el detalle del caso, "Cerrar caso" quedaba fuera de la pantalla.
+
+- Alumnos → "Todos" muestra a todos los alumnos, también a los que están al día (antes solo a quienes tenían algo pendiente), así se ve el total de un curso. El "Ver en Alumnos" de Inicio sigue mostrando solo a quienes tienen pendientes.
+
+- Exportar el Master de inasistencias justificadas por período (Alumnos → Exportar / Importar): ahora tiene el mismo selector "Período" que los demás documentos (este mes, mes anterior, 1.er o 2.º semestre, año escolar o fechas a elección). Solo trae las inasistencias de ese período, los "días trabajados" de la hoja MASTER cuentan solo esos días y el nombre del archivo lleva el período. Con "Todo lo sincronizado" sale el año completo, como antes. Importar un Master de un semestre no toca las justificaciones del otro.
+
+- Carta de citación a mano: al citar a un apoderado desde Auditoría, la ficha, Inicio o "Nuevo caso", la app lleva al detalle del caso y, tras un instante, abre la carta, lista para imprimir, bajar en PDF o enviar por correo (desde el propio caso o la lista de Casos se abre sin cambiar de pantalla). En el detalle del caso, "Ver carta" de la citación agendada va arriba, junto a "Ver ficha" e "Imprimir" (en el historial sigue la de cada citación).
+
+- Desconectar un teléfono pide confirmación con una ventana propia de la app (DialogoConfirmar) que muestra quién es, el dispositivo, la IP y desde cuándo está conectado, en vez de la ventana gris del sistema.
+
+- Auditoría sin la pestaña "A quién citar": quedan Alertas (ahora la pestaña por defecto, con "Últimos 30 días"), Comparar cursos y Por clase. Inicio → "Requiere atención" sigue igual y su link ahora es "Ver en Alumnos" (chip Todos con el período del semestre).
+
+- Teléfonos conectados: en Ajustes → Red y equipo → "Conectar desde el teléfono" se ve quién entró con el QR (usuario, dispositivo, Cloudflare o Red local, IP, hora de entrada y última actividad) y se puede desconectar a uno sin apagar el acceso para los demás; su próxima acción lo lleva al login. Cerrar sesión en el teléfono también lo saca de la lista, y apagar el acceso la vacía. Las sesiones viven solo en memoria y la desconexión queda en sistema.log (`red.telefono_desconectado`).
 
 - Justificativo de tipo "Otro" en la ficha del alumno: se elige "OTRO" y se escribe cuál (por ejemplo, "trámite en el Registro Civil"); cuenta como justificado. En el Master de registro es el código 7 (nueva fila "OTRO" en el resumen de cada hoja, sumada a los justificados) y lo escrito va en la columna OBS; al importar, un 7 toma el tipo de OBS.
 - Auditoría → Por clase: el alumno elegido desde la semana ya no queda marcado para siempre. La marca se quita al tocar fuera de las tablas de Por clase o con Escape, y al volver de la ficha ya no aparece (sigue al pasar del día a "Ver esta semana" y al desplegar otros cursos).

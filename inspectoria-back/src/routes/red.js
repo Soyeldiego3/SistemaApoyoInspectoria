@@ -3,6 +3,8 @@ const acceso = require('../services/acceso_telefono');
 const { requerirLoopback } = require('../middleware/loopback');
 const usuarios = require('../db/usuarios');
 const { generarCodigo } = require('../services/qr_login');
+const sesionesTelefono = require('../services/sesiones_telefono');
+const auditoria = require('../services/auditoria_sistema');
 
 const router = express.Router();
 
@@ -44,6 +46,24 @@ router.post('/qr-login', requerirLoopback, (req, res) => {
     console.error('Error al generar el código QR:', error.message);
     res.status(500).json({ error: 'No se pudo generar el código de inicio de sesión.' });
   }
+});
+
+// Desconecta un teléfono (sesión abierta con el QR) sin apagar el acceso para los demás.
+// Su próxima petición recibe 401 y vuelve al login. Cualquier usuario del PC puede hacerlo,
+// igual que apagar el acceso.
+router.delete('/sesiones/:id', requerirLoopback, (req, res) => {
+  const cerrada = sesionesTelefono.cerrar(req.params.id);
+  if (!cerrada) {
+    return res.status(404).json({ error: 'Ese teléfono ya no estaba conectado.' });
+  }
+  try {
+    auditoria.registrar('red.telefono_desconectado', req.usuario.nombre, {
+      usuario: cerrada.usuario, dispositivo: cerrada.dispositivo, via: cerrada.via,
+    });
+  } catch (error) {
+    console.error('No se pudo registrar la desconexión del teléfono:', error.message);
+  }
+  res.json(acceso.obtenerEstado());
 });
 
 // { activo?, modo?, duracionHoras?, horaCierre? }. Encender en modo Cloudflare espera a que

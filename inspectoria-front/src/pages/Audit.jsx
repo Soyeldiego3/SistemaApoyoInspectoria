@@ -26,7 +26,6 @@ import {
   getAlertas,
   getAuditoriaCursos,
   getAuditoriaEstado,
-  getAuditoriaPrioridad,
   getCaso,
   getCursos,
 } from '../servicios/api.js';
@@ -34,8 +33,7 @@ import { useAvisos } from '../contextos/avisos.jsx';
 import { descargar } from '../servicios/descargas.js';
 import { diaConMes, fechaCorta, fechaLocal, tituloMes } from '../utilidades/fechas.js';
 import {
-  ORDENES_ALERTAS, PERIODOS_ALERTAS, agruparPorAlumno, fechasDelPeriodo, memoriaAuditar, opcionesOrdenPrioridad,
-  ordenarAlertas, ordenarPrioridad, paginar,
+  ORDENES_ALERTAS, PERIODOS_ALERTAS, agruparPorAlumno, fechasDelPeriodo, memoriaAuditar, ordenarAlertas, paginar,
 } from '../logica/filtrosAuditar.js';
 import {
   PERIODOS, PREFIJO_MES, claveMes, esPeriodoMes, numeroSemestre, rangoPeriodo, rangoSemanaClase, semestreIniciado,
@@ -45,7 +43,6 @@ import { coincide, formatearRut, plural } from '../utilidades/texto.js';
 
 const TABS = [
   { id: 'alertas', label: 'Alertas' },
-  { id: 'prioridad', label: 'A quién citar' },
   { id: 'cursos', label: 'Comparar cursos' },
   // Asistencia por bloque horario de un día (components/auditoria/PorClase.jsx)
   { id: 'clase', label: 'Por clase' },
@@ -65,7 +62,6 @@ const TIPOS = [
 
 // PERIODOS_ALERTAS (los de la pestaña Alertas) está en logica/filtrosAuditar.js: también lo usa el
 // número rojo del menú. "Ayer" no se ofrece: "Hoy" sin datos ya propone ver el último día con datos
-// Con un semestre, el % de asistencia de A quién citar es del semestre (como en Alertas)
 const PERIODOS_GENERALES = ['hoy', 'semana', 'mes', 'mesAnterior', 'semestre1', 'semestre2', 'personalizado'];
 // Opción del selector que abre un segundo selector con los meses antiguos (no es un período)
 const OTRO_MES = 'otroMes';
@@ -107,7 +103,7 @@ function mesesAntiguos(mesesConDatos = []) {
   return mesesConDatos.filter((mes) => !yaIncluidos.has(mes));
 }
 
-// Opciones del selector. En "A quién citar" y "Comparar cursos" los meses antiguos van
+// Opciones del selector. En "Comparar cursos" los meses antiguos van
 // todos bajo "Otro mes…" (se eligen en un segundo selector), para no alargar la lista.
 // El 2.º semestre no se ofrece hasta que empieza.
 function periodosDe(tab, mesesConDatos = []) {
@@ -126,12 +122,6 @@ function textoRango(datos) {
   if (!datos?.rango?.desde || !datos?.rango?.hasta) return null;
   return `del ${fechaCorta(datos.rango.desde)} al ${fechaCorta(datos.rango.hasta)}`;
 }
-
-const NIVELES = {
-  alta: { label: 'Prioridad alta', clase: 'bad' },
-  media: { label: 'Prioridad media', clase: 'warn' },
-  baja: { label: 'Prioridad baja', clase: '' },
-};
 
 // Cifras del período para la línea del contador (antes, la tarjeta "Resumen"): faltas y atrasos
 // del período y qué parte sigue sin justificar. Animadas al cambiar los filtros.
@@ -173,20 +163,6 @@ function Avisos({ datos, onDescargar, descargando }) {
   );
 }
 
-// Señales cortas (chips) en vez de una frase larga
-function senales(alumno, criterios) {
-  const c = alumno.componentes;
-  const lista = [];
-  if (c.inasistenciasSinJustificar) lista.push(plural(c.inasistenciasSinJustificar, 'falta sin justificar', 'faltas sin justificar'));
-  if (c.atrasosSinJustificar) lista.push(plural(c.atrasosSinJustificar, 'atraso sin justificar', 'atrasos sin justificar'));
-  if (c.ausenciasConsecutivas > 1) lista.push(`${c.ausenciasConsecutivas} faltas seguidas`);
-  if (c.tendenciaReciente) {
-    const dias = criterios?.diasRecientes ?? 7;
-    lista.push(`${c.tendenciaReciente} ${dias === 7 ? 'en la última semana' : `en los últimos ${dias} días`}`);
-  }
-  return lista;
-}
-
 // Atajo al respaldo de Ajustes: descarga las notas de alertas (y los justificativos aprobados).
 // Se usa desde el menú ⋮ del encabezado. estado: '' | 'Respaldando…' | mensaje de error.
 function useRespaldarNotas() {
@@ -207,144 +183,6 @@ function useRespaldarNotas() {
 }
 
 const coincideAlumno = (q, a) => coincide(q, a.rut, a.nombres, a.apellidos, a.curso);
-
-const POR_PAGINA_PRIORIDAD = 10;
-
-function Prioridad({
-  datos, tipo, rutaRetorno, q, nivel, setNivel, claveFiltros, hayFiltros, onLimpiar, ranura,
-}) {
-  const [orden, setOrdenEstado] = useState(memoriaAuditar.ordenPrioridad);
-  const setOrden = (valor) => { memoriaAuditar.ordenPrioridad = valor; setOrdenEstado(valor); };
-  // Página: se recuerda mientras la app siga abierta (al volver de la ficha queda igual) y
-  // vuelve a 1 si cambian la búsqueda, el nivel, el orden, el tipo, el curso o el período
-  const clavePagina = [claveFiltros, q, nivel, orden].join('|');
-  const [guardada, setGuardada] = useState(memoriaAuditar.paginaPrioridad);
-  const paginaPedida = guardada.clave === clavePagina ? guardada.pagina : 1;
-  const lista = useRef(null);
-  const cambiarPagina = (pagina) => {
-    const nueva = { clave: clavePagina, pagina };
-    memoriaAuditar.paginaPrioridad = nueva;
-    setGuardada(nueva);
-    volverAlInicioSiHaceFalta(lista.current);
-  };
-  if (!datos?.alumnos?.length) return <EmptyState texto="No hay datos para este período." filas={3} />;
-  // Con un tipo elegido, la ficha se abre en esa pestaña (los ids coinciden con sus vistas)
-  const vista = tipo !== 'ambos' ? `?vista=${tipo}` : '';
-  const criterios = datos.criterios;
-  // Textos de los tooltips: "Asistencia de noviembre 2026 hasta el 23-11-2026" (o "del … al …"
-  // si el período abarca varios meses) y "Asistencia del año hasta el 23-11-2026"
-  const { mesDesde, hasta: asistenciaHasta } = criterios || {};
-  const hastaTexto = asistenciaHasta ? ` hasta el ${fechaCorta(asistenciaHasta)}` : '';
-  const textoMes = !mesDesde || !asistenciaHasta ? 'Asistencia del mes'
-    : mesDesde.slice(0, 7) === asistenciaHasta.slice(0, 7)
-      ? `Asistencia de ${tituloMes(mesDesde).toLowerCase()}${hastaTexto}`
-      : `Asistencia del ${fechaCorta(mesDesde)} al ${fechaCorta(asistenciaHasta)}`;
-  // Con un semestre elegido, el % que define la prioridad es del semestre (criterios.base del back)
-  const delSemestre = criterios?.base === 'semestre';
-  const textoAnio = delSemestre
-    ? `Asistencia del ${criterios.semestre === 1 ? '1.er' : '2.º'} semestre${hastaTexto}`
-    : `Asistencia del año${hastaTexto}`;
-  // Chip de asistencia. Con pocos días cargados se marca y va sin color.
-  // `cuenta`: si define la prioridad (el del año), se pinta según 85% / 90%.
-  const chipAsistencia = (etiqueta, pct, dias, texto, cuenta) => {
-    if (pct == null) return null;
-    const pocos = criterios && dias < criterios.minDiasRegistrados;
-    const clase = !cuenta || !criterios || pocos ? ''
-      : pct < criterios.asistenciaMinima ? 'bad'
-        : pct < criterios.asistenciaAlerta ? 'warn' : '';
-    const nota = pocos ? '. Pocos días para considerarla.' : cuenta ? '. Define la prioridad.' : '';
-    return (
-      <span className={`tag ${clase}`} title={`${texto}: ${plural(dias, 'día')} con clases${nota}`}>
-        {etiqueta} {pct}%{pocos ? ' · pocos datos' : ''}
-      </span>
-    );
-  };
-  // Los contadores se calculan sobre lo que coincide con la búsqueda
-  const coincidentes = datos.alumnos.filter((a) => coincideAlumno(q, a));
-  const contar = (n) => coincidentes.filter((a) => a.nivel === n).length;
-  // Nivel de prioridad: textos cortos (la tarjeta ya dice "Prioridad alta"); la baja solo aparece
-  // si tiene alumnos (o si quedó elegida)
-  const NOMBRES_NIVEL = { alta: 'Alta', media: 'Media', baja: 'Baja' };
-  const opciones = [
-    { valor: 'todos', label: `Todos (${coincidentes.length})` },
-    ...['alta', 'media', 'baja'].filter((n) => n !== 'baja' || contar(n) || nivel === 'baja')
-      .map((n) => ({ valor: n, label: `${NOMBRES_NIVEL[n]} (${contar(n)})` })),
-  ];
-  // "Media primero" con un solo nivel no cambia nada: se muestra (y ordena) como "Por prioridad"
-  const ordenesNivel = opcionesOrdenPrioridad(nivel);
-  const ordenActual = ordenesNivel.find((o) => o.id === orden) || ordenesNivel[0];
-  const visibles = ordenarPrioridad(
-    nivel === 'todos' ? coincidentes : coincidentes.filter((a) => a.nivel === nivel), ordenActual.id,
-  );
-  // La cola de la ficha es la lista completa en este orden (no solo la página)
-  const cola = visibles.map((a) => a.rut);
-  const { items, pagina, total } = paginar(visibles, paginaPedida, POR_PAGINA_PRIORIDAD);
-  const desde = (pagina - 1) * POR_PAGINA_PRIORIDAD + 1;
-  return (
-    <>
-      {/* Nivel (desplegable) + orden (un botón que cicla: por prioridad → media primero → menor
-          asistencia → más pendientes), dentro de la tarjeta de filtros (ranura) */}
-      {ranura && createPortal(
-        <div className="prioridad-filtros">
-          <Desplegable valor={nivel} onChange={setNivel} etiqueta="Nivel de prioridad" opciones={opciones} />
-          <BotonOrden opciones={ordenesNivel} valor={ordenActual.id} onChange={setOrden} />
-        </div>,
-        ranura,
-      )}
-      <Contador cantidad={visibles.length} singular="alumno" hayFiltros={hayFiltros} onLimpiar={onLimpiar}
-        detalle={[...cifrasPeriodo(datos.resumen), textoRango(datos)]}
-        ayuda={`Primero los alumnos que más conviene citar: baja asistencia ${delSemestre ? 'del semestre' : 'del año'}, faltas seguidas o atrasos sin `
-          + 'justificar. Las cifras son del período elegido: todas las faltas y atrasos, y qué parte sigue sin justificar.'} />
-      {!visibles.length && (
-        <p className="muted">
-          {q.trim() ? 'Ningún alumno coincide con la búsqueda.' : 'Ningún alumno en este nivel.'}
-        </p>
-      )}
-      <div className="audit-paginada" ref={lista}>
-        <ListaEstable clave={`${clavePagina}|${visibles.length}`} activa={total > 1}>
-        <div className="list audit-entrada" key={`${pagina}|${orden}|${nivel}`}>
-        {items.map((alumno) => {
-          const info = NIVELES[alumno.nivel] || NIVELES.baja;
-          const chips = senales(alumno, criterios);
-          return (
-            <Link key={alumno.rut} to={`/alumnos/${encodeURIComponent(alumno.rut)}${vista}`}
-              state={{ returnTo: rutaRetorno, returnLabel: 'Auditoría', cola }} className="item alumno">
-              <div>
-                <b>{alumno.nombres} {alumno.apellidos}</b>
-                <span className="muted audit-meta">{alumno.curso} · {formatearRut(alumno.rut)}</span>
-                {chips.length > 0 && (
-                  <div className="tags start audit-senales">
-                    {chips.map((chip) => <span key={chip} className="tag">{chip}</span>)}
-                  </div>
-                )}
-                {alumno.razonesNivel?.length > 0 && (
-                  <span className="muted audit-razones">Motivo: {alumno.razonesNivel.join('; ')}.</span>
-                )}
-              </div>
-              <div className="tags audit-nivel">
-                <span className={`tag ${info.clase}`}>{info.label}</span>
-                {tipo !== 'atrasos' && (
-                  <>
-                    {chipAsistencia('Mes', alumno.porcentajeMes, alumno.diasMes, textoMes, false)}
-                    {chipAsistencia(delSemestre ? 'Semestre' : 'Año', alumno.porcentajeAsistencia, alumno.diasRegistrados, textoAnio, true)}
-                  </>
-                )}
-              </div>
-            </Link>
-          );
-        })}
-      </div>
-        </ListaEstable>
-      {total > 1 && (
-        <div className="alertas-pie">
-          <span className="muted">{desde}–{desde + items.length - 1} de {visibles.length}</span>
-          <Paginacion pagina={pagina} total={total} onCambiar={cambiarPagina} etiqueta="Páginas de alumnos" />
-        </div>
-      )}
-      </div>
-    </>
-  );
-}
 
 function Cursos({ datos, q, hayFiltros, onLimpiar, periodoAlumnos }) {
   if (!datos?.cursos?.length) return <EmptyState texto="No hay datos para este período." filas={3} />;
@@ -754,7 +592,7 @@ function filtrosDesdeUrl(search) {
   const p = new URLSearchParams(search);
   if (![...p.keys()].length) return null;
   const valido = (lista, valor, porDefecto) => (lista.some((o) => o.id === valor) ? valor : porDefecto);
-  const tab = valido(TABS, p.get('tab'), 'prioridad');
+  const tab = valido(TABS, p.get('tab'), 'alertas');
   // Desde el aviso del menú (?tab=alertas sin período) se abre "Últimos 30 días"
   const pedido = p.get('periodo');
   const periodo = periodoValido(tab, pedido) ? pedido : periodoInicial(tab);
@@ -794,10 +632,11 @@ function filtrosDesdeUrl(search) {
 }
 
 // Últimos filtros usados en Auditar mientras la app siga abierta (ver filtrosAuditar.js).
-// Al abrir la app no hay nada guardado, así que la primera vez Auditar parte en "Este mes".
+// Al abrir la app no hay nada guardado, así que la primera vez Auditar parte en Alertas con
+// "Últimos 30 días".
 function filtrosRecordados() {
   const filtros = memoriaAuditar.filtros;
-  if (!filtros) return null;
+  if (!filtros || !TABS.some((t) => t.id === filtros.tab)) return null;
   if (!periodoValido(filtros.tab, filtros.periodo)) return null;
   // Los períodos relativos (hoy, semana, mes…) se recalculan por si cambió el día
   return filtros.periodo === 'personalizado'
@@ -810,7 +649,7 @@ export default function Audit() {
   const location = useLocation();
   const versionSemestres = useSemestres();
   const [restaurados] = useState(() => filtrosDesdeUrl(location.search) || filtrosRecordados());
-  const [tab, setTab] = useState(restaurados?.tab ?? 'prioridad');
+  const [tab, setTab] = useState(restaurados?.tab ?? 'alertas');
   const [tipo, setTipo] = useState(restaurados?.tipo ?? 'ambos');
   const [curso, setCurso] = useState(restaurados?.curso ?? '');
   const [periodo, setPeriodo] = useState(restaurados?.periodo ?? 'mes');
@@ -826,8 +665,6 @@ export default function Audit() {
   useQuitarAlTocarFuera(Boolean(alumnoClase), ZONA_ALUMNO_CLASE, () => setAlumnoClase(null));
   // Búsqueda y filtros internos: se aplican en el navegador sobre lo que entrega el back
   const [q, setQ] = useState(restaurados?.q ?? '');
-  const [nivel, setNivelEstado] = useState(memoriaAuditar.nivel);
-  const setNivel = (valor) => { memoriaAuditar.nivel = valor; setNivelEstado(valor); };
   const [tipoAlerta, setTipoAlertaEstado] = useState(memoriaAuditar.tipoAlerta);
   const setTipoAlerta = (valor) => { memoriaAuditar.tipoAlerta = valor; setTipoAlertaEstado(valor); };
   const [ordenAlertas, setOrdenAlertasEstado] = useState(memoriaAuditar.ordenAlertas);
@@ -840,7 +677,7 @@ export default function Audit() {
   const [error, setError] = useState('');
   const [avisoRango, setAvisoRango] = useState('');
   const [recarga, setRecarga] = useState(0);
-  // Segunda fila de la tarjeta de filtros: Alertas y A quién citar ponen ahí sus filtros (portal)
+  // Segunda fila de la tarjeta de filtros: Alertas pone ahí sus filtros (portal)
   const [ranura, setRanura] = useState(null);
   // "Respaldar notas de alertas" (menú ⋮ del encabezado)
   const respaldo = useRespaldarNotas();
@@ -914,9 +751,7 @@ export default function Audit() {
       const { tipo: _tipo, ...sinTipo } = parametros;
       respuesta = await getAlertas(sinTipo, { signal });
     } else {
-      respuesta = await (tab === 'prioridad'
-        ? getAuditoriaPrioridad(parametros, { signal })
-        : getAuditoriaCursos(parametros, { signal }));
+      respuesta = await getAuditoriaCursos(parametros, { signal });
     }
     if (!signal?.aborted) setDatos({ ...respuesta, tab });
   };
@@ -984,8 +819,8 @@ export default function Audit() {
           if (!restaurados.desde && !restaurados.hasta) setCargando(false);
           return;
         }
-        // Primera entrada desde que se abrió la app: siempre "Este mes"
-        // (o "Últimos 30 días" si se entra directo a Alertas)
+        // Primera entrada desde que se abrió la app: Alertas con "Últimos 30 días"
+        // (o "Este mes" si se entra directo a otra pestaña)
         const inicial = periodoInicial(tab);
         const rango = rangoPeriodo(inicial);
         setPeriodo(inicial);
@@ -1009,7 +844,7 @@ export default function Audit() {
     if (curso && tab !== 'cursos') resultado.curso = curso;
     if (rango.desde) resultado.desde = rango.desde;
     if (rango.hasta) resultado.hasta = rango.hasta;
-    // Con un semestre, el % de asistencia (Alertas y A quién citar) es del semestre
+    // Con un semestre, el % de asistencia de Alertas es del semestre
     if (numeroSemestre(periodo)) resultado.semestre = numeroSemestre(periodo);
     return resultado;
     // versionSemestres: al llegar las fechas de los semestres de Ajustes se recalcula el rango
@@ -1047,7 +882,7 @@ export default function Audit() {
   // Ruta para volver a esta misma vista desde la ficha de un alumno
   const rutaRetorno = useMemo(() => {
     const p = new URLSearchParams();
-    if (tab !== 'prioridad') p.set('tab', tab);
+    if (tab !== 'alertas') p.set('tab', tab);
     if (tipo !== 'ambos') p.set('tipo', tipo);
     if (curso && tab !== 'cursos') p.set('curso', curso);
     if (q.trim() && tab !== 'cursos') p.set('q', q.trim());
@@ -1068,13 +903,11 @@ export default function Audit() {
   // ("Comparar cursos" no usa búsqueda ni curso: se conservan para las otras pestañas)
   const hayFiltros = Boolean((tab !== 'cursos' && (q.trim() || curso))
     || (tab !== 'alertas' && tipo !== 'ambos')
-    || (tab === 'prioridad' && nivel !== 'todos')
     || (tab === 'alertas' && tipoAlerta !== 'todos'));
   const limpiarFiltros = () => {
     setQ('');
     setCurso('');
     setTipo('ambos');
-    setNivel('todos');
     setTipoAlerta('todos');
   };
 
@@ -1096,7 +929,7 @@ export default function Audit() {
   };
 
   // Cada pestaña tiene sus períodos: al cambiar se ajusta el período si no está disponible
-  // (Alertas → "Últimos 30 días"; A quién citar / Comparar cursos → "Este mes")
+  // (Alertas → "Últimos 30 días"; Comparar cursos → "Este mes")
   const cambiarTab = (nuevoTab) => {
     if (nuevoTab === tab) return;
     if (!periodoValido(nuevoTab, periodo)) cambiarPeriodo(periodoInicial(nuevoTab));
@@ -1237,8 +1070,8 @@ export default function Audit() {
           <SelectorRango className="audit-custom-dates" desde={desde} hasta={hasta} etiquetas={['Fecha desde', 'Fecha hasta']}
             onChange={(r) => { setDesde(r.desde); setHasta(r.hasta); }} />
         )}
-        {/* Filtros propios de la pestaña (Alertas: estado, tipo y orden; A quién citar: nivel y orden).
-            Los pone cada pestaña con createPortal; vacía se oculta */}
+        {/* Filtros propios de la pestaña (Alertas: estado, tipo y orden).
+            Los pone la pestaña con createPortal; vacía se oculta */}
         <div className="audit-filtros-tab" ref={setRanura} />
       </section>
 
@@ -1299,21 +1132,16 @@ export default function Audit() {
               ordenAlertas={ordenAlertas} setOrdenAlertas={setOrdenAlertas}
               hayFiltros={hayFiltros} onLimpiar={limpiarFiltros} />
           ) : (
-            <>
-              {tab === 'prioridad'
-                ? <Prioridad datos={datos} tipo={tipo} rutaRetorno={rutaRetorno} q={q} ranura={ranura}
-                    nivel={nivel} setNivel={setNivel} claveFiltros={[tipo, curso, periodo, desde, hasta].join('|')}
-                    hayFiltros={hayFiltros} onLimpiar={limpiarFiltros} />
-                : <Cursos datos={datos} q="" hayFiltros={hayFiltros} onLimpiar={limpiarFiltros}
-                    periodoAlumnos={periodoAlumnos} />}
-            </>
+            <Cursos datos={datos} q="" hayFiltros={hayFiltros} onLimpiar={limpiarFiltros}
+              periodoAlumnos={periodoAlumnos} />
           )}
         </>
       )}
       <p className="muted">Estas alertas son orientativas: no indican el motivo de las faltas.</p>
 
       {/* Al abrir el caso se recargan las alertas: si se citó, los motivos pendientes quedan "Apoderado citado" */}
-      <CitarApoderado solicitud={solicitudCita} onCerrar={() => setSolicitudCita(null)} onCreado={casoAbierto} />
+      <CitarApoderado solicitud={solicitudCita} onCerrar={() => setSolicitudCita(null)} onCreado={casoAbierto}
+        volver={{ returnTo: rutaRetorno, returnLabel: 'Auditoría' }} />
     </>
   );
 }

@@ -5,7 +5,7 @@
 const ExcelJS = { get Workbook() { return require('exceljs').Workbook; } };
 const JSZip = require('jszip');
 const PDFDocument = require('pdfkit');
-const { ErrorRegistro, exportarMaster } = require('./registroMaster');
+const { ErrorRegistro, exportarMaster, textoPeriodo } = require('./registroMaster');
 const { exportarAsistenciaMensual } = require('./asistenciaMensual');
 
 const ANIO = '(SELECT MAX(anio) FROM matricula)';
@@ -376,7 +376,7 @@ const pdfAtrasos = (datos) => pdfDeTablas(tablasAtrasos(datos));
 
 // ---------- Master (todos los cursos → ZIP) ----------
 
-async function masterTodos(db) {
+async function masterTodos(db, periodo) {
   const cursos = db.prepare(`
     SELECT DISTINCT c.nombre AS curso FROM curso c
     JOIN matricula m ON m.id_curso = c.id_curso
@@ -386,7 +386,7 @@ async function masterTodos(db) {
   const advertencias = [];
   for (const curso of cursos) {
     try {
-      const { buffer, nombreArchivo, advertencias: avisos } = await exportarMaster(db, curso);
+      const { buffer, nombreArchivo, advertencias: avisos } = await exportarMaster(db, curso, periodo);
       zip.file(nombreArchivo, buffer);
       advertencias.push(...avisos.map((a) => `${curso}: ${a}`));
     } catch (error) {
@@ -412,16 +412,17 @@ async function exportarDocumento(db, { documento, curso, formato, desde, hasta }
   }
   if (documento === 'master') {
     if (formato !== 'excel') throw new ErrorRegistro(400, 'El Master solo se exporta en Excel.');
+    const periodo = { desde, hasta };
     if (curso) {
-      const r = await exportarMaster(db, curso);
+      const r = await exportarMaster(db, curso, periodo);
       return { ...r, tipo: TIPOS.excel.mime };
     }
-    const { buffer, advertencias } = await masterTodos(db);
+    const { buffer, advertencias } = await masterTodos(db, periodo);
     return {
       buffer,
       advertencias,
       tipo: TIPOS.zip.mime,
-      nombreArchivo: 'Master de registro inasistencia justificadas (todos los cursos).zip',
+      nombreArchivo: `Master de registro inasistencia justificadas (todos los cursos)${textoPeriodo(periodo)}.zip`,
     };
   }
 

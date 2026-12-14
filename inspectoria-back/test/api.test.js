@@ -394,3 +394,56 @@ test('sesión del QR: funciona con el acceso encendido y termina al apagarlo', a
   assert.equal((await api(tunel, '/dashboard', { token: tokenTelefono })).status, 401);
   await acceso.desactivar('manual');
 });
+
+test('teléfonos conectados: el PC los ve y puede desconectar a uno sin cortar a los demás', async () => {
+  const admin = usuarios.buscar(ADMIN.usuario);
+  await acceso.activar('lan');
+  const entrar = async (ip, userAgent) => {
+    const r = await api(tunel, '/auth/qr', {
+      method: 'POST',
+      body: { codigo: generarCodigo(admin).codigo },
+      headers: { 'cf-connecting-ip': ip, 'user-agent': userAgent },
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.datos));
+    return r.datos.token;
+  };
+  const tokenA = await entrar('190.8.8.1', 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36');
+  const tokenB = await entrar('190.8.8.2', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile/15E148 Safari/604.1');
+
+  const info = await api(pc, '/red/info', { token: tokenPc });
+  assert.equal(info.status, 200);
+  const sesiones = info.datos.sesiones;
+  assert.equal(sesiones.length, 2);
+  assert.deepEqual(sesiones.map((s) => s.dispositivo), ['Android · Chrome', 'iPhone · Safari']);
+  assert.deepEqual(sesiones.map((s) => s.ip), ['190.8.8.1', '190.8.8.2']);
+  assert.equal(sesiones[0].usuario, ADMIN.usuario);
+  assert.equal(sesiones[0].via, 'tunel');
+  assert.equal(sesiones[0].acceso, undefined, 'el id del encendido no sale del back');
+
+  // Un teléfono no puede desconectar a otro
+  assert.equal((await api(tunel, `/red/sesiones/${sesiones[0].id}`, { method: 'DELETE', token: tokenB })).status, 403);
+
+  const desconectar = await api(pc, `/red/sesiones/${sesiones[0].id}`, { method: 'DELETE', token: tokenPc });
+  assert.equal(desconectar.status, 200);
+  assert.equal(desconectar.datos.sesiones.length, 1);
+  const cortado = await api(tunel, '/dashboard', { token: tokenA });
+  assert.equal(cortado.status, 401);
+  assert.match(cortado.datos.error, /PC cerró/);
+  assert.equal((await api(tunel, '/dashboard', { token: tokenB })).status, 200);
+  // Ya no estaba
+  assert.equal((await api(pc, `/red/sesiones/${sesiones[0].id}`, { method: 'DELETE', token: tokenPc })).status, 404);
+
+  // Cerrar sesión en el teléfono lo saca de la lista
+  assert.equal((await api(tunel, '/auth/salir', { method: 'POST', token: tokenB })).status, 204);
+  assert.equal((await api(pc, '/red/info', { token: tokenPc })).datos.sesiones.length, 0);
+  assert.equal((await api(tunel, '/dashboard', { token: tokenB })).status, 401);
+  // En el PC no cambia nada
+  assert.equal((await api(pc, '/auth/salir', { method: 'POST', token: tokenPc })).status, 204);
+  assert.equal((await api(pc, '/dashboard', { token: tokenPc })).status, 200);
+
+  // Apagar el acceso vacía la lista
+  await entrar('190.8.8.3', 'Mozilla/5.0 (Linux; Android 14) Firefox/133.0');
+  assert.equal(acceso.obtenerEstado().sesiones.length, 1);
+  await acceso.desactivar('manual');
+  assert.equal(acceso.obtenerEstado().sesiones.length, 0);
+});

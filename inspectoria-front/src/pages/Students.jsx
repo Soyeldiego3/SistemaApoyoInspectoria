@@ -35,12 +35,12 @@ import { coincide, formatearRut, plural } from '../utilidades/texto.js';
 // "Al día" = nada sin justificar en el período elegido (estaAlDia, ordenAlumnos.js); con
 // un semestre, nada pendiente en ese semestre.
 // Período: por defecto "Este mes" (igual que "Reincidencias" en Inicio); así los números no
-// suman todo el año. "Todos" (id 'todos', por compatibilidad con URLs y lo guardado)
-// muestra a quienes tienen algo pendiente en el período.
+// suman todo el año. "Todos" muestra a todos los alumnos del período, también a los que están al día.
 // En la URL: ?periodo=mes o ?periodo=personalizado&desde=&hasta=
 // Filtro = estado (chips, con cuántos alumnos hay en cada uno). La barra sobre la lista tiene un
 // rango de cantidad (slider) según el chip: pendientes (inasistencias + atrasos), inasistencias o
-// atrasos (cantidadPara); en "Al día" se ve deshabilitado. En la URL: ?filtro=atrasos&min=3&max=20
+// atrasos (cantidadPara; con "Todos" parte en 0 para no dejar fuera a nadie); en "Al día" se ve
+// deshabilitado. En la URL: ?filtro=atrasos&min=3&max=20
 const CHIPS = [
   { id: 'todos', label: 'Todos' },
   { id: 'inasist', label: 'Inasistencias' },
@@ -49,14 +49,15 @@ const CHIPS = [
   { id: 'ok', label: 'Al día' },
 ];
 const UNIDAD_RANGO = { todos: ['pendiente', 'pendientes'], inasist: ['inasistencia', 'inasistencias'], atrasos: ['atraso', 'atrasos'], obs: ['observación', 'observaciones'] };
-const RANGO_INICIAL = { desde: 1, hasta: null }; // hasta null = hasta el máximo registrado
+// desde 0 = desde el mínimo del chip (0 en "Todos", 1 en los demás); hasta null = hasta el máximo
+const RANGO_INICIAL = { desde: 0, hasta: null };
 
 // Filtros antiguos: 'reinc' (reincidentes) y el sufijo '3' de "Solo 3 o más" (ej. 'atrasos3')
 function leerFiltro(f) {
   if (f === 'reinc') return { filtro: 'atrasos', desde: 3 };
   const base = (f || '').replace(/3$/, '');
   if (!CHIPS.some((o) => o.id === base)) return null;
-  return { filtro: base, desde: f.endsWith('3') ? 3 : 1 };
+  return { filtro: base, desde: f.endsWith('3') ? 3 : 0 };
 }
 const entero = (v) => (/^\d+$/.test(v || '') ? Number(v) : null);
 // Con un filtro de inasistencias o atrasos, la ficha se abre directo en esa pestaña
@@ -108,7 +109,6 @@ function rangoGuardado() {
 // Sin alumnos que mostrar con los filtros actuales: mensaje según el chip elegido
 // (con búsqueda o curso, el mensaje general y el botón para limpiar)
 const SIN_RESULTADOS = {
-  todos: ['Nadie tiene pendientes', 'No hay inasistencias ni atrasos sin justificar en este período.'],
   ok: ['Nadie está al día', 'Todos los alumnos tienen al menos una inasistencia o un atraso sin justificar en este período.'],
   inasist: ['Nadie tiene inasistencias pendientes', 'No hay inasistencias sin justificar en este período.'],
   atrasos: ['Nadie tiene atrasos pendientes', 'No hay atrasos sin justificar en este período.'],
@@ -143,13 +143,13 @@ export default function Students() {
   }, [q]);
   const [inicial] = useState(() => {
     if (urlConFiltros) {
-      const leido = leerFiltro(parametros.get('filtro')) || { filtro: 'todos', desde: 1 };
+      const leido = leerFiltro(parametros.get('filtro')) || { filtro: 'todos', desde: 0 };
       return {
         filtro: leido.filtro,
         rango: { desde: entero(parametros.get('min')) || leido.desde, hasta: entero(parametros.get('max')) },
       };
     }
-    const leido = leerFiltro(sessionStorage.getItem(FILTRO_STORAGE_KEY)) || { filtro: 'todos', desde: 1 };
+    const leido = leerFiltro(sessionStorage.getItem(FILTRO_STORAGE_KEY)) || { filtro: 'todos', desde: 0 };
     return { filtro: leido.filtro, rango: rangoGuardado() || { ...RANGO_INICIAL, desde: leido.desde } };
   });
   const [filtro, setFiltroEstado] = useState(inicial.filtro);
@@ -192,6 +192,9 @@ export default function Students() {
   const cambiarOrden = (nuevo) => {
     setOrden(nuevo);
     setReordenes((n) => n + 1);
+    // La lista cambia entera: se olvida la página (si no, al repetir un orden volvía a la de antes)
+    setPaginaGuardada({});
+    try { sessionStorage.removeItem(PAGINA_STORAGE_KEY); } catch { /* sin almacenamiento */ }
   };
   useEffect(() => {
     try {
@@ -285,14 +288,17 @@ export default function Students() {
   const base = filtro;
   // "Al día" no tiene cantidades: el slider se ve deshabilitado
   const conRango = base !== 'ok';
-  // Límite del slider: la mayor cantidad del chip en el curso elegido (mínimo 1)
+  // Límites del slider: desde 0 en "Todos" por curso (incluye a los al día) o 1 en los demás, hasta la mayor
+  // cantidad del chip en el curso elegido
+  // Al ordenar por cantidad ("Más/Menos primero") los al día no se muestran: parte en 1
+  const minimo = base === 'todos' && !orden ? 0 : 1;
   const maximo = useMemo(() => {
     if (!conRango) return 1;
     return Math.max(1, ...alumnos.filter((a) => !curso || a.curso === curso).map((a) => cantidadPara(a, base)));
   }, [alumnos, base, conRango, curso]);
-  const desde = Math.min(Math.max(rango.desde, 1), maximo);
+  const desde = Math.min(Math.max(rango.desde, minimo), maximo);
   const hasta = rango.hasta == null ? maximo : Math.min(Math.max(rango.hasta, desde), maximo);
-  const rangoCambiado = conRango && (desde > 1 || hasta < maximo);
+  const rangoCambiado = conRango && (desde > minimo || hasta < maximo);
   // Si se deja la manija en el máximo, sigue al máximo aunque cambien los datos o el curso
   const cambiarRango = (r) => setRango({ desde: r.desde, hasta: r.hasta >= maximo ? null : r.hasta });
 
@@ -300,7 +306,7 @@ export default function Students() {
     const retorno = new URLSearchParams();
     if (curso) retorno.set('curso', curso);
     if (filtro !== 'todos') retorno.set('filtro', filtro);
-    if (conRango && rango.desde > 1) retorno.set('min', rango.desde);
+    if (conRango && rango.desde > minimo) retorno.set('min', rango.desde);
     if (conRango && rango.hasta != null) retorno.set('max', rango.hasta);
     if (orden) retorno.set('orden', orden);
     // Siempre lleva el período, para volver al mismo desde la ficha
@@ -415,14 +421,14 @@ export default function Students() {
           <span className="muted">
             {plural(lista.length, 'alumno')}
             {fechas.desde && fechas.hasta
-              && ` · ${{ ok: 'sin nada pendiente', obs: 'observaciones' }[base] || 'pendientes'} del ${fechaCorta(fechas.desde)} al ${fechaCorta(fechas.hasta)}`}
+              && ` · ${{ todos: orden ? 'con pendientes ' : '', ok: 'sin nada pendiente ', obs: 'observaciones ' }[base] ?? 'pendientes '}del ${fechaCorta(fechas.desde)} al ${fechaCorta(fechas.hasta)}`}
           </span>
           {hayFiltros && <button className="linkbtn" type="button" onClick={limpiarTodo}><X size={14} /> Limpiar filtros</button>}
         </div>
         {alumnos.length > 0 && (
           <div className="alumnos-barra-rango">
             {conRango ? (
-              <RangoSlider compacto min={1} max={maximo} desde={desde} hasta={hasta} onChange={cambiarRango}
+              <RangoSlider compacto min={minimo} max={maximo} desde={desde} hasta={hasta} onChange={cambiarRango}
                 etiqueta="Cantidad" unidad={UNIDAD_RANGO[base][hasta === 1 ? 0 : 1]} />
             ) : (
               <RangoSlider compacto deshabilitado min={0} max={0} desde={0} hasta={0} onChange={() => {}}

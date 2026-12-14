@@ -1,7 +1,7 @@
 import { ArrowDownUp } from 'lucide-react';
 import { siguienteOrden } from '../../logica/filtrosAuditar.js';
 
-// Botón que cicla el orden de una lista (A quién citar, Alertas): cada clic pasa a la siguiente
+// Botón que cicla el orden de una lista (Alertas, Alumnos): cada clic pasa a la siguiente
 // opción. opciones: [{ id, corto, label }] (corto = texto del botón; label = descripción completa).
 // El ancho es siempre el del texto más largo (todos van apilados y solo se ve el activo), así el
 // botón no cambia de tamaño al ciclar. En el teléfono se oculta "Orden:".

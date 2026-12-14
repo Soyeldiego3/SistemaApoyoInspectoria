@@ -5,6 +5,7 @@ const { requerirSesion } = require('../middleware/sesion');
 const { canjearCodigo } = require('../services/qr_login');
 const auditoriaSistema = require('../services/auditoria_sistema');
 const accesoTelefono = require('../services/acceso_telefono');
+const sesionesTelefono = require('../services/sesiones_telefono');
 const { esDelPc, ipCliente } = require('../services/red');
 
 const router = express.Router();
@@ -56,7 +57,11 @@ router.post('/qr', (req, res) => {
   } catch (error) {
     console.error('No se pudo registrar el inicio de sesión por QR:', error.message);
   }
-  const { token, expiraEnMs } = auth.crearToken(u, sesionQr);
+  // Queda en la lista de teléfonos conectados del PC, que puede cerrarla
+  const sesion = sesionesTelefono.abrir({
+    usuario: u, acceso: sesionQr.acceso, ip, viaTunel: Boolean(req.viaTunel), userAgent: req.get('user-agent'),
+  });
+  const { token, expiraEnMs } = auth.crearToken(u, { ...sesionQr, sesion });
   res.json({ token, usuario: u.nombre, rol: u.rol, expiraEnMs });
 });
 
@@ -65,5 +70,12 @@ router.get('/yo', requerirSesion, (req, res) => res.json({
   usuario: req.usuario.nombre,
   rol: req.usuario.rol,
 }));
+
+// "Cerrar sesión": el token del PC no se guarda en ningún lado (basta con borrarlo en el navegador);
+// el de un teléfono además sale de la lista de conectados.
+router.post('/salir', requerirSesion, (req, res) => {
+  if (req.sesionTelefono) sesionesTelefono.cerrar(req.sesionTelefono);
+  res.status(204).end();
+});
 
 module.exports = router;
