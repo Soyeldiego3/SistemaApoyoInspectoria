@@ -102,7 +102,7 @@ test('datos de demostración: solo admin, valida los meses y la revisión no gua
   assert.equal((await api(pc, '/usuarios/inspector.demo', { method: 'DELETE', token: tokenPc })).status, 200);
 });
 
-test('año escolar: se consulta, solo admin lo cambia, valida y se restablece', async () => {
+test('año escolar: se consulta, lo cambia admin o inspector, valida y se restablece', async () => {
   const ruta = '/ajustes/calendario';
   const consulta = await api(pc, `${ruta}?anio=2026`, { token: tokenPc });
   assert.equal(consulta.status, 200);
@@ -122,13 +122,23 @@ test('año escolar: se consulta, solo admin lo cambia, valida y se restablece', 
   assert.equal(invalido.status, 400);
   assert.match(invalido.datos.error, /entre octubre y diciembre/);
 
-  // Un inspector lo ve, pero no lo cambia
+  // Un inspector también lo cambia (las fechas varían durante el año), y queda en el log quién fue
   const inspector = { nombre: 'inspector.calendario', password: 'ClavePrueba123' };
   assert.equal((await api(pc, '/usuarios', { method: 'POST', token: tokenPc, body: inspector })).status, 201);
   const { datos } = await api(pc, '/auth/login', { method: 'POST', body: { usuario: inspector.nombre, password: inspector.password } });
   assert.equal((await api(pc, ruta, { token: datos.token })).status, 200);
-  assert.equal((await api(pc, ruta, { method: 'PUT', token: datos.token, body: cambio })).status, 403);
-  assert.equal((await api(pc, `${ruta}?anio=2026`, { method: 'DELETE', token: datos.token })).status, 403);
+  const delInspector = await api(pc, ruta, { method: 'PUT', token: datos.token, body: { ...cambio, fin: '2026-12-10' } });
+  assert.equal(delInspector.status, 200, JSON.stringify(delInspector.datos));
+  assert.equal((await api(pc, `${ruta}?anio=2026`, { token: tokenPc })).datos.calendario.fin, '2026-12-10');
+  const restablecidoPorInspector = await api(pc, `${ruta}?anio=2026`, { method: 'DELETE', token: datos.token });
+  assert.equal(restablecidoPorInspector.status, 200);
+  assert.equal(restablecidoPorInspector.datos.calendario.porDefecto, true);
+  const log = fs.readFileSync(path.join(DATA_DIR, 'sistema.log'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  assert.ok(log.some((e) => e.evento === 'ajustes.calendario_modificado' && e.usuario === inspector.nombre));
+  assert.ok(log.some((e) => e.evento === 'ajustes.calendario_restablecido' && e.usuario === inspector.nombre));
+  // ...pero lo que sigue siendo del admin sigue siéndolo
+  assert.equal((await api(pc, '/ajustes/navegador', { method: 'PUT', token: datos.token, body: { navegadorHeadless: true } })).status, 403);
+  assert.equal((await api(pc, '/ajustes/calendario?anio=2026', { method: 'PUT', body: cambio })).status, 401);
   assert.equal((await api(pc, '/usuarios/inspector.calendario', { method: 'DELETE', token: tokenPc })).status, 200);
 
   const restablecido = await api(pc, `${ruta}?anio=2026`, { method: 'DELETE', token: tokenPc });

@@ -9,7 +9,6 @@ import { fechaCorta } from '../../utilidades/fechas.js';
 import { TIPOS_PERIODO, etiquetaPeriodo, tipoPeriodo } from '../../logica/calendarioEscolar.js';
 import Desplegable from '../ui/Desplegable.jsx';
 import SelectorFecha, { SelectorRango } from '../calendario/SelectorFecha.jsx';
-import { useAuth } from '../../contextos/auth.jsx';
 import { useAvisos } from '../../contextos/avisos.jsx';
 
 // Ajustes → Año escolar: último día de clases y períodos sin clases del año (services/calendario_escolar.js).
@@ -20,11 +19,10 @@ import { useAvisos } from '../../contextos/avisos.jsx';
 // se guarda ni cuenta: al agregar un receso, el back borra lo guardado en esos días; al quitarlo
 // (o acortarlo), responde diasLiberados y aquí se ofrece volver a traer esos días del portal.
 // Sin guardar se usan los valores por defecto (calendario MINEDUC de la Región Metropolitana).
-// Solo un administrador lo cambia; el back valida.
+// Lo cambia cualquier usuario en el PC (admin o inspector: las fechas cambian durante el año); el back valida.
 const MAX_PERIODOS = 12; // mismo máximo que el back
 
 export default function CalendarioEscolar() {
-  const { esAdmin } = useAuth();
   const avisar = useAvisos();
   const navigate = useNavigate();
   const anio = new Date().getFullYear();
@@ -109,7 +107,7 @@ export default function CalendarioEscolar() {
     }
   };
 
-  const bloqueado = !esAdmin || ocupado !== null || trayendo || !calendario;
+  const bloqueado = ocupado !== null || trayendo || !calendario;
 
   return (
     <section className="card calendario-escolar">
@@ -182,18 +180,15 @@ export default function CalendarioEscolar() {
             </div>
           )}
           {error && <p className="msg error" role="alert">{error}</p>}
-          {!esAdmin && <p className="muted">Solo un administrador puede cambiarlo.</p>}
 
-          {esAdmin && (
-            <div className="calendario-escolar-acciones">
-              <button type="button" className="btn ghost" disabled={bloqueado || calendario.porDefecto} onClick={restablecer}>
-                {ocupado === 'restablecer' ? 'Restableciendo…' : 'Restablecer valores por defecto'}
-              </button>
-              <button type="submit" className="btn" disabled={bloqueado}>
-                {ocupado === 'guardar' ? 'Guardando…' : 'Guardar'}
-              </button>
-            </div>
-          )}
+          <div className="calendario-escolar-acciones">
+            <button type="button" className="btn ghost" disabled={bloqueado || calendario.porDefecto} onClick={restablecer}>
+              {ocupado === 'restablecer' ? 'Restableciendo…' : 'Restablecer valores por defecto'}
+            </button>
+            <button type="submit" className="btn" disabled={bloqueado}>
+              {ocupado === 'guardar' ? 'Guardando…' : 'Guardar'}
+            </button>
+          </div>
         </form>
       )}
     </section>

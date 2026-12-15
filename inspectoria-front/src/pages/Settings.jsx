@@ -33,7 +33,7 @@ const OPCIONES_PALETA = PALETAS.map((p) => ({
 // ExtraccionAutomatica la que abre el panel de credenciales cuando otra pantalla lo pide.
 // "Usuarios" (antes una pestaña del menú) solo la ve el administrador. "Demostración" (completar meses
 // anteriores para presentar la app) es del administrador en el PC: /api/ajustes exige loopback.
-// "Año escolar" (fin de clases y vacaciones) también es del PC; solo el administrador lo cambia.
+// "Año escolar" (fin de clases y vacaciones) también es del PC; lo cambia cualquier usuario (admin o inspector).
 const SECCIONES = [
   { id: 'red', label: 'Red y equipo', soloPc: true },
   { id: 'sincronizacion', label: 'Sincronización' },

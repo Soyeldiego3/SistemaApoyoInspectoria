@@ -180,7 +180,9 @@ function lineaDeTiempo(db, rut, usuario = null) {
   // Documentos adjuntos (nunca se incluye el documento, solo su nombre)
   for (const d of db.prepare('SELECT * FROM evidencia WHERE rut_alumno = ?').all(rutNormalizado)) {
     linea.push(hito('documento', d.id_evidencia, d.creado_en, {
-      titulo: `Adjuntó un documento: ${motivoCorto(d.tipo_documento)}`,
+      titulo: d.id_citacion
+        ? `Adjuntó el acta firmada de la reunión del ${fechaCorta(d.fecha_inicio)}`
+        : `Adjuntó un documento: ${motivoCorto(d.tipo_documento)}`,
       detalle: `${d.nombre_archivo} · ${textoRango(d.fecha_inicio, d.fecha_fin)}`,
       autor: d.creado_por,
     }));

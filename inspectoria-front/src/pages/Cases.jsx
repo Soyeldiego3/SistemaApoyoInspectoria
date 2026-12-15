@@ -270,7 +270,7 @@ export default function Cases() {
   const verCarta = (cit) => carta.abrir(cit.id_citacion);
   const registrarResultado = (cit, fila = cit) => setPanel({ modo: 'resultado', citacion: cit, alumno: nombreDe(fila) });
 
-  const citacionGuardada = ({ caso, idCitacion }) => {
+  const citacionGuardada = ({ caso, idCitacion, actaFallo }) => {
     const modo = panel?.modo;
     setPanel(null);
     recargar();
@@ -279,6 +279,7 @@ export default function Cases() {
     avisar(modo === 'nueva'
       ? { tipo: 'ok', texto: `Apoderado de ${nombreDe(caso)} citado.` }
       : { tipo: 'ok', texto: `Resultado guardado. El caso quedó "${ESTADOS_CASO[caso.estado]?.label || caso.estado}".` });
+    if (actaFallo) avisar({ tipo: 'error', texto: `El resultado se guardó, pero la foto del acta no: ${actaFallo}` });
   };
 
   const columnaAlumno = {

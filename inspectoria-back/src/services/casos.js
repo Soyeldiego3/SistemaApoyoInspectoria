@@ -167,7 +167,12 @@ function listarCasos(db, { estado, rut } = {}) {
 
 function obtenerCaso(db, idCaso) {
   const caso = obtenerFilaCaso(db, idCaso);
-  const citaciones = db.prepare('SELECT * FROM citacion WHERE id_caso = ? ORDER BY fecha, hora').all(idCaso);
+  // id_acta: la foto del acta firmada de esa reunión (evidencia con id_citacion), si se subió
+  const citaciones = db.prepare(`
+    SELECT ci.*, (SELECT e.id_evidencia FROM evidencia e WHERE e.id_citacion = ci.id_citacion
+                  ORDER BY e.id_evidencia DESC LIMIT 1) AS id_acta
+    FROM citacion ci WHERE ci.id_caso = ? ORDER BY ci.fecha, ci.hora
+  `).all(idCaso);
   return completarCasos(db, [caso], citaciones)[0];
 }
 

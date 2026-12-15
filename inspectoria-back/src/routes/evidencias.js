@@ -2,6 +2,8 @@
 // correo…). Montado en /api/evidencias con sesión (PC y teléfono).
 //
 //   POST   /leer                  archivo crudo → { mime, datos } (OCR local; no guarda nada)
+//   POST   /leer-acta?citacion    foto del acta de una reunión → { datos: { acuerdos, compromiso, revisarEl }, avisos } (OCR local; no guarda nada)
+//   POST   /citacion/:id          guarda la foto del acta firmada de esa citación (una por citación; reemplaza a la anterior)
 //   GET    /alumno/:rut           lista de documentos del alumno (sin el archivo)
 //   POST   /alumno/:rut           archivo crudo + ?desde&hasta&tipo&aplicaA&medicoNombre&medicoRut → 201
 //   GET    /:id/archivo           el archivo descifrado (queda registrado quién lo vio)
@@ -21,6 +23,7 @@ const { cifrar, descifrar } = require('../services/cifrado');
 const { obtenerSecreto } = require('../services/secreto');
 const auditoriaSistema = require('../services/auditoria_sistema');
 const ocr = require('../services/evidencia_ocr');
+const { leerActa } = require('../services/acta_ocr');
 
 const router = express.Router();
 const CARPETA = path.join(DATA_DIR, 'evidencias');
@@ -28,6 +31,7 @@ const ETIQUETA = 'evidencia';
 const MAX_BYTES = 10 * 1024 * 1024;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const APLICA_A = ['inasistencia', 'atraso'];
+const TIPO_ACTA = 'ACTA DE REUNIÓN';
 const EXTENSIONES = {
   'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'application/pdf': '.pdf',
 };
@@ -121,7 +125,8 @@ function borrarArchivo(archivo) {
 
 const COLUMNAS = `id_evidencia AS id, rut_alumno AS rut, fecha_inicio AS desde, fecha_fin AS hasta,
   aplica_a AS aplicaA, tipo_documento AS tipo, nombre_archivo AS nombre, mime, tamano,
-  medico_nombre AS medicoNombre, medico_rut AS medicoRut, creado_en AS creadoEn, creado_por AS creadoPor`;
+  medico_nombre AS medicoNombre, medico_rut AS medicoRut, creado_en AS creadoEn, creado_por AS creadoPor,
+  id_citacion AS idCitacion`;
 
 // ---------------------------------------------------------------------------------------------
 
@@ -137,6 +142,79 @@ router.post('/leer', archivoCrudo, async (req, res) => {
   } catch (error) {
     console.error('Error al leer el documento:', error.message);
     res.status(500).json({ ok: false, codigo: 'LECTURA_FALLIDA', mensaje: 'No se pudo leer el documento; completa los datos a mano.' });
+  }
+});
+
+// Citación (con el RUT y el nombre que guardó su caso) o null; id inválido → null
+function citacionDe(valor) {
+  const id = Number(valor);
+  if (!Number.isSafeInteger(id) || id < 1) return null;
+  return obtenerDbWritable().prepare(`SELECT ci.id_citacion, ci.fecha, c.rut, c.nombres, c.apellidos
+    FROM citacion ci JOIN caso c ON c.id_caso = ci.id_caso WHERE ci.id_citacion = ?`).get(id) || null;
+}
+
+router.post('/leer-acta', archivoCrudo, async (req, res) => {
+  const archivo = archivoRecibido(req, res);
+  if (!archivo) return;
+  const citacion = citacionDe(req.query.citacion);
+  try {
+    const inicio = Date.now();
+    const { datos, avisos } = await leerActa(archivo.buffer, archivo.mime, { fechaCitacion: citacion?.fecha });
+    res.json({ ok: true, mime: archivo.mime, datos, avisos, duracionMs: Date.now() - inicio });
+  } catch (error) {
+    console.error('Error al leer el acta:', error.message);
+    res.status(500).json({ ok: false, codigo: 'LECTURA_FALLIDA', mensaje: 'No se pudo leer el acta; completa el resultado a mano.' });
+  }
+});
+
+router.post('/citacion/:id', archivoCrudo, (req, res) => {
+  const citacion = citacionDe(req.params.id);
+  if (!citacion) return res.status(404).json({ error: 'No se encontró la citación.' });
+  const archivo = archivoRecibido(req, res);
+  if (!archivo) return;
+  try {
+    const dbw = obtenerDbWritable();
+    const sha256 = crypto.createHash('sha256').update(archivo.buffer).digest('hex');
+    const anteriores = dbw.prepare('SELECT id_evidencia, archivo, sha256 FROM evidencia WHERE id_citacion = ?').all(citacion.id_citacion);
+    const repetida = anteriores.find((a) => a.sha256 === sha256);
+    if (repetida) {
+      const evidencia = dbw.prepare(`SELECT ${COLUMNAS} FROM evidencia WHERE id_evidencia = ?`).get(repetida.id_evidencia);
+      return res.json({ ok: true, evidencia, repetido: true });
+    }
+
+    const nombreBin = `${crypto.randomUUID()}.bin`;
+    escribirCifrado(nombreBin, archivo.buffer);
+    let id;
+    try {
+      // El alumno puede haber salido de la base con la limpieza al cerrar (el caso guarda su nombre): se
+      // vuelve a crear para ligarle el acta, y con ella la limpieza ya no lo borra.
+      dbw.prepare('INSERT OR IGNORE INTO alumno (rut, nombres, apellidos) VALUES (?, ?, ?)')
+        .run(citacion.rut, citacion.nombres, citacion.apellidos);
+      ({ lastInsertRowid: id } = dbw.prepare(`INSERT INTO evidencia
+        (rut_alumno, fecha_inicio, fecha_fin, aplica_a, tipo_documento, nombre_archivo, mime, tamano,
+         sha256, archivo, medico_nombre, medico_rut, creado_en, creado_por, id_citacion)
+        VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)`).run(
+        citacion.rut, citacion.fecha, citacion.fecha, TIPO_ACTA, nombreArchivo(req, archivo.mime), archivo.mime,
+        archivo.buffer.length, sha256, nombreBin, new Date().toISOString(), req.usuario?.nombre ?? null, citacion.id_citacion,
+      ));
+    } catch (error) {
+      borrarArchivo(nombreBin);
+      throw error;
+    }
+    id = Number(id);
+    // Un acta por citación: la nueva reemplaza a la anterior
+    for (const anterior of anteriores) {
+      dbw.prepare('DELETE FROM evidencia WHERE id_evidencia = ?').run(anterior.id_evidencia);
+      borrarArchivo(anterior.archivo);
+    }
+    registrar('evidencia.subida', req.usuario?.nombre, {
+      id, rut: citacion.rut, citacion: citacion.id_citacion, mime: archivo.mime, tamano: archivo.buffer.length,
+    });
+    const evidencia = dbw.prepare(`SELECT ${COLUMNAS} FROM evidencia WHERE id_evidencia = ?`).get(id);
+    res.status(201).json({ ok: true, evidencia });
+  } catch (error) {
+    console.error('Error al guardar el acta:', error.message);
+    res.status(500).json({ error: 'No se pudo guardar el acta.' });
   }
 });
 

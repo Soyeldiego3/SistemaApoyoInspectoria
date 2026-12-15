@@ -87,7 +87,8 @@ router.put('/inicio-windows', async (req, res) => {
 
 // ---- Año escolar: último día de clases y vacaciones (services/calendario_escolar.js) ----
 // GET /calendario?anio=AAAA (el año actual si no viene). PUT { anio, fin, vacaciones } y
-// DELETE ?anio= (volver a los valores por defecto) solo admin.
+// DELETE ?anio= (volver a los valores por defecto): cualquier usuario con sesión en el PC (admin o inspector:
+// las fechas cambian durante el año). Queda en el log quién lo cambió.
 const anioPedido = (valor) => (valor === undefined || valor === '' ? new Date().getFullYear() : Number(valor));
 
 const responderCalendario = (res, accion, error) => {
@@ -121,7 +122,7 @@ function cambiarCalendario(anio, cambiar) {
   return { calendario, diasLiberados: anterior && calendarioEscolar.diasLiberados(anio, anterior, calendario) };
 }
 
-router.put('/calendario', requerirRol('admin'), (req, res) => {
+router.put('/calendario', (req, res) => {
   const { anio, fin, vacaciones } = req.body ?? {};
   try {
     const respuesta = cambiarCalendario(anio, () => calendarioEscolar.guardarCalendario(anio, { fin, vacaciones }));
@@ -134,7 +135,7 @@ router.put('/calendario', requerirRol('admin'), (req, res) => {
   }
 });
 
-router.delete('/calendario', requerirRol('admin'), (req, res) => {
+router.delete('/calendario', (req, res) => {
   const anio = anioPedido(req.query.anio);
   try {
     const respuesta = cambiarCalendario(anio, () => calendarioEscolar.restablecer(anio));

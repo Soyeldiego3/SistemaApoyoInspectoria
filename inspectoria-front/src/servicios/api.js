@@ -213,6 +213,22 @@ export function subirEvidencia(rut, archivo, nombre, meta) {
   });
 }
 
+// Foto del acta de una reunión (OCR local en el PC; no guarda nada) →
+// { mime, datos: { acuerdos, compromiso: true|false|null, revisarEl: 'YYYY-MM-DD'|null, hayTexto }, avisos: [texto] }
+export function leerActa(idCitacion, archivo) {
+  return request(`/evidencias/leer-acta?citacion=${encodeURIComponent(idCitacion)}`, {
+    method: 'POST', headers: cabecerasArchivo(), body: archivo,
+  });
+}
+
+// Guarda la foto del acta firmada de la citación (cifrada; una por citación, la nueva reemplaza a la anterior)
+// → { evidencia, repetido? }
+export function subirActa(idCitacion, archivo, nombre) {
+  return request(`/evidencias/citacion/${encodeURIComponent(idCitacion)}`, {
+    method: 'POST', headers: cabecerasArchivo(nombre), body: archivo,
+  });
+}
+
 export function getEvidencias(rut) {
   return request(`/evidencias/alumno/${encodeURIComponent(rut)}`);
 }

@@ -80,7 +80,7 @@ router.get('/alumnos', (req, res) => {
 // 1 si el día tiene un documento adjunto (evidencia) que lo cubre. `fecha` y `tipo` son constantes del código.
 const sqlAdjunto = (fecha, tipo) => `EXISTS (SELECT 1 FROM evidencia e
       WHERE e.rut_alumno = @rut AND ${fecha} BETWEEN e.fecha_inicio AND e.fecha_fin
-        AND (e.aplica_a IS NULL OR e.aplica_a = '${tipo}'))`;
+        AND e.id_citacion IS NULL AND (e.aplica_a IS NULL OR e.aplica_a = '${tipo}'))`;
 
 // Ficha del alumno: { alumno, resumen, inasistencias, atrasos, fechasRegistradas }, o null si no
 // existe. La usan la ficha (GET /alumnos/:rut) y su PDF (GET /alumnos/:rut/ficha.pdf).

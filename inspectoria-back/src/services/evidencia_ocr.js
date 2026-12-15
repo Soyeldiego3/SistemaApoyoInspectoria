@@ -106,6 +106,37 @@ async function textoPdf(buffer) {
   }
 }
 
+// Líneas con la posición de cada palabra (solo en memoria), para leer un formulario por zonas (acta de
+// una reunión): [{ palabras: [{ texto, conf, x0, y0, x1, y1 }] }] en el orden de lectura. Solo imágenes.
+async function ocrLineas(buffer) {
+  const w = await obtenerWorker();
+  try {
+    const { data } = await w.recognize(buffer, {}, { blocks: true });
+    const lineas = [];
+    for (const bloque of data.blocks || []) {
+      for (const parrafo of bloque.paragraphs || []) {
+        for (const linea of parrafo.lines || []) {
+          const palabras = (linea.words || [])
+            .filter((p) => p.text && p.text.trim())
+            .map((p) => ({
+              texto: p.text.trim(), conf: p.confidence, x0: p.bbox.x0, y0: p.bbox.y0, x1: p.bbox.x1, y1: p.bbox.y1,
+            }));
+          if (palabras.length) lineas.push({ palabras });
+        }
+      }
+    }
+    return lineas;
+  } finally {
+    programarCierre();
+  }
+}
+
+function leerLineas(buffer) {
+  const tarea = cola.then(() => ocrLineas(buffer));
+  cola = tarea.catch(() => {});
+  return tarea;
+}
+
 // Texto del documento (solo en memoria). Un PDF escaneado (sin capa de texto) devuelve ''.
 function leerTexto(buffer, mime) {
   const tarea = cola.then(async () => {
@@ -322,5 +353,5 @@ function extraerDatos(texto, { rutAlumno, hoy = fechaLocal(new Date()) } = {}) {
 }
 
 module.exports = {
-  tipoArchivo, leerTexto, cerrarOcr, extraerDatos, rutValido, digitoVerificador,
+  tipoArchivo, leerTexto, leerLineas, cerrarOcr, extraerDatos, rutValido, digitoVerificador,
 };

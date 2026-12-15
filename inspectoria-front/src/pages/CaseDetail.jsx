@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
-  CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, FileSignature, FileText, Lock, Printer, RotateCcw, UserRound,
+  CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, FileSignature, FileText, Lock, Paperclip, Printer, RotateCcw, Trash2, UserRound,
 } from 'lucide-react';
 import CitacionSheet from '../components/casos/CitacionSheet.jsx';
 import VistaDocumentoCaso from '../components/casos/DocumentoCaso.jsx';
@@ -9,7 +9,10 @@ import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
 import MenuAcciones from '../components/ui/MenuAcciones.jsx';
 import { EmptyState } from '../components/ui/Skeleton.jsx';
 import VistaCarta from '../components/casos/CartaCitacion.jsx';
-import { actualizarCaso, getCaso } from '../servicios/api.js';
+import VistaPreviaArchivo from '../components/ui/VistaPreviaArchivo.jsx';
+import {
+  actualizarCaso, eliminarEvidencia, getArchivoEvidencia, getCaso,
+} from '../servicios/api.js';
 import { useAvisos } from '../contextos/avisos.jsx';
 import {
   AVISO_SIN_ALUMNO, ESTADOS_CASO, ESTADOS_CITACION, ETIQUETA_SIN_ALUMNO, etiquetaMotivo, fechaDeIso, fechaHora,
@@ -35,6 +38,8 @@ export default function CaseDetail() {
   const [cerrando, setCerrando] = useState(false);
   const [comentario, setComentario] = useState('');
   const [guardando, setGuardando] = useState(false);
+  // Foto del acta firmada abierta: { titulo, archivo?, error? } (el archivo se descifra al abrirla y queda en el log)
+  const [vistaActa, setVistaActa] = useState(null);
   const carta = useVistaCarta();
   // Ficha del caso ("Imprimir") y acta de cada reunión ("Acta"), con PDF e Imprimir
   const documento = useVistaDocumento();
@@ -95,7 +100,28 @@ export default function CaseDetail() {
     }
   };
 
-  const citacionGuardada = ({ caso: actualizado, idCitacion }) => {
+  const verActa = async (cit) => {
+    const titulo = `Acta de la reunión del ${fechaCorta(cit.fecha)}`;
+    setVistaActa({ titulo });
+    try {
+      setVistaActa({ titulo, archivo: await getArchivoEvidencia(cit.id_acta) });
+    } catch (e) {
+      setVistaActa({ titulo, error: e.message || 'No se pudo abrir la foto del acta.' });
+    }
+  };
+
+  const quitarActa = async (cit) => {
+    if (!window.confirm('¿Quitar la foto del acta firmada? Se borra del equipo y no se puede recuperar. El resultado de la reunión no cambia.')) return;
+    try {
+      await eliminarEvidencia(cit.id_acta);
+      setCaso((await getCaso(id)).caso);
+      avisar({ tipo: 'ok', texto: 'Foto del acta eliminada.' });
+    } catch (e) {
+      avisar({ tipo: 'error', texto: e.message || 'No se pudo eliminar la foto del acta.' });
+    }
+  };
+
+  const citacionGuardada = ({ caso: actualizado, idCitacion, actaFallo }) => {
     const modo = panel?.modo;
     setPanel(null);
     setCaso(actualizado);
@@ -104,6 +130,7 @@ export default function CaseDetail() {
     avisar(modo === 'nueva'
       ? { tipo: 'ok', texto: 'Apoderado citado.' }
       : { tipo: 'ok', texto: `Resultado guardado. El caso quedó "${ESTADOS_CASO[actualizado.estado]?.label || actualizado.estado}".` });
+    if (actaFallo) avisar({ tipo: 'error', texto: `El resultado se guardó, pero la foto del acta no: ${actaFallo}` });
   };
 
   return (
@@ -263,6 +290,16 @@ export default function CaseDetail() {
                           <FileSignature size={15} aria-hidden="true" /> Acta
                         </button>
                       )}
+                      {cit.id_acta && (
+                        <>
+                          <button type="button" className="linkbtn" onClick={() => verActa(cit)}>
+                            <Paperclip size={15} aria-hidden="true" /> Ver acta firmada
+                          </button>
+                          <button type="button" className="linkbtn peligro" onClick={() => quitarActa(cit)}>
+                            <Trash2 size={15} aria-hidden="true" /> Quitar foto
+                          </button>
+                        </>
+                      )}
                       <button type="button" className="linkbtn" onClick={() => setPanel({ modo: 'resultado', citacion: cit })}>
                         <ClipboardCheck size={15} aria-hidden="true" /> {cit.estado === 'agendada' ? 'Registrar resultado' : 'Cambiar resultado'}
                       </button>
@@ -288,6 +325,9 @@ export default function CaseDetail() {
         idCaso={caso?.id_caso} citacion={panel?.citacion} alumno={nombre} onGuardado={citacionGuardada} />
       <VistaCarta carta={carta} />
       <VistaDocumentoCaso documento={documento} />
+      <VistaPreviaArchivo abierta={Boolean(vistaActa)} titulo="Acta firmada" subtitulo={vistaActa?.titulo}
+        archivo={vistaActa?.archivo} cargando={Boolean(vistaActa) && !vistaActa.archivo && !vistaActa.error}
+        textoCargando="Abriendo la foto del acta…" error={vistaActa?.error} onCerrar={() => setVistaActa(null)} />
     </>
   );
 }

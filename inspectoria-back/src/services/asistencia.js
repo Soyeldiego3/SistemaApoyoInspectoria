@@ -339,6 +339,12 @@ function abrirDb(ruta = DB_PATH) {
     JOIN alumno al   ON al.rut = m.rut_alumno
     JOIN curso c     ON c.id_curso = m.id_curso;
   `);
+  // Foto del acta de una reunión (evidencia ligada a una citación, no a un justificativo): NULL = documento
+  // de justificativo. Sin FK: la citación nunca se borra. No cuenta como "documento adjunto" de unas faltas.
+  if (!db.pragma('table_info(evidencia)').some((columna) => columna.name === 'id_citacion')) {
+    db.exec('ALTER TABLE evidencia ADD COLUMN id_citacion INTEGER');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_evidencia_citacion ON evidencia(id_citacion)');
   // Limpia duplicados de justificativos guardados antes de que se sobrescribieran (solo si hay)
   transaccion(db, () => normalizarJustificativos(db));
   // Antes el "F" (Feriado) del Excel del portal se guardaba como estado 'F' y contaba como falta

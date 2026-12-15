@@ -11,9 +11,11 @@ import { ACEPTA_ARCHIVOS, buscarMedico } from '../../logica/evidencia.js';
 //  - Teléfono: "Tomar foto" abre la cámara trasera; "Elegir archivo" abre la galería o los archivos.
 // documento: { blob, nombre, esPdf } | null. onElegir(File) / onQuitar().
 // medico: { nombre, rut } y onMedico(campo, valor); mostrarMedico: el tipo es licencia médica.
+// etiqueta / textoArchivo / ayuda: los textos de otros usos (la foto del acta en CitacionSheet).
 export default function DocumentoAdjunto({
   documento, leyendo = false, avisos = [], completados = [], error = '', obligatorio = false,
   onElegir, onQuitar, medico, onMedico, mostrarMedico = false, rutMedicoInvalido = false,
+  etiqueta = 'Documento', textoArchivo, ayuda,
 }) {
   const camara = useRef(null);
   const archivos = useRef(null);
@@ -34,7 +36,7 @@ export default function DocumentoAdjunto({
 
   return (
     <div className="field documento-adjunto">
-      <span className="muted">Documento{obligatorio ? '' : ' (opcional)'}</span>
+      <span className="muted">{etiqueta}{obligatorio ? '' : ' (opcional)'}</span>
       {!documento ? (
         <>
           <div className="documento-botones">
@@ -44,12 +46,16 @@ export default function DocumentoAdjunto({
               </button>
             )}
             <button type="button" className="btn ghost" onClick={() => archivos.current?.click()}>
-              <Paperclip size={16} aria-hidden="true" /> {esPc ? 'Adjuntar archivo' : 'Elegir archivo'}
+              <Paperclip size={16} aria-hidden="true" /> {textoArchivo || (esPc ? 'Adjuntar archivo' : 'Elegir archivo')}
             </button>
           </div>
           <p className="muted documento-ayuda">
-            Foto o PDF del certificado, licencia o correo{esPc ? '; también puedes pegar una captura (Ctrl+V)' : ''}.
-            Se leen los datos para completar el formulario y el documento queda guardado como respaldo.
+            {ayuda || (
+              <>
+                Foto o PDF del certificado, licencia o correo{esPc ? '; también puedes pegar una captura (Ctrl+V)' : ''}.
+                Se leen los datos para completar el formulario y el documento queda guardado como respaldo.
+              </>
+            )}
           </p>
           <input ref={camara} type="file" accept="image/*" capture="environment" hidden onChange={elegido} />
           <input ref={archivos} type="file" accept={ACEPTA_ARCHIVOS} hidden onChange={elegido} />
