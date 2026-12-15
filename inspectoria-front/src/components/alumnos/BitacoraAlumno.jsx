@@ -1,16 +1,17 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  BellRing, ChevronRight, FileCheck, FolderOpen, NotebookPen, Paperclip, Pencil, Plus, Trash2,
+  BellRing, ChevronRight, ExternalLink, Eye, FileCheck, FolderOpen, NotebookPen, Paperclip, Pencil, Plus, Trash2,
 } from 'lucide-react';
 import Chips from '../ui/Chips.jsx';
-import Desplegable from '../ui/Desplegable.jsx';
 import ListaEstable from '../ui/ListaEstable.jsx';
 import MenuAcciones from '../ui/MenuAcciones.jsx';
 import Paginacion from '../ui/Paginacion.jsx';
 import { EmptyState } from '../ui/Skeleton.jsx';
 import { fechaDeIso } from '../../logica/casos.js';
 import { fechaCorta } from '../../utilidades/fechas.js';
+import { formatearRut } from '../../utilidades/texto.js';
+import { buscarMedico } from '../../logica/evidencia.js';
 import { paginar } from '../../logica/filtrosAuditar.js';
 import { useEscritorio, volverAlInicioSiHaceFalta } from '../../hooks/pantalla.js';
 
@@ -38,8 +39,12 @@ const claseDe = (h) => {
 // linea: hitos de GET /api/bitacora/:rut (null mientras carga). Los permisos de cada entrada
 // escrita (puedeEditar: su autor; puedeBorrar: el administrador) vienen del back.
 // retorno: ruta de la ficha, para que "Ficha" en las migas del caso vuelva aquí.
+// evidencias: los documentos adjuntos (GET /evidencias/alumno/:rut). Se ven, se eliminan y se adjuntan
+// desde aquí: el hito 'documento-<id>' es el de la evidencia con ese id. Están cifrados en el PC y no
+// se borran al cerrar la app.
 export default function BitacoraAlumno({
   linea, error = '', onNueva, onEditar, onBorrar, retorno,
+  evidencias = [], abriendo = null, onVerDocumento, onEliminarDocumento, onAdjuntar,
 }) {
   const [filtro, setFiltroElegido] = useState('todo');
   const [paginaPedida, setPaginaPedida] = useState(1);
@@ -70,7 +75,15 @@ export default function BitacoraAlumno({
         texto='Todavía no hay registros. Usa "Nueva entrada" para anotar una observación, una entrevista o un contacto con el apoderado.' />
     );
   } else if (!visibles.length) {
-    contenido = <section className="card" role="status"><p className="muted">No hay registros de este tipo.</p></section>;
+    contenido = (
+      <section className="card" role="status">
+        <p className="muted">
+          {filtro === 'documento'
+            ? 'No hay documentos adjuntos. Usa "Adjuntar documento" o agrégalo al justificar.'
+            : 'No hay registros de este tipo.'}
+        </p>
+      </section>
+    );
   } else {
     contenido = (
       <section className="card bitacora-linea">
@@ -79,6 +92,9 @@ export default function BitacoraAlumno({
           {visibles.map((h) => {
             const Icono = ICONOS[h.origen] || NotebookPen;
             const escrita = h.origen === 'escrita';
+            const documento = h.origen === 'documento' ? evidencias.find((e) => h.id === `documento-${e.id}`) : null;
+            const medico = documento?.medicoNombre
+              || (documento?.medicoRut ? `RUT médico ${formatearRut(documento.medicoRut)}` : '');
             return (
               <li key={h.id} className={claseDe(h)}>
                 <div className="linea-tiempo-cab">
@@ -95,7 +111,26 @@ export default function BitacoraAlumno({
                   )}
                 </div>
                 {/* Lo escrito se lee completo (con sus saltos de línea); lo automático va en gris */}
-                {h.detalle && <p className={escrita ? undefined : 'muted'}>{h.detalle}</p>}
+                {h.detalle && (
+                  <p className={escrita ? undefined : 'muted'}>{h.detalle}{medico ? ` · ${medico}` : ''}</p>
+                )}
+                {documento && (
+                  <div className="linea-tiempo-acciones">
+                    <button type="button" className="linkbtn" onClick={() => onVerDocumento(documento)}
+                      disabled={abriendo === documento.id}>
+                      <Eye size={14} aria-hidden="true" /> Ver documento
+                    </button>
+                    {documento.medicoRut && (
+                      <button type="button" className="linkbtn" onClick={() => buscarMedico(formatearRut(documento.medicoRut))}
+                        title="Copia el RUT del médico y abre el buscador de la Superintendencia de Salud">
+                        Buscar médico <ExternalLink size={13} aria-hidden="true" />
+                      </button>
+                    )}
+                    <button type="button" className="linkbtn peligro" onClick={() => onEliminarDocumento(documento)}>
+                      <Trash2 size={14} aria-hidden="true" /> Eliminar
+                    </button>
+                  </div>
+                )}
                 {h.editado && (
                   <p className="muted bitacora-editada">
                     Editada el {fechaDeIso(h.editado.en)}{h.editado.por ? ` por ${h.editado.por}` : ''}
@@ -127,15 +162,19 @@ export default function BitacoraAlumno({
     <>
       <div className="vista-controles bitacora-controles" ref={controles}>
         {linea?.length ? (
-          <>
-            <Chips opciones={opciones} valor={filtro} onChange={setFiltro} />
-            <Desplegable className="filtro-select" valor={filtro} onChange={setFiltro} etiqueta="Filtrar la bitácora"
-              opciones={opciones.map((o) => ({ valor: o.id, label: o.label }))} />
-          </>
+          <Chips opciones={opciones} valor={filtro} onChange={setFiltro} etiqueta="Filtrar la bitácora"
+            desplegableSiNoCaben />
         ) : <span />}
-        <button type="button" className="btn bitacora-nueva" onClick={onNueva}>
-          <Plus size={16} aria-hidden="true" /> Nueva entrada
-        </button>
+        <div className="bitacora-acciones">
+          {/* Bajo 600 px queda solo el clip */}
+          <button type="button" className="btn ghost bitacora-nueva" onClick={onAdjuntar} aria-label="Adjuntar documento"
+            title="Adjuntar un certificado, licencia o correo a días ya justificados">
+            <Paperclip size={16} aria-hidden="true" /> <span>Adjuntar documento</span>
+          </button>
+          <button type="button" className="btn bitacora-nueva" onClick={onNueva}>
+            <Plus size={16} aria-hidden="true" /> Nueva entrada
+          </button>
+        </div>
       </div>
       {contenido}
     </>

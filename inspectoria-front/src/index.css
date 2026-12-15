@@ -1033,6 +1033,11 @@ button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 
 .menu-lista button.peligro { color: var(--bad); }
 .menu-lista button:disabled { opacity: .5; cursor: default; }
 
+/* Ficha → resumen: fechas del período a la izquierda y su selector a la derecha */
+.ficha-resumen .card-cab .periodo { flex: none; width: 180px; max-width: 60%; }
+/* Del alto de los botones de arriba (Citar apoderado, Imprimir…), no del de un campo de formulario */
+.ficha-resumen .card-cab .periodo .selector-btn { padding: 8px 12px; font-size: .88rem; }
+.ficha-resumen .audit-custom-dates { margin-bottom: 14px; }
 /* Indicadores (TarjetaKpi.jsx); varios juntos en .grupo-kpi, separados por líneas verticales */
 .grupo-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .grupo-kpi > .tarjeta-kpi + .tarjeta-kpi { border-left: 1px solid var(--borde); }
@@ -1226,6 +1231,19 @@ button.calendario-dia.sel:hover { outline-color: var(--accent); outline-offset: 
   .busqueda-boton { min-width: 220px; }
   .busqueda-boton-texto { display: inline; }
   .busqueda-boton kbd { display: inline; margin-left: auto; }
+}
+/* Ventana angosta de escritorio: el nombre, las 5 pestañas y el campo de búsqueda no caben y las
+   pestañas pisaban el título. La búsqueda queda en la lupa (Ctrl K sigue igual) y todo se junta. Las
+   media queries no crecen con Ajustes → Apariencia → tamaño del texto: "muy grande" junta más */
+@media (min-width: 900px) {
+  .marca { min-width: max-content; }
+}
+@media (min-width: 900px) and (max-width: 1099px) {
+  .topbar { gap: 12px; }
+  .nav a { padding: 0 8px; }
+  .busqueda-boton { min-width: 0; }
+  .busqueda-boton-texto, .busqueda-boton kbd { display: none; }
+  :root[data-texto="muy-grande"] .topbar { padding: 0 16px; }
 }
 .overlay.centrado.busqueda-overlay { align-items: flex-start; padding-top: 12vh; }
 .sheet.modal.busqueda { width: 100%; max-width: 560px; display: grid; gap: 10px; padding: 14px; }
@@ -1468,13 +1486,11 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 /* Usa todo el ancho de la ficha: los 6 filtros y "Nueva entrada" no caben en 860 px */
 .bitacora-linea { max-width: none; }
 /* Filtro: selector bajo 900 px (al lado de "Nueva entrada"), chips desde 900 px */
-.bitacora-controles { scroll-margin-top: 76px; }
-.bitacora-controles .chips { display: none; }
-.bitacora-controles .filtro-select { flex: 1; min-width: 0; max-width: 320px; }
-@media (min-width: 900px) {
-  .bitacora-controles .chips { display: flex; }
-  .bitacora-controles .filtro-select { display: none; }
-}
+.bitacora-controles { scroll-margin-top: 76px; flex-wrap: wrap; }
+.bitacora-acciones { display: flex; gap: 8px; margin-left: auto; }
+.bitacora-acciones span { display: none; }
+@media (min-width: 600px) { .bitacora-acciones span { display: inline; } }
+.linea-tiempo-acciones .linkbtn.peligro { color: var(--bad); }
 .bitacora-linea .alertas-pie { margin-top: 14px; border-top: 1px solid var(--line); }
 .bitacora-icono { flex: none; color: var(--muted); }
 .bitacora-linea .linea-tiempo-cab .menu-acciones { margin-left: auto; margin-block: -6px; }
@@ -1636,14 +1652,6 @@ textarea.input { font: inherit; color: inherit; resize: vertical; min-height: 72
 .campo-error { font-size: .75rem; color: var(--bad); }
 .input[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--bad); }
 .fila-adjunto { display: inline-flex; color: var(--muted); }
-.documento-fila .tags { flex-wrap: nowrap; }
-.documento-fila .fila-fecha > div { display: grid; min-width: 0; }
-.documento-fila .fila-fecha .muted { font-size: .82rem; }
-.documento-icono { flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--card-2); display: grid; place-items: center; color: var(--muted); }
-.documento-fila .iconbtn { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; background: none; }
-.documento-fila .iconbtn:not(:disabled):hover { background: var(--hover); color: var(--text); }
-.documento-fila .iconbtn.peligro:not(:disabled):hover { background: var(--bad-soft); color: var(--bad); }
-.documentos-alumno .card-cab { margin-bottom: 8px; }
 .vista-previa-imagen { display: block; max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; }
 
 /* ---------- Alumnos: barra sobre la lista (conteo + limpiar · cantidad · orden) ---------- */

@@ -699,6 +699,11 @@ export function completarMesesDemo({ meses, alertas = false, casos = false, simu
   });
 }
 
+// Certificado médico de prueba de un alumno → { blob, nombre }
+export function getCertificadoPrueba(rut) {
+  return descargarArchivo(`/ajustes/demo/certificado?${new URLSearchParams({ rut })}`, 'Certificado de prueba.pdf');
+}
+
 // Revierte lo anterior. → { justificativos, alertas, citaciones, casos, simulado, respaldo }
 export function deshacerMesesDemo({ simular = false } = {}) {
   return request('/ajustes/demo/deshacer', {

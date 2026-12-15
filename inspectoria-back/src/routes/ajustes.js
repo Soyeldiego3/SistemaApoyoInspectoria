@@ -6,6 +6,7 @@ const electron = require('../services/electron');
 const { requerirRol } = require('../middleware/roles');
 const { abrirDb } = require('../services/asistencia');
 const demo = require('../services/demo_meses');
+const certificado = require('../services/certificado_prueba');
 const { respaldarAhora } = require('../services/respaldo_programado');
 const calendarioEscolar = require('../services/calendario_escolar');
 const { quitarRegistrosSinClases } = require('../services/feriados');
@@ -191,6 +192,32 @@ router.post('/demo/deshacer', requerirRol('admin'), (req, res) => {
   } catch (error) {
     console.error('Error al deshacer los meses completados:', error.message);
     res.status(500).json({ error: 'No se pudo deshacer.' });
+  }
+});
+
+// Certificado médico de prueba de un alumno (PDF marcado "sin validez"; services/certificado_prueba.js)
+router.get('/demo/certificado', requerirRol('admin'), async (req, res) => {
+  const rut = typeof req.query.rut === 'string' ? req.query.rut : '';
+  try {
+    const datos = rut ? certificado.datosCertificado(obtenerDbWritable(), rut) : null;
+    if (!datos) return res.status(404).json({ error: 'No se encontró el alumno.' });
+    const buffer = await certificado.generarCertificadoPrueba(datos);
+    const nombre = certificado.nombreCertificado(datos);
+    const ascii = nombre.normalize('NFD').replace(/[^\x20-\x7E]/g, '').replace(/"/g, '');
+    try {
+      auditoria.registrar('demo.certificado_generado', req.usuario.nombre, { rut: datos.rut });
+    } catch (error) {
+      console.error('No se pudo registrar en la auditoría:', error.message);
+    }
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${ascii}"`,
+      'Access-Control-Expose-Headers': 'Content-Disposition',
+    });
+    res.send(buffer);
+  } catch (error) {
+    console.error('Error al generar el certificado de prueba:', error.message);
+    res.status(500).json({ error: 'No se pudo generar el certificado.' });
   }
 });
 

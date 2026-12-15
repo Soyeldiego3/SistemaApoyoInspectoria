@@ -11,12 +11,13 @@ import ObservacionesAlumno from '../components/alumnos/ObservacionesAlumno.jsx';
 import ObservacionSheet from '../components/alumnos/ObservacionSheet.jsx';
 import EntradaBitacoraSheet from '../components/alumnos/EntradaBitacoraSheet.jsx';
 import CitarApoderado from '../components/casos/CitarApoderado.jsx';
-import DocumentosAlumno from '../components/alumnos/DocumentosAlumno.jsx';
 import FichaImpresion, { ContenidoFicha } from '../components/alumnos/FichaImpresion.jsx';
 import VistaPreviaArchivo from '../components/ui/VistaPreviaArchivo.jsx';
 import CalendarioAlumno from '../components/calendario/CalendarioAlumno.jsx';
 import JustifySheet, { SIN_JUSTIFICAR, motivoCorto } from '../components/alumnos/JustifySheet.jsx';
 import Chips from '../components/ui/Chips.jsx';
+import Desplegable from '../components/ui/Desplegable.jsx';
+import { SelectorRango } from '../components/calendario/SelectorFecha.jsx';
 import ModoVista from '../components/ui/ModoVista.jsx';
 import EncabezadoPagina from '../components/ui/EncabezadoPagina.jsx';
 import Subsecciones from '../components/ui/Subsecciones.jsx';
@@ -39,6 +40,9 @@ import {
 } from '../utilidades/fechas.js';
 import { formatearRut, textoJustificadas, textoRecuperar } from '../utilidades/texto.js';
 import { llevarALaVista } from '../hooks/pantalla.js';
+import { useSemestres } from '../hooks/feriados.js';
+import { periodosAlumno, rangoPeriodo } from '../utilidades/periodos.js';
+import { periodoDeFicha, resumenDelPeriodo, riesgoDelPeriodo } from '../logica/resumenFicha.js';
 
 const mayuscula = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
 import { memoriaAuditar } from '../logica/filtrosAuditar.js';
@@ -114,20 +118,22 @@ function CasosAlumno({ casos, retorno }) {
   );
 }
 
-// Alerta temprana de asistencia (resumen.riesgo, lo calcula el back): bajo el 85 % del año
-// (mínimo para la promoción) o en riesgo (85–90 %), con el margen que le queda. Bajo el 85 %, además
-// cuántas faltas están justificadas (no suben el %, pero pesan si el director autoriza la promoción).
-function AvisoRiesgo({ riesgo, resumen }) {
-  if (!riesgo) return null;
+// Alerta temprana de asistencia (la calcula el back, del año o de cada semestre): bajo el 85 %
+// (mínimo para la promoción) o en riesgo (85–90 %), con el margen que le queda. Bajo el 85 % del año,
+// además cuántas faltas están justificadas (no suben el %, pero pesan si el director autoriza la
+// promoción). Solo con un semestre o el año: en períodos cortos el margen no dice nada.
+function AvisoRiesgo({ aviso, resumen }) {
+  if (!aviso) return null;
+  const { riesgo, de, cuando } = aviso;
   const pct = String(riesgo.porcentaje).replace('.', ',');
   if (riesgo.nivel === 'bajo') {
-    const justificadas = textoJustificadas(
+    const justificadas = de === 'del año' && textoJustificadas(
       resumen.inasistencias, resumen.inasistencias - resumen.inasistenciasSinJustificar, resumen.diasRegistrados,
     );
     return (
       <p className="msg error" role="status">
-        <b>Asistencia del año {pct} %, bajo el 85 %</b> (mínimo para la promoción).{' '}
-        {mayuscula(textoRecuperar(riesgo))}.
+        <b>Asistencia {de} {pct} %, bajo el 85 %</b> (mínimo para la promoción).{' '}
+        {mayuscula(textoRecuperar(riesgo, { cuando }))}.
         {justificadas && <><br />{justificadas}</>}
       </p>
     );
@@ -135,20 +141,39 @@ function AvisoRiesgo({ riesgo, resumen }) {
   const faltas = riesgo.margen + 1;
   return (
     <p className="msg aviso" role="status">
-      <span><b>Asistencia del año {pct} %:</b> con {faltas} {faltas === 1 ? 'falta' : 'faltas'} más baja del 85 % (mínimo para la promoción).</span>
+      <span><b>Asistencia {de} {pct} %:</b> con {faltas} {faltas === 1 ? 'falta' : 'faltas'} más baja del 85 % (mínimo para la promoción).</span>
     </p>
   );
 }
 
-function Resumen({ resumen }) {
+// resumen: cifras del período elegido (null mientras carga); el selector va en la misma tarjeta
+function Resumen({
+  resumen, periodo, desde, hasta, rango, onCambiar,
+}) {
   const pct = resumen?.porcentajeAsistencia;
+  const dias = resumen?.diasRegistrados ?? 0;
+  const presentes = dias - (resumen?.inasistencias ?? 0);
   const reincidente = (resumen?.atrasosSinJustificar ?? 0) >= 3;
   const pendientes = (n, total, todoOk) => (total === 0
     ? <span className="tag ok">Sin registros</span>
     : <span className={`tag ${n > 0 ? 'bad' : 'ok'}`}>{n > 0 ? `${n} sin justificar` : todoOk}</span>);
   // Tres indicadores en una tarjeta (TarjetaKpi, cifras animadas con NumberFlow)
   return (
-    <section className="card">
+    <section className="card ficha-resumen">
+      <div className="card-cab">
+        <p className="muted">
+          {rango.desde && rango.hasta ? `Del ${fechaCorta(rango.desde)} al ${fechaCorta(rango.hasta)}` : 'Elige las fechas'}
+        </p>
+        <Desplegable className="periodo" valor={periodo} etiqueta="Período del resumen"
+          onChange={(p) => onCambiar(p === 'personalizado'
+            ? { periodo: p, desde: rango.desde, hasta: rango.hasta }
+            : { periodo: p, desde: null, hasta: null })}
+          opciones={periodosAlumno().map((o) => ({ valor: o.id, label: o.label }))} />
+      </div>
+      {periodo === 'personalizado' && (
+        <SelectorRango className="audit-custom-dates" desde={desde} hasta={hasta} etiquetas={['Fecha desde', 'Fecha hasta']}
+          onChange={(r) => onCambiar({ periodo, desde: r.desde, hasta: r.hasta })} />
+      )}
       <div className="grupo-kpi">
         <TarjetaKpi etiqueta="Inasistencias" valor={resumen?.inasistencias ?? null}>
           {resumen && <div className="tags start">{pendientes(resumen.inasistenciasSinJustificar, resumen.inasistencias, 'Todas justificadas')}</div>}
@@ -161,9 +186,10 @@ function Resumen({ resumen }) {
             </div>
           )}
         </TarjetaKpi>
-        <TarjetaKpi etiqueta="Asistencia" valor={pct == null ? null : Math.round(pct * 100)} sufijo="%"
-          ayuda={resumen?.diasRegistrados > 0
-            ? `${resumen.diasRegistrados - resumen.inasistencias} de ${resumen.diasRegistrados} días cargados` : undefined}>
+        {/* Un decimal truncado, como el aviso de abajo (riesgo_asistencia.porcentajeTruncado) */}
+        <TarjetaKpi etiqueta="Asistencia" valor={pct == null ? null : Math.floor((presentes * 1000) / dias) / 10}
+          sufijo="%" formato={{ maximumFractionDigits: 1 }}
+          ayuda={dias > 0 ? `Asistió ${presentes} de ${dias} ${dias === 1 ? 'día' : 'días'} con registro` : undefined}>
           {/* Barra de asistencia: roja bajo el 85 % (mínimo para la promoción) */}
           {pct != null && (
             <div className="bar">
@@ -227,7 +253,7 @@ export default function StudentDetail() {
       setDescargandoPdf(false);
     }
   };
-  // Documentos adjuntos (evidencia): lista, panel "Adjuntar documento" y vista previa de uno
+  // Documentos adjuntos (evidencia; se ven en la Bitácora): lista, panel "Adjuntar documento" y vista previa
   const [evidencias, setEvidencias] = useState([]);
   const [adjuntando, setAdjuntando] = useState(false);
   const [vistaDoc, setVistaDoc] = useState(null); // { titulo, archivo?, error? }
@@ -387,6 +413,17 @@ export default function StudentDetail() {
     setSearchParams(params, { replace: true, state: location.state });
     setMensaje('');
   };
+  // Período del resumen (?periodo=): el de la lista de Alumnos desde la que se entró o, si no, el
+  // semestre en curso. Solo cambia las cifras de arriba; los registros de abajo son todos.
+  useSemestres(); // al llegar las fechas de los semestres se vuelve a calcular el rango
+  const { periodo, desde, hasta } = periodoDeFicha(searchParams, location.state?.returnTo);
+  const rango = rangoPeriodo(periodo, desde, hasta);
+  const resumenPeriodo = resumen && resumenDelPeriodo({ inasistencias, atrasos, fechasRegistradas }, rango);
+  // Para volver a esta ficha (desde un caso o la bitácora) con el mismo período
+  const paramsRetorno = new URLSearchParams(searchParams);
+  paramsRetorno.set('periodo', periodo);
+  if (periodo === 'personalizado') { paramsRetorno.set('desde', desde); paramsRetorno.set('hasta', hasta); }
+  const retorno = `${location.pathname}?${paramsRetorno}`;
   // Al cambiar de pestaña, el filtro vuelve a su valor por defecto para esa pestaña y se quita el día marcado
   const cambiarVista = (v) => cambiarParams({ vista: v, ver: null, fecha: null });
 
@@ -488,7 +525,7 @@ export default function StudentDetail() {
             : { tipo: 'ok', texto: 'Justificativo guardado correctamente.' };
         const haySiguiente = posCola >= 0 && posCola < cola.length - 1;
         if (documentoFallo) {
-          avisar({ tipo: 'error', duracion: 10000, texto: 'Justificativo guardado, pero no se pudo guardar el documento. Puedes adjuntarlo desde "Documentos adjuntos".' });
+          avisar({ tipo: 'error', duracion: 10000, texto: 'Justificativo guardado, pero no se pudo guardar el documento. Puedes adjuntarlo desde la pestaña Bitácora.' });
         }
         avisar({ ...aviso, accion: haySiguiente ? { label: 'Siguiente alumno ›', onClick: () => irACola(posCola + 1) } : null });
         setAbierto(false);
@@ -503,9 +540,9 @@ export default function StudentDetail() {
     { id: 'inasistencias', label: 'Inasistencias', cantidad: pendientesDe(resumen?.inasistenciasSinJustificar) },
     { id: 'atrasos', label: 'Atrasos', cantidad: pendientesDe(resumen?.atrasosSinJustificar) },
     { id: 'clase', label: 'Por clase' },
-    // En observaciones y bitácora el número es el total, no de pendientes
+    // En observaciones y bitácora el número es el total (en bitácora: lo escrito y los documentos)
     { id: 'observaciones', label: 'Observaciones', cantidad: pendientesDe(observaciones.length) },
-    { id: 'bitacora', label: 'Bitácora', cantidad: pendientesDe(bitacora?.filter((h) => h.origen === 'escrita').length) },
+    { id: 'bitacora', label: 'Bitácora', cantidad: pendientesDe(bitacora?.filter((h) => h.origen === 'escrita' || h.origen === 'documento').length) },
   ];
 
   const nombreSeleccion = vista === 'atrasos'
@@ -608,15 +645,11 @@ export default function StudentDetail() {
           </>
         )} />
 
-      <Resumen resumen={resumen} />
-      <AvisoRiesgo riesgo={resumen?.riesgo} resumen={resumen} />
+      <Resumen resumen={resumenPeriodo} periodo={periodo} desde={desde} hasta={hasta} rango={rango}
+        onCambiar={cambiarParams} />
+      <AvisoRiesgo aviso={riesgoDelPeriodo(resumen, periodo)} resumen={resumenPeriodo} />
 
-      <CasosAlumno casos={casos} retorno={`${location.pathname}${location.search}`} />
-
-      {alumno && (
-        <DocumentosAlumno evidencias={evidencias} abriendo={abriendoDoc} onVer={verDocumento}
-          onEliminar={eliminarDocumento} onAdjuntar={() => setAdjuntando(true)} />
-      )}
+      <CasosAlumno casos={casos} retorno={retorno} />
 
       <Subsecciones opciones={opciones} valor={vista} onChange={cambiarVista} etiqueta="Registros del alumno" />
 
@@ -651,9 +684,10 @@ export default function StudentDetail() {
           onNueva={() => setPanelObservacion({ observacion: null })}
           onEditar={(o) => setPanelObservacion({ observacion: o })} onEliminar={borrarObservacion} />
       ) : vista === 'bitacora' ? (
-        <BitacoraAlumno linea={bitacora} error={errorBitacora} retorno={`${location.pathname}${location.search}`}
+        <BitacoraAlumno linea={bitacora} error={errorBitacora} retorno={retorno}
           onNueva={() => setPanelBitacora({ entrada: null })} onEditar={(h) => setPanelBitacora({ entrada: h })}
-          onBorrar={borrarEntrada} />
+          onBorrar={borrarEntrada} evidencias={evidencias} abriendo={abriendoDoc} onVerDocumento={verDocumento}
+          onEliminarDocumento={eliminarDocumento} onAdjuntar={() => setAdjuntando(true)} />
       ) : modo === 'calendario' && (registros.length > 0 || fechasRegistradas.length > 0) ? (
         <CalendarioAlumno vista={vista} registros={registros} fechasRegistradas={fechasRegistradas}
           mes={mesCal ?? (destacada ? destacada.slice(0, 7) : null)} destacada={destacada}

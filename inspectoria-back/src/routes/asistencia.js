@@ -11,6 +11,7 @@ const { lineaDeTiempo } = require('../services/bitacora');
 const { diasDeClase } = require('../services/feriados');
 const { TIPO_NEGATIVA } = require('../services/observaciones');
 const { mesesSinAsistencia } = require('../services/incidentes');
+const { semestresDelAnio } = require('../services/calendario_escolar');
 
 const router = express.Router();
 let dbWritable;
@@ -129,6 +130,16 @@ function datosFicha(rutUrl) {
   ).pluck().all(parametros);
   const diasRegistrados = fechasRegistradas.length;
 
+  // Riesgo de cada semestre (la ficha muestra el del período elegido): { semestre1, semestre2 }
+  const riesgoSemestres = Object.fromEntries(semestresDelAnio(alumno.anio).map(({ numero, desde, hasta }) => {
+    const enRango = (fecha) => fecha >= desde && fecha <= hasta;
+    const dias = fechasRegistradas.filter(enRango);
+    const faltas = inasistencias.filter((d) => enRango(d.fecha)).length;
+    return [`semestre${numero}`, riesgoAsistencia({
+      dias: dias.length, presentes: dias.length - faltas, ultimaFecha: dias.at(-1), fin: hasta,
+    })];
+  }));
+
   const resumen = {
     diasRegistrados,
     inasistencias: inasistencias.length,
@@ -142,6 +153,7 @@ function datosFicha(rutUrl) {
     riesgo: riesgoAsistencia({
       dias: diasRegistrados, presentes: diasRegistrados - inasistencias.length, ultimaFecha: fechasRegistradas.at(-1),
     }),
+    riesgoSemestres,
   };
 
   const observaciones = db.prepare(`

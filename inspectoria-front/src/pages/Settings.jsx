@@ -16,6 +16,7 @@ import ExtraccionAutomatica from '../components/ajustes/ExtraccionAutomatica.jsx
 import CopiasSeguridad from '../components/ajustes/CopiasSeguridad.jsx';
 import AccesoTelefono from '../components/ajustes/AccesoTelefono.jsx';
 import DatosDemostracion from '../components/ajustes/DatosDemostracion.jsx';
+import CertificadoPrueba from '../components/ajustes/CertificadoPrueba.jsx';
 import CalendarioEscolar from '../components/ajustes/CalendarioEscolar.jsx';
 import Users from './Users.jsx';
 
@@ -200,7 +201,7 @@ export default function Settings() {
       {seccion === 'usuarios' && esAdmin && <Users embebido />}
 
       {/* ── Datos de demostración (admin, solo PC; components/ajustes/DatosDemostracion.jsx) ── */}
-      {seccion === 'demo' && esAdmin && esPc && <DatosDemostracion />}
+      {seccion === 'demo' && esAdmin && esPc && <><DatosDemostracion /><CertificadoPrueba /></>}
     </div>
   );
 }

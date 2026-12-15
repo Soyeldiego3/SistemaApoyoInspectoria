@@ -436,8 +436,8 @@ export default function Dashboard() {
               { id: 'atr', etiqueta: 'Atrasos sin justificar', valor: pendientes?.atrasosSinJustificar ?? 0, color: 'var(--warn)' },
             ]} />
             <div className="inicio-enlaces">
-              <Link to="/alumnos?filtro=inasist" className="linkbtn">Ver inasistencias pendientes <ArrowRight size={14} /></Link>
-              <Link to="/alumnos?filtro=atrasos" className="linkbtn">Ver atrasos pendientes <ArrowRight size={14} /></Link>
+              <Link to="/alumnos?filtro=inasist&periodo=mes" className="linkbtn">Ver inasistencias pendientes <ArrowRight size={14} /></Link>
+              <Link to="/alumnos?filtro=atrasos&periodo=mes" className="linkbtn">Ver atrasos pendientes <ArrowRight size={14} /></Link>
             </div>
           </section>
 

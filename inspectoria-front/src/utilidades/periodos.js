@@ -55,6 +55,13 @@ export function semestreActual(ahora = new Date()) {
   return fechaLocal(ahora) >= semestresDe(ahora.getFullYear())[0].desde ? 'semestre1' : null;
 }
 
+// Períodos de Alumnos y de la ficha (el 2.º semestre no se ofrece hasta que empieza)
+const IDS_ALUMNO = ['mes', 'mesAnterior', '30dias', 'semestre1', 'semestre2', 'anio', 'personalizado'];
+export const periodosAlumno = (ahora = new Date()) => PERIODOS.filter(
+  (o) => IDS_ALUMNO.includes(o.id) && semestreIniciado(o.id, ahora));
+// Por defecto, el semestre en curso; en el verano, el año escolar
+export const periodoAlumnoPorDefecto = (ahora = new Date()) => semestreActual(ahora) || 'anio';
+
 // Fase 2 de la sincronización al iniciar (portal.js → completarAnio): de marzo hasta dos meses
 // atrás, porque el mes anterior y el actual ya los trae la sincronización normal. Primero el semestre
 // actual y después el resto: devuelve los tramos en ese orden ([{ desde, hasta }], YYYY-MM-DD),

@@ -20,12 +20,12 @@ export const plural = (n, singular, pluralTexto = `${singular}s`) => `${n} ${n =
 
 // Qué le falta a un alumno bajo el 85 % (riesgo.nivel 'bajo', lo calcula el back; mismo texto que
 // textoRecuperar de services/riesgo_asistencia.js). corto: para listas (Inicio).
-export function textoRecuperar(riesgo, { corto = false } = {}) {
+export function textoRecuperar(riesgo, { corto = false, cuando = 'este año' } = {}) {
   if (!riesgo.alcanzable) {
     const quedan = riesgo.diasRestantes
       ? `quedan ${plural(riesgo.diasRestantes, corto ? 'día' : 'día de clases', corto ? 'días' : 'días de clases')}`
       : `no quedan días${corto ? '' : ' de clases'}`;
-    return `ya no alcanza el 85 %${corto ? '' : ' este año'} (${quedan})`;
+    return `ya no alcanza el 85 %${corto ? '' : ` ${cuando}`} (${quedan})`;
   }
   return corto
     ? `necesita ${plural(riesgo.diasParaRecuperar, 'día seguido', 'días seguidos')}`

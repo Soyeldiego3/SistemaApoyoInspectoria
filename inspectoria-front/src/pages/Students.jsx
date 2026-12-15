@@ -17,7 +17,7 @@ import { EmptyState } from '../components/ui/Skeleton.jsx';
 import { getAlumnos } from '../servicios/api.js';
 import { fechaCorta, tituloMes } from '../utilidades/fechas.js';
 import { paginar } from '../logica/filtrosAuditar.js';
-import { PERIODOS, rangoPeriodo, semestreIniciado } from '../utilidades/periodos.js';
+import { periodoAlumnoPorDefecto, periodosAlumno, rangoPeriodo } from '../utilidades/periodos.js';
 import { useSemestres } from '../hooks/feriados.js';
 import {
   cantidadPara, conteosChips, esSentido, estaAlDia, opcionesOrden, ordenarAlumnos,
@@ -73,10 +73,6 @@ const PAGINA_STORAGE_KEY = 'inspectoria.alumnos.pagina';
 // 30 se reparte parejo en 3, 2 o 1 columnas (escritorio, tablet, teléfono)
 const POR_PAGINA = 30;
 
-// El 2.º semestre no se ofrece hasta que empieza (semestreIniciado)
-const periodosAlumnos = () => PERIODOS.filter((o) => (
-  ['mes', 'mesAnterior', '30dias', 'semestre1', 'semestre2', 'anio', 'personalizado'].includes(o.id) && semestreIniciado(o.id)));
-const PERIODO_INICIAL = 'mes';
 // ['2026-03', '2026-07'] → 'marzo a julio' (aviso de meses sin descargar)
 function describirMeses(meses = []) {
   const nombre = (clave) => tituloMes(clave).split(' ')[0].toLowerCase();
@@ -86,7 +82,7 @@ function describirMeses(meses = []) {
 const fechaValida = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '');
 // { periodo, desde, hasta } (desde/hasta solo cuentan con 'personalizado'), o null si no es válido
 function leerPeriodo(periodo, desde, hasta) {
-  if (!periodosAlumnos().some((o) => o.id === periodo)) return null;
+  if (!periodosAlumno().some((o) => o.id === periodo)) return null;
   return { periodo, desde: fechaValida(desde), hasta: fechaValida(hasta) };
 }
 function periodoGuardado() {
@@ -166,7 +162,7 @@ export default function Students() {
   ));
   const [periodoInicial] = useState(() => (urlConFiltros
     ? leerPeriodo(parametros.get('periodo'), parametros.get('desde'), parametros.get('hasta'))
-    : periodoGuardado()) || { periodo: PERIODO_INICIAL, desde: '', hasta: '' });
+    : periodoGuardado()) || { periodo: periodoAlumnoPorDefecto(), desde: '', hasta: '' });
   const [periodo, setPeriodoEstado] = useState(periodoInicial.periodo);
   const [desdeP, setDesdeP] = useState(periodoInicial.desde);
   const [hastaP, setHastaP] = useState(periodoInicial.hasta);
@@ -358,13 +354,13 @@ export default function Students() {
   const verInasist = base === 'todos' || base === 'inasist';
   const verAtrasos = base === 'todos' || base === 'atrasos';
 
-  const hayFiltros = q || curso || filtro !== 'todos' || rangoCambiado || periodo !== PERIODO_INICIAL;
+  const hayFiltros = q || curso || filtro !== 'todos' || rangoCambiado || periodo !== periodoAlumnoPorDefecto();
   const limpiarTodo = () => {
     setQ('');
     setCurso('');
     setFiltro('todos');
     setRango(RANGO_INICIAL);
-    setPeriodo(PERIODO_INICIAL);
+    setPeriodo(periodoAlumnoPorDefecto());
   };
 
   return (
@@ -406,7 +402,7 @@ export default function Students() {
         <Desplegable className="curso" valor={curso} onChange={setCurso} disabled={!cursos.length} etiqueta="Filtrar por curso"
           opciones={[{ valor: '', label: 'Todos los cursos' }, ...cursos.map((c) => ({ valor: c, label: c }))]} />
         <Desplegable className="periodo" valor={periodo} onChange={setPeriodo} etiqueta="Período"
-          opciones={periodosAlumnos().map((o) => ({ valor: o.id, label: o.label }))} />
+          opciones={periodosAlumno().map((o) => ({ valor: o.id, label: o.label }))} />
       </div>
       {periodo === 'personalizado' && (
         <SelectorRango className="audit-custom-dates" desde={desdeP} hasta={hastaP} etiquetas={['Fecha desde', 'Fecha hasta']}
